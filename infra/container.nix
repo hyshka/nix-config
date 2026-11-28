@@ -1,6 +1,7 @@
 {
   lib,
   inputs,
+  config,
   ...
 }:
 {
@@ -14,6 +15,8 @@
 
   # Base configuration
   system.stateVersion = "23.11";
+
+  system.installer.channel.enable = lib.mkDefault config.nix.enable;
 
   # incus config device add <container> sops-age-key disk \
   # source=tmpfs:/run/secrets/lxc-core-age-key \
