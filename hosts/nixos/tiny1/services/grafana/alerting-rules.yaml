@@ -142,7 +142,7 @@ groups:
           severity: critical
           service: smartctl
         annotations:
-          summary: 'SMART reports a failure for {{ $labels.device }} on {{ $labels.instance }}'
+          summary: "SMART reports a failure for {{ $labels.device }} on {{ $labels.instance }}"
           description: smartctl no longer reports PASSED for this drive. Check `smartctl -a {{ $labels.device }}` and replace it if the drive is still online.
       - uid: bexb2wq4uo2dcb
         title: Memory usage above 50%
@@ -209,7 +209,7 @@ groups:
           service: node
         annotations:
           summary: '{{ printf "%.0f" $values.A.Value }} systemd units failed on tiny1'
-          description: 'Run `systemctl --failed` to list them. A restarted unit that keeps failing points at its logs: `journalctl -u <unit>`.'
+          description: "Run `systemctl --failed` to list them. A restarted unit that keeps failing points at its logs: `journalctl -u <unit>`."
       - uid: exporter-down
         title: Metric exporter down
         condition: B
@@ -220,7 +220,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: up{job=~"node|smartctl.*"}
+              expr: up{job=~"node.*|smartctl.*"}
               instant: true
               refId: A
           - refId: B
@@ -241,7 +241,7 @@ groups:
           severity: warning
           service: exporters
         annotations:
-          summary: 'Prometheus cannot scrape {{ $labels.job }} on {{ $labels.instance }}'
+          summary: "Prometheus cannot scrape {{ $labels.job }} on {{ $labels.instance }}"
           description: Every alert that reads this exporter is blind until it is scrapeable again. Check the exporter unit and its listen address.
   - orgId: 1
     name: Backups
@@ -258,7 +258,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: (time() - restic_backup_timestamp) / 3600
+              expr: (time() - max by (client_hostname,client_username) (restic_backup_timestamp{client_username!="hyshka"})) / 3600
               instant: true
               refId: A
           - refId: B
@@ -279,7 +279,7 @@ groups:
           severity: warning
           service: restic
         annotations:
-          summary: 'No restic snapshot for {{ $labels.client_hostname }} in 48h'
+          summary: "No restic snapshot for {{ $labels.client_hostname }} in 48h"
           description: 'Latest snapshot is {{ printf "%.1f" $values.A.Value }}h old. Check the restic timer and `journalctl -u restic-backups-hyshka.service` on {{ $labels.client_hostname }}.'
       - uid: restic-repo-unhealthy
         title: Restic repository check failed
@@ -346,7 +346,7 @@ groups:
           service: restic
         annotations:
           summary: Restic exporter is not scrapeable
-          description: 'Prometheus cannot scrape the restic exporter on {{ $labels.instance }}. Every backup alert is blind until it returns.'
+          description: "Prometheus cannot scrape the restic exporter on {{ $labels.instance }}. Every backup alert is blind until it returns."
       - uid: restic-data-check-failed
         title: Restic data check failed
         condition: B
@@ -379,7 +379,7 @@ groups:
           service: restic
         annotations:
           summary: Restic data integrity check failed on tiny1
-          description: 'restic check --read-data-subset reported errors. Do not prune until the repository is verified; see `journalctl -u restic-check-data.service`.'
+          description: "restic check --read-data-subset reported errors. Do not prune until the repository is verified; see `journalctl -u restic-check-data.service`."
       - uid: restic-data-check-stale
         title: Restic data check stale
         condition: B
