@@ -28,8 +28,10 @@ nh os build|test|switch            # current NixOS host
 nh home switch                     # standalone home-manager
 ```
 
-`deploy.sh <hosts> [args]` runs `nixos-rebuild --flake .#<host> switch --target-host root@<host>`
-for a comma-separated host list.
+`deploy.sh [build|boot|switch|test] <hosts> [args]` runs
+`nh os <action> .#<host> --target-host root@<host>` for a comma-separated host
+list. The action defaults to `switch`; builds run locally and the closure is
+copied to the target.
 
 ## Hooks
 

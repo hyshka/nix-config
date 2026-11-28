@@ -20,6 +20,8 @@ provisioned with Terranix and OpenTofu. Secrets are sops-encrypted.
 nh os switch                # current NixOS host
 nh home switch              # standalone home-manager
 ./deploy.sh starship,tiny1  # remote NixOS switch
+./deploy.sh build tiny1     # build locally, copy to tiny1
+./deploy.sh boot tiny1      # make the copied build the boot default
 
 nix run '.#plan'            # preview infra changes
 nix run '.#apply'           # apply infra (CI does this on main)
