@@ -6,6 +6,7 @@
     yazi
     htop
     git
+    dix
 
     # disk
     ncdu
