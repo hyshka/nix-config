@@ -79,6 +79,7 @@
         datasources = [
           {
             orgId = 1;
+            uid = "prometheus";
             name = "Prometheus";
             type = "prometheus";
             url = "http://${config.services.prometheus.listenAddress}:${builtins.toString config.services.prometheus.port}";
@@ -87,6 +88,7 @@
           }
           {
             orgId = 1;
+            uid = "loki";
             name = "Loki";
             type = "loki";
             url = "http://localhost:${builtins.toString config.services.loki.configuration.server.http_listen_port}";
@@ -171,24 +173,18 @@
                   "priority = low"
                 ];
               }
+              {
+                receiver = "Ntfy";
+                matchers = [
+                  "service = restic"
+                ];
+              }
             ];
           }
         ];
       };
 
-      alerting.rules.settings = {
-        apiVersion = 1;
-        groups = [
-          {
-            orgId = 1;
-            name = "SysAdmin";
-            folder = "My Alerts";
-            interval = "10m";
-            # TODO: https://github.com/ibizaman/selfhostblocks/blob/main/modules/blocks/monitoring/rules.json
-            rules = [ ];
-          }
-        ];
-      };
+      alerting.rules.path = ./alerting-rules.yaml;
 
       # TODO:
       # - https://grafana.com/grafana/dashboards/1860-node-exporter-full/

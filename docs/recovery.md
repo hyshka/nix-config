@@ -21,7 +21,12 @@ Backblaze B2 bucket `storage-hyshka`. `tiny1` runs at 03:00 with
 `--keep-daily 7 --keep-weekly 5 --keep-monthly 12 --keep-yearly 2` and owns
 pruning; `scadrial` runs at 03:40 with no prune options. Both use `runCheck`.
 Credentials are the sops secrets `restic_password` and `restic_environmentFile`
-on each host.
+on each host. `tiny1` also runs `restic check --read-data-subset=n/28` at 06:30
+on a timer that advances one bucket per UTC day, so data verification walks the
+whole repository over 28 runs. It publishes `restic_data_check_success` and
+`restic_data_check_last_success_timestamp` for alerting. Alerts for any snapshot
+in the repository come from the `restic` exporter on `tiny1`; per-host
+`client_hostname` labels cover every backup client.
 
 `tiny1` covers `/mnt/storage/{hyshka,tm_share,immich}`, `/var/lib/nixos`,
 `/var/lib/private/seaweedfs`, and `/var/lib/incus/storage-pools/default/custom/`.

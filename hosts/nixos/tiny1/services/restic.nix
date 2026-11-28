@@ -55,4 +55,49 @@
       "--keep-yearly 2"
     ];
   };
+
+  systemd.services.restic-check-data = {
+    description = "Restic data integrity check";
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    environment = {
+      RESTIC_REPOSITORY = config.services.restic.backups.hyshka.repository;
+      RESTIC_PASSWORD_FILE = config.sops.secrets.restic_password.path;
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      EnvironmentFile = config.sops.secrets.restic_environmentFile.path;
+    };
+    script = ''
+      set -eu
+      now=$(${pkgs.coreutils}/bin/date +%s)
+      subset=$(( (now / 86400 % 28) + 1 ))
+      metrics=/var/lib/prometheus-node-exporter-text-files/restic-data-check.prom
+      ${pkgs.coreutils}/bin/install -d -m 0775 /var/lib/prometheus-node-exporter-text-files
+      status=0
+      ${pkgs.restic}/bin/restic check --retry-lock=2h --read-data-subset="$subset/28" || status=$?
+      if [ "$status" -eq 11 ] || [ "$status" -ge 128 ]; then
+        echo "check deferred (locked or interrupted)" >&2
+        exit 0
+      fi
+      if [ "$status" -eq 0 ]; then
+        printf 'restic_data_check_success 1\nrestic_data_check_last_success_timestamp %s\n' "$now" > "$metrics.tmp"
+      else
+        printf 'restic_data_check_success 0\n' > "$metrics.tmp"
+        if [ -f "$metrics" ]; then
+          ${pkgs.gnugrep}/bin/grep '^restic_data_check_last_success_timestamp ' "$metrics" >> "$metrics.tmp" || true
+        fi
+      fi
+      ${pkgs.coreutils}/bin/mv "$metrics.tmp" "$metrics"
+      exit "$status"
+    '';
+  };
+
+  systemd.timers.restic-check-data = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "06:30";
+      Persistent = true;
+    };
+  };
 }

@@ -1,0 +1,448 @@
+apiVersion: 1
+deleteRules:
+  - orgId: 1
+    uid: restic-check-failed
+  - orgId: 1
+    uid: fezl9be6eiubkd
+  - orgId: 1
+    uid: aezl91oqkvw1se
+groups:
+  - orgId: 1
+    name: SysAdmin
+    folder: My Alerts
+    interval: 1m
+    rules:
+      - uid: be8tw4qwpx1q8d
+        title: Snapraid disk failure probability high
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: snapraid_smart_disk_fail_probability
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 15
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+          service: snapraid
+        annotations:
+          summary: 'Snapraid disk {{ $labels.device }} has a {{ printf "%.0f" $values.A.Value }}% one-year failure probability'
+          description: Above 15% per year. Replace the disk or evacuate it before a parity rebuild.
+      - uid: de8u5frsgs074b
+        title: Snapraid array failure probability high
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: snapraid_smart_total_fail_probability
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 40
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+          service: snapraid
+        annotations:
+          summary: 'Snapraid array has a {{ printf "%.0f" $values.A.Value }}% chance that a disk fails within a year'
+          description: Above 40% per year. Replace the oldest disk to cut the risk; snapraid smart shows the per-disk numbers.
+      - uid: fex9izmkmiubkb
+        title: NVMe available spare low
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: min by (instance, device) (smartctl_device_available_spare{job=~"smartctl.*", device=~"/dev/nvme.+"})
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 10
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: warning
+          service: smartctl
+        annotations:
+          summary: 'NVMe {{ $labels.device }} on {{ $labels.instance }} has {{ printf "%.0f" $values.A.Value }}% spare blocks left'
+          description: Below 10% remaining spare. The drive still works but has used most of its replacement blocks; plan a swap. At 0% it drops to read-only.
+      - uid: aexajh5xpoy68e
+        title: SMART status failing
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: min by (instance, device) (smartctl_device_smart_status{job=~"smartctl.*"})
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: critical
+          service: smartctl
+        annotations:
+          summary: 'SMART reports a failure for {{ $labels.device }} on {{ $labels.instance }}'
+          description: smartctl no longer reports PASSED for this drive. Check `smartctl -a {{ $labels.device }}` and replace it if the drive is still online.
+      - uid: bexb2wq4uo2dcb
+        title: Memory usage above 50%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 50
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'Memory usage is {{ printf "%.0f" $values.A.Value }}% of total on tiny1'
+          description: MemAvailable has been under half the total for 15 minutes, so the page cache is being given up for real allocations. Find the top consumers with `ps aux --sort=-%mem | head`.
+      - uid: aexb34la4tfk0e
+        title: Systemd units failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: node_systemd_units{job="node", state="failed"}
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: '{{ printf "%.0f" $values.A.Value }} systemd units failed on tiny1'
+          description: 'Run `systemctl --failed` to list them. A restarted unit that keeps failing points at its logs: `journalctl -u <unit>`.'
+      - uid: exporter-down
+        title: Metric exporter down
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: up{job=~"node|smartctl.*"}
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: Alerting
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: warning
+          service: exporters
+        annotations:
+          summary: 'Prometheus cannot scrape {{ $labels.job }} on {{ $labels.instance }}'
+          description: Every alert that reads this exporter is blind until it is scrapeable again. Check the exporter unit and its listen address.
+  - orgId: 1
+    name: Backups
+    folder: My Alerts
+    interval: 1m
+    rules:
+      - uid: bezlb6nat05c0d
+        title: Restic backup stale
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (time() - restic_backup_timestamp) / 3600
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 48
+        noDataState: Alerting
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+          service: restic
+        annotations:
+          summary: 'No restic snapshot for {{ $labels.client_hostname }} in 48h'
+          description: 'Latest snapshot is {{ printf "%.1f" $values.A.Value }}h old. Check the restic timer and `journalctl -u restic-backups-hyshka.service` on {{ $labels.client_hostname }}.'
+      - uid: restic-repo-unhealthy
+        title: Restic repository check failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: restic_check_success
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: critical
+          service: restic
+        annotations:
+          summary: Restic repository check failed
+          description: restic check returned an error, which means repository corruption or an unreachable bucket. Inspect the exporter log before the next prune.
+      - uid: restic-exporter-down
+        title: Restic exporter down
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: up{job="restic"}
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: Alerting
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: critical
+          service: restic
+        annotations:
+          summary: Restic exporter is not scrapeable
+          description: 'Prometheus cannot scrape the restic exporter on {{ $labels.instance }}. Every backup alert is blind until it returns.'
+      - uid: restic-data-check-failed
+        title: Restic data check failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: restic_data_check_success
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: critical
+          service: restic
+        annotations:
+          summary: Restic data integrity check failed on tiny1
+          description: 'restic check --read-data-subset reported errors. Do not prune until the repository is verified; see `journalctl -u restic-check-data.service`.'
+      - uid: restic-data-check-stale
+        title: Restic data check stale
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (time() - restic_data_check_last_success_timestamp) / 86400
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 3
+        noDataState: OK
+        execErrState: Error
+        for: 1h
+        labels:
+          severity: warning
+          service: restic
+        annotations:
+          summary: Restic data check has not passed in over 3 days
+          description: 'The rotating data check last succeeded {{ printf "%.1f" $values.A.Value }} days ago. Check `systemctl status restic-check-data.timer`.'
+      - uid: restic-backup-shrunk
+        title: Restic backup size dropped
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 100 * (max by (client_hostname) (restic_backup_size_total) / max by (client_hostname) (max_over_time(restic_backup_size_total[30d])))
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 50
+        noDataState: OK
+        execErrState: Error
+        for: 1h
+        labels:
+          severity: warning
+          service: restic
+        annotations:
+          summary: 'Restic backup for {{ $labels.client_hostname }} shrank to {{ printf "%.0f" $values.A.Value }}% of its 30-day max'
+          description: A backup under half its recent size usually means a mount is missing (for example /mnt/storage). Verify the paths before trusting the snapshot.

@@ -176,7 +176,7 @@
         passwordFile = config.sops.secrets.restic_password.path;
         environmentFile = config.sops.secrets.restic_environmentFile.path;
         group = "restic";
-        refreshInterval = 60 * 60 * 24; # every 24hrs
+        refreshInterval = 60 * 60 * 6;
       };
     };
   };
