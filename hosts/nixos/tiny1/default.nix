@@ -31,6 +31,16 @@
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot.memtest86.enable = true;
 
+  boot.kernelParams = [
+    "oops=panic"
+    "panic=10"
+  ];
+
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "30s";
+    RebootWatchdogSec = "30s";
+  };
+
   environment.systemPackages = with pkgs; [
     # mergerfs tools
     mergerfs
