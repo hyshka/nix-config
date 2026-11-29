@@ -36,14 +36,6 @@
         };
       }
       {
-        name = "open-webui";
-        type = "proxy";
-        properties = {
-          listen = "tcp:0.0.0.0:8080";
-          connect = "tcp:127.0.0.1:8080";
-        };
-      }
-      {
         name = "ollama";
         type = "proxy";
         properties = {

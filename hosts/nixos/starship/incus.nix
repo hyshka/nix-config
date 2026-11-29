@@ -149,9 +149,8 @@
   # Allowing the entire interface _should_ be safe as incus has its own firewall
   networking.firewall.trustedInterfaces = [ "incusbr0" ];
 
-  # Expose Open-WebUI and Ollama to tailscale0
+  # Expose Ollama to tailscale0
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
-    8080
     11434
   ];
 
