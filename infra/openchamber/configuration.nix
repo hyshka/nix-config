@@ -69,6 +69,7 @@ in
     trufflehogNoFlag # funes index scan
     sqlite # funes
     bun # funes
+    uv # MCP servers
   ];
 
   sops.secrets.openchamber-password-file = {
