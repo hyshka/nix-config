@@ -1,6 +1,14 @@
 {
   nixosImages.caddy = {
     configuration = ./configuration.nix;
+    ports = [
+      { port = 80; }
+      { port = 443; }
+      {
+        port = 443;
+        protocol = "udp";
+      }
+    ];
   };
 
   resource.incus_instance.caddy = {

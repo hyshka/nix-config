@@ -80,7 +80,6 @@
 
   services.samba = {
     enable = true;
-    # Use avahi for discoverability instead of nmbd
     nmbd.enable = false;
     openFirewall = true;
     settings = {
@@ -135,42 +134,6 @@
         "fruit:copyfile" = "yes";
         "vfs objects" = "catia fruit streams_xattr";
       };
-    };
-  };
-
-  # We'd need to expose the same ports from the tiny1 host as this container
-  services.avahi = {
-    enable = true;
-    openFirewall = true;
-    settings.publish = {
-      "disable-publishing" = false;
-      publish-addresses = true;
-    };
-    extraServiceFiles = {
-      timemachine = ''
-        <?xml version="1.0" standalone='no'?>
-        <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
-        <service-group>
-          <name replace-wildcards="yes">%h</name>
-          <service>
-            <type>_smb._tcp</type>
-            <port>445</port>
-          </service>
-            <service>
-            <type>_device-info._tcp</type>
-            <port>0</port>
-            <txt-record>model=TimeCapsule8,119</txt-record>
-          </service>
-          <service>
-            <type>_adisk._tcp</type>
-            <!--
-              change tm_share to share name, if you changed it.
-            -->
-            <txt-record>dk0=adVN=tm_share,adVF=0x82</txt-record>
-            <txt-record>sys=waMa=0,adVF=0x100</txt-record>
-          </service>
-        </service-group>
-      '';
     };
   };
 }

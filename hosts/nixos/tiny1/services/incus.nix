@@ -8,6 +8,7 @@
   imports = [
     ../../common/incus-ci.nix
     ../../common/incus-metrics.nix
+    ../../../common/infra-ports.nix
   ];
 
   # References

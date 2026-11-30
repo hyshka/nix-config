@@ -1,6 +1,7 @@
 {
   nixosImages.forgejo = {
     configuration = ./configuration.nix;
+    ports = [ { port = 2222; } ];
   };
 
   resource.incus_instance.forgejo = {

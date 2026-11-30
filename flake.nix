@@ -179,7 +179,8 @@
         extraArgs = { inherit inputs lib; };
       };
 
-      imageArtifacts = terraformConfiguration.passthru._meta.imageArtifacts;
+      infra = terraformConfiguration.passthru._meta;
+      imageArtifacts = infra.imageArtifacts;
 
       imageVarsFile = pkgs.writeText "image-vars.json" (
         builtins.toJSON {
@@ -346,19 +347,19 @@
       nixosConfigurations = {
         starship = lib.nixosSystem {
           modules = [ ./hosts/nixos/starship ];
-          specialArgs = { inherit inputs outputs; };
+          specialArgs = { inherit inputs outputs infra; };
         };
         scadrial = lib.nixosSystem {
           modules = [ ./hosts/nixos/scadrial ];
-          specialArgs = { inherit inputs outputs; };
+          specialArgs = { inherit inputs outputs infra; };
         };
         tiny1 = lib.nixosSystem {
           modules = [ ./hosts/nixos/tiny1 ];
-          specialArgs = { inherit inputs outputs; };
+          specialArgs = { inherit inputs outputs infra; };
         };
         ashyn = lib.nixosSystem {
           modules = [ ./hosts/nixos/ashyn ];
-          specialArgs = { inherit inputs outputs; };
+          specialArgs = { inherit inputs outputs infra; };
         };
       };
 

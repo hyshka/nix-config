@@ -3,11 +3,9 @@
     ./media.nix
     ./restic.nix
     ./seaweedfs.nix
-    ./samba.nix
+    ../../../../infra/samba/host.nix
     ./snapraid.nix
     ./syncthing.nix
-    ./caddy.nix
-    ./forgejo.nix
     ./acme.nix
     ./grafana
     ./incus.nix

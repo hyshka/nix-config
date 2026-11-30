@@ -39,6 +39,30 @@ let
       specialArgs = { inherit inputs; };
     };
 
+  exposedPorts = lib.foldlAttrs (
+    acc: _name: c:
+    lib.foldl' (
+      acc: p:
+      let
+        remote =
+          acc.${c.remote} or {
+            tcp = [ ];
+            udp = [ ];
+          };
+      in
+      acc
+      // {
+        ${c.remote} = remote // {
+          ${p.protocol} = remote.${p.protocol} ++ [
+            {
+              inherit (p) port interfaces;
+            }
+          ];
+        };
+      }
+    ) acc c.ports
+  ) { } config.nixosImages;
+
   # Defaults only; any entry can override via `sourceFile`.
   imageArtifact = {
     container = nixos: {
@@ -99,6 +123,28 @@ in
             type = lib.types.str;
             default = defaultProject;
           };
+          ports = lib.mkOption {
+            description = "Host firewall ports for services this workload publishes.";
+            type = lib.types.listOf (
+              lib.types.submodule {
+                options = {
+                  port = lib.mkOption { type = lib.types.port; };
+                  protocol = lib.mkOption {
+                    type = lib.types.enum [
+                      "tcp"
+                      "udp"
+                    ];
+                    default = "tcp";
+                  };
+                  interfaces = lib.mkOption {
+                    type = lib.types.listOf lib.types.str;
+                    default = [ ];
+                  };
+                };
+              }
+            );
+            default = [ ];
+          };
         };
       }
     );
@@ -106,6 +152,7 @@ in
 
   config = {
     _meta.imageArtifacts = images;
+    _meta.exposedPorts = exposedPorts;
 
     variable.image_files = {
       type = "map(object({ data_path = string, metadata_path = string }))";

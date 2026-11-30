@@ -17,6 +17,15 @@ block in the same file and merges with the generated config.
 | `remote` | `tiny1` (default) or `starship` |
 | `project` | `lab-default` (default) or `lab-gpu` |
 | `sourceFile` | skip the NixOS image, use the given image |
+| `ports` | host firewall entries for services this workload publishes |
+
+A `ports` entry sets `port` and `protocol` (`tcp` by default), plus optional
+`interfaces` (default all interfaces). Incus `proxy` devices are not generated:
+define them explicitly in `resource.incus_instance.<name>.device`.
+
+A workload that needs host-side services, such as discovery for a NATed
+container, keeps that module beside `configuration.nix` (for example
+`infra/samba/host.nix`) and the host imports it.
 
 Containers build `system.build.squashfs`; VMs build
 `system.build.repartImage` (qcow2) plus a metadata tarball. Those store paths

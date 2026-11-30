@@ -3,6 +3,12 @@
     configuration = ./configuration.nix;
     remote = "starship";
     project = "lab-gpu";
+    ports = [
+      {
+        port = 11434;
+        interfaces = [ "tailscale0" ];
+      }
+    ];
   };
 
   resource.incus_instance.ai = {

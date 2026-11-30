@@ -30,9 +30,15 @@ bridge's dnsmasq resolves. A container uses that resolver by default; a host
 that dials `*.incus` needs the bridge routed explicitly (`tiny1` does, for
 Prometheus).
 
-Inbound ports are the `proxy` devices in each workload's `infra/<name>/default.nix`.
-`caddy` owns `tcp:80,443` and terminates `*.home.hyshka.com`; other workloads
-publish their own ports (`ai` 8080, `openchamber` 8888, `samba` 139/445, ...).
+Inbound ports are declared in two places. Incus `proxy` devices stay explicit in
+each workload's `resource.incus_instance.<name>.device` list, because a proxy
+opens a host listener. The workload's `ports` list declares only the host
+firewall entries; `infra/config.nix` publishes them in `_meta`, and
+`hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
+`tcp:80,443` and terminates `*.home.hyshka.com`; other workloads publish their
+own ports. `samba` also declares UDP 5353 in its firewall list;
+`infra/samba/host.nix` runs Avahi on `tiny1` so clients discover the
+host's LAN address rather than the container's NATed one. NetBIOS is disabled.
 
 ## Control plane
 

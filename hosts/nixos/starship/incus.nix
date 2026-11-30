@@ -8,6 +8,7 @@
   imports = [
     ../common/incus-ci.nix
     ../common/incus-metrics.nix
+    ../../common/infra-ports.nix
   ];
 
   environment.systemPackages = [ pkgs.incus ];
@@ -151,11 +152,6 @@
   # Enable networking rules after initialization
   # Allowing the entire interface _should_ be safe as incus has its own firewall
   networking.firewall.trustedInterfaces = [ "incusbr0" ];
-
-  # Expose Ollama to tailscale0
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
-    11434
-  ];
 
   # encrypted secret keys for Incus containers
   # provisioned in containers via bind mounts
