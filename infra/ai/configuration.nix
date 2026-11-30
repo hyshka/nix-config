@@ -9,8 +9,9 @@
 
   services.ollama = {
     enable = true;
+    openFirewall = true;
     syncModels = true;
-    host = "127.0.0.1";
+    host = "0.0.0.0";
     loadModels = [
       "gemma4:12b-it-qat"
       "qwen3.5:9b"
