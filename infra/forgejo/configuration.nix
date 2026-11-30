@@ -30,6 +30,7 @@ in
 
   services.forgejo = {
     enable = true;
+    package = pkgs.forgejo;
     dump.enable = true;
     secrets.mailer.PASSWD = config.sops.secrets.forgejo-mailer-password.path;
 
