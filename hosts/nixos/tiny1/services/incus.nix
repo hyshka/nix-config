@@ -5,7 +5,10 @@
   ...
 }:
 {
-  imports = [ ../../common/incus-ci.nix ];
+  imports = [
+    ../../common/incus-ci.nix
+    ../../common/incus-metrics.nix
+  ];
 
   # References
   # - https://github.com/viperML/dotfiles/blob/5002378af7d3e1f898b2eac9ff80ef9512d68587/modules/nixos/incus.nix#L45
@@ -60,7 +63,7 @@
       config = {
         "core.https_address" = ":8443";
         "core.metrics_address" = "127.0.0.1:8444";
-        "core.metrics_authentication" = "false";
+        "core.metrics_authentication" = "true";
         "oidc.client.id" = "e8b1278a-ef80-45d7-844a-2712342e7471";
         "oidc.issuer" = "https://auth.home.hyshka.com";
         "oidc.scopes" = "openid,email,profile";
@@ -304,9 +307,4 @@
   systemd.services.incus.environment = {
     HOME = "/var/lib/incus";
   };
-
-  # Expose Incus metrics on localhost
-  # incus config set core.metrics_address "127.0.0.1:8444"
-  # Disable metrics auth (NOT RECOMMENDED)
-  # incus config set core.metrics_authentication false
 }

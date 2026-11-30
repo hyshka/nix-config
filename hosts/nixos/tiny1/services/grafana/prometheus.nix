@@ -1,5 +1,14 @@
 { config, ... }:
+let
+  metricsCertificate = ../../../common/prometheus-metrics.crt;
+in
 {
+  sops.secrets.incus-metrics-key = {
+    owner = "prometheus";
+    group = "prometheus";
+    mode = "0400";
+  };
+
   services.cadvisor = {
     enable = true;
     listenAddress = "127.0.0.1";
@@ -104,7 +113,11 @@
         job_name = "incus";
         metrics_path = "/1.0/metrics";
         scheme = "https";
-        tls_config.insecure_skip_verify = true;
+        tls_config = {
+          cert_file = "${metricsCertificate}";
+          key_file = config.sops.secrets.incus-metrics-key.path;
+          insecure_skip_verify = true;
+        };
         static_configs = [
           {
             targets = [ "127.0.0.1:8444" ];
@@ -141,7 +154,11 @@
         job_name = "incus-starship";
         metrics_path = "/1.0/metrics";
         scheme = "https";
-        tls_config.insecure_skip_verify = true;
+        tls_config = {
+          cert_file = "${metricsCertificate}";
+          key_file = config.sops.secrets.incus-metrics-key.path;
+          insecure_skip_verify = true;
+        };
         static_configs = [
           {
             targets = [ "starship:8444" ];

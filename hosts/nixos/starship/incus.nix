@@ -5,7 +5,10 @@
   ...
 }:
 {
-  imports = [ ../common/incus-ci.nix ];
+  imports = [
+    ../common/incus-ci.nix
+    ../common/incus-metrics.nix
+  ];
 
   environment.systemPackages = [ pkgs.incus ];
   virtualisation.incus = {
@@ -57,7 +60,7 @@
       config = {
         "core.https_address" = ":8443";
         "core.metrics_address" = "0.0.0.0:8444";
-        "core.metrics_authentication" = "false";
+        "core.metrics_authentication" = "true";
       };
       networks = [
         {
