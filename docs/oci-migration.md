@@ -115,6 +115,10 @@ guarantees the VAAPI driver set.
 
 ## Secrets
 
+Deferred to [`end-state.md`](end-state.md), which now specifies OCI
+guest-decrypt for the rare OCI workload that cannot be secret-free. Rework this
+section after that document is final.
+
 Open problem. Options and their costs are recorded here so the migration can
 start once one is picked. Incus has no secret store. Every secret arrives
 through one of three channels:

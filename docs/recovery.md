@@ -39,11 +39,6 @@ restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka snapshots
 restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka restore latest --target /mnt/restore
 ```
 
-```bash
-restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka snapshots
-restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka restore latest --target /mnt/restore
-```
-
 ## Snapraid
 
 `/mnt/storage` is a mergerfs view over `/mnt/disk1` and `/mnt/disk3`, with

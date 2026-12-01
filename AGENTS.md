@@ -52,6 +52,9 @@ cannot evaluate). Never `git commit --no-verify`; CI runs the same config.
 
 ## Infrastructure (`infra/`)
 
+Target model: [`docs/end-state.md`](docs/end-state.md). This file describes the
+target shape and the current gap; where the two differ, the doc is the target.
+
 OpenTofu/Terranix-managed Incus workloads. Apply is driven by CI (merge to `main`), not by hand.
 
 - `infra/config.nix` auto-discovers every `infra/<name>/default.nix`, which sets
@@ -63,7 +66,7 @@ OpenTofu/Terranix-managed Incus workloads. Apply is driven by CI (merge to `main
   goes directly in `infra/<name>/default.nix` and merges with the instance
   `config.nix` generates.
 - Workloads default to the `lab-default` project; `config.nix` sets it on the
-  generated `incus_image`/`incus_instance`. A workload with a device
+  generated `incus_instance`. A workload with a device
   passthrough sets `nixosImages.<name>.project = "lab-gpu"`, the second
   restricted project. Any resource written by hand (`incus_storage_volume`, ...)
   must set `project` itself.
@@ -71,28 +74,10 @@ OpenTofu/Terranix-managed Incus workloads. Apply is driven by CI (merge to `main
   (`default`, `storage`), and the `nixos-container` profile come from
   `virtualisation.incus.preseed` in `hosts/nixos/<host>/…/incus.nix`. There are
   no `incus_network`/`incus_profile` resources.
-- Images are wired via `resource.incus_image`: containers use the squashfs,
-  VMs use `system.build.repartImage` → `nixos.qcow2` plus the
-  `system.build.metadata` tarball.
-- Those store paths reach tofu as `var.image_files`, not as literals in the
-  config. `infra/config.nix` publishes them through terranix `_meta`, `flake.nix`
-  renders them into `imageVarsFile`, and `plan`/`apply`/`destroy` pass
-  `-var-file`. `validate` passes nothing, so it never evaluates or builds an
-  image and stays cheap however many images exist. An image with an explicit
-  `sourceFile` skips the variable.
-- There is no private binary cache. `apply` roots every image artifact under
-  `/var/lib/nix-gc-roots/images` (`<name>-image`, `-metadata`, `-toplevel`)
-  before tofu runs, so the next GC cannot collect a build the next apply needs.
-  One link per artifact: the next apply replaces it and the old closure becomes
-  garbage, freed by the next GC. The same step prunes links for images that no
-  longer exist and holds `flock` on `.lock`; a contended apply fails, the
-  `image-roots` app skips. `plan` must not touch the links: a PR or drift run
-  describes a tree that was never applied. `nh clean all` only age-prunes
-  direnv roots and `result*` build links, so these roots survive it. Reuse comes
-  from the single `starship` store, not from a cache. Group `nix-gc-roots` owns
-  the directory; the runner reaches it through `SupplementaryGroups` and
-  `ReadWritePaths`. The daemon backstop is `min-free = 40G` / `max-free = 100G`;
-  one image set is about 15 G.
+- The target replaces per-workload images with one generic base plus closures
+  in a signed cache. The tree still builds images; the closure path is not
+  implemented. See [`docs/end-state.md`](docs/end-state.md).
+- Until the closure path lands, a `flake.lock` merge replaces the fleet; hold it.
 - State is in the S3 backend on the `tiny1` host, reached over the tailnet
   at `http://tiny1.tail7dfc7.ts.net:8333`. Credentials come from
   `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, encryption from `TF_ENCRYPTION`.
@@ -104,11 +89,9 @@ OpenTofu/Terranix-managed Incus workloads. Apply is driven by CI (merge to `main
   binary cache the job containers substitute from. tiny1's pools are `dir`, so
   no block volume, and virtiofs is slow for many small files. `/persist` stays
   virtiofs and backup-worthy.
-- Flake apps: `nix run '.#plan|apply|destroy|validate'` (`validate` needs no
-  credentials or state). Local runs authenticate with the CI client cert via
-  `$INCUS_CONF`. The apps are `x86_64-linux` only: their inputs are x86_64 NixOS
-  images, so an aarch64 wrapper would fail building `imageVarsFile` on
-  `scadrial`.
+- Flake apps: `nix run '.#plan|apply|destroy|validate|image-roots'`; the target
+  adds `publish`, `upgrade`, and `conformance`. Local runs authenticate with the
+  CI client cert via `$INCUS_CONF`.
 
 ### VM secrets
 
