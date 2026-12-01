@@ -113,13 +113,6 @@
               type = "nic";
               network = "incusbr0";
             };
-            persist = {
-              type = "disk";
-              path = "/persist";
-              shift = "true";
-              # e.g. /persist/microvms/<instance_name>
-              source = "/persist/microvms/";
-            };
             root = {
               type = "disk";
               path = "/";

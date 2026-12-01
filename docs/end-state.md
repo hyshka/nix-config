@@ -645,8 +645,6 @@ The tree does not match the target yet.
 - `ai`, `openchamber`, and `ntfy` publish host ports; `starship` has no ingress.
 - `prevent_destroy` guards make `destroy` fail by design, and no decommission
   app exists.
-- `/persist/microvms/` remains in the default project's `nixos-container`
-  profile. No workload declares it; remove it with the profile change.
 - `forgejo` still runs on `tiny1`. Moving it to `scadrial` is the target.
 
 ### Identity and secrets

@@ -24,7 +24,7 @@
   # readonly=true
   sops.age.keyFile = "/var/lib/sops-nix/key.txt";
 
-  # incus config device add paperless persist disk source=/persist/microvms/paperless path=/persist shift=true
+  # incus config device add paperless persist disk source=paperless-persist path=/persist shift=true
   # Device only exists at runtime, fake it for now to build the rootfs
   fileSystems."/persist" = {
     mountPoint = "/persist";

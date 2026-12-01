@@ -28,7 +28,6 @@
       "/mnt/storage/immich"
       "/mnt/storage/silverbullet"
       # Persisted container data
-      "/persist/microvms"
       "/var/lib/incus/storage-pools/default/custom/"
     ];
     exclude = [
@@ -36,8 +35,6 @@
       ".Trash-1000"
       "/mnt/storage/immich/encoded-video"
       "/mnt/storage/immich/thumbs"
-      "/persist/microvms/jellyfin/config/cache"
-      "/persist/microvms/jellyfin/config/transcodes"
       "/var/lib/incus/storage-pools/default/custom/lab-gpu_jellyfin-persist/config/cache"
       "/var/lib/incus/storage-pools/default/custom/lab-gpu_jellyfin-persist/config/transcodes"
       # Only backup paperless-export
