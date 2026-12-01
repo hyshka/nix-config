@@ -751,7 +751,7 @@ let
       h = 9;
       targets = [
         (promTarget
-          ''min by(device) (smartctl_device_available_spare{instance="${smartctl}", device=~"/dev/nvme.+"})''
+          ''min by(device) (smartctl_device_available_spare{instance="${smartctl}", device=~"nvme.+"})''
           "{{device}}"
           {
             range = false;

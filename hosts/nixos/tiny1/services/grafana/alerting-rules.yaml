@@ -88,7 +88,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: min by (instance, device) (smartctl_device_available_spare{job=~"smartctl.*", device=~"/dev/nvme.+"})
+              expr: min by (instance, device) (smartctl_device_available_spare{job=~"smartctl.*", device=~"nvme.+"})
               instant: true
               refId: A
           - refId: B

@@ -9,12 +9,6 @@ in
     mode = "0400";
   };
 
-  services.cadvisor = {
-    enable = true;
-    listenAddress = "127.0.0.1";
-    port = 9101;
-  };
-
   # https://wiki.nixos.org/wiki/Prometheus
   # https://github.com/Misterio77/nix-config/blob/692aca80fad823de5d39333a8ff10c271c1388f2/hosts/alcyone/services/prometheus.nix#L10
   services.prometheus = {
@@ -121,14 +115,6 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:8444" ];
-          }
-        ];
-      }
-      {
-        job_name = "cadvisor";
-        static_configs = [
-          {
-            targets = [ "127.0.0.1:${toString config.services.cadvisor.port}" ];
           }
         ];
       }
