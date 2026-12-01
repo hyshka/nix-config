@@ -31,7 +31,9 @@ in
     '';
     globalConfig = ''
       servers {
-        metrics
+        metrics {
+          per_host
+        }
       }
     '';
     # Cloudflare DNS config for hyshka.com

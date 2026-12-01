@@ -27,6 +27,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.node.port}" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -35,6 +36,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.smartctl.port}" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -43,6 +45,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.restic.port}" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -51,14 +54,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:${toString config.services.loki.configuration.server.http_listen_port}" ];
-          }
-        ];
-      }
-      {
-        job_name = "wireguard";
-        static_configs = [
-          {
-            targets = [ "127.0.0.1:9586" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -68,6 +64,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:8384" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -76,6 +73,7 @@ in
         static_configs = [
           {
             targets = [ "ntfy.incus:9091" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -84,6 +82,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:2019" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -91,7 +90,8 @@ in
         job_name = "immich_api";
         static_configs = [
           {
-            targets = [ "127.0.0.1:8091" ];
+            targets = [ "immich.incus:8091" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -99,7 +99,8 @@ in
         job_name = "immich_microservices";
         static_configs = [
           {
-            targets = [ "127.0.0.1:8092" ];
+            targets = [ "immich.incus:8092" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -115,6 +116,7 @@ in
         static_configs = [
           {
             targets = [ "127.0.0.1:8444" ];
+            labels.host = "tiny1";
           }
         ];
       }
@@ -125,6 +127,7 @@ in
         static_configs = [
           {
             targets = [ "starship:${toString config.services.prometheus.exporters.node.port}" ];
+            labels.host = "starship";
           }
         ];
       }
@@ -133,6 +136,7 @@ in
         static_configs = [
           {
             targets = [ "starship:${toString config.services.prometheus.exporters.smartctl.port}" ];
+            labels.host = "starship";
           }
         ];
       }
@@ -148,6 +152,7 @@ in
         static_configs = [
           {
             targets = [ "starship:8444" ];
+            labels.host = "starship";
           }
         ];
       }
@@ -156,6 +161,7 @@ in
         static_configs = [
           {
             targets = [ "scadrial:9100" ];
+            labels.host = "scadrial";
           }
         ];
       }

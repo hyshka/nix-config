@@ -6,6 +6,8 @@ deleteRules:
     uid: fezl9be6eiubkd
   - orgId: 1
     uid: aezl91oqkvw1se
+  - orgId: 1
+    uid: bexb2wq4uo2dcb
 groups:
   - orgId: 1
     name: SysAdmin
@@ -102,7 +104,7 @@ groups:
                     type: lt
                     params:
                       - 10
-        noDataState: OK
+        noDataState: Alerting
         execErrState: Error
         for: 10m
         labels:
@@ -135,7 +137,7 @@ groups:
                     type: lt
                     params:
                       - 1
-        noDataState: OK
+        noDataState: Alerting
         execErrState: Error
         for: 10m
         labels:
@@ -144,8 +146,8 @@ groups:
         annotations:
           summary: "SMART reports a failure for {{ $labels.device }} on {{ $labels.instance }}"
           description: smartctl no longer reports PASSED for this drive. Check `smartctl -a {{ $labels.device }}` and replace it if the drive is still online.
-      - uid: bexb2wq4uo2dcb
-        title: Memory usage above 50%
+      - uid: memory-pressure-stalled
+        title: Memory PSI stalling above 10%
         condition: B
         data:
           - refId: A
@@ -154,7 +156,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: 100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})
+              expr: rate(node_pressure_memory_stalled_seconds_total{job=~"node.*"}[5m])
               instant: true
               refId: A
           - refId: B
@@ -167,7 +169,7 @@ groups:
                 - evaluator:
                     type: gt
                     params:
-                      - 50
+                      - 0.1
         noDataState: OK
         execErrState: Error
         for: 15m
@@ -175,8 +177,8 @@ groups:
           severity: warning
           service: node
         annotations:
-          summary: 'Memory usage is {{ printf "%.0f" $values.A.Value }}% of total on tiny1'
-          description: MemAvailable has been under half the total for 15 minutes, so the page cache is being given up for real allocations. Find the top consumers with `ps aux --sort=-%mem | head`.
+          summary: 'Memory pressure above 10% stalled time on {{ $labels.instance }} ({{ $labels.job }})'
+          description: 'PSI reports the fraction of time tasks waited on memory, not how much memory is in use: {{ printf "%.2f" $values.A.Value }} of the last 5 minutes was stalled. Above 0.1 for 15 minutes means allocations are the bottleneck, while high occupancy alone, page cache included, is not pressure. Find the allocating process with `ps aux --sort=-%mem | head`.'
       - uid: aexb34la4tfk0e
         title: Systemd units failed
         condition: B
@@ -187,7 +189,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: node_systemd_units{job="node", state="failed"}
+              expr: node_systemd_unit_state{state="failed", name!~"user@[0-9]+.*"}
               instant: true
               refId: A
           - refId: B
@@ -203,13 +205,13 @@ groups:
                       - 0
         noDataState: OK
         execErrState: Error
-        for: 15m
+        for: 10m
         labels:
           severity: warning
           service: node
         annotations:
-          summary: '{{ printf "%.0f" $values.A.Value }} systemd units failed on tiny1'
-          description: "Run `systemctl --failed` to list them. A restarted unit that keeps failing points at its logs: `journalctl -u <unit>`."
+          summary: 'Systemd unit {{ $labels.name }} failed on {{ $labels.instance }}'
+          description: 'Run `systemctl --failed` on the host to list failing units. A unit that restarts and keeps failing points at its logs: `journalctl -u <unit>`.'
       - uid: exporter-down
         title: Metric exporter down
         condition: B
@@ -220,7 +222,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: up{job=~"node.*|smartctl.*"}
+              expr: up{job!="restic"}
               instant: true
               refId: A
           - refId: B
@@ -243,6 +245,402 @@ groups:
         annotations:
           summary: "Prometheus cannot scrape {{ $labels.job }} on {{ $labels.instance }}"
           description: Every alert that reads this exporter is blind until it is scrapeable again. Check the exporter unit and its listen address.
+      - uid: prometheus-no-target-data
+        title: Prometheus returns no target data
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: absent(up{job="node"})
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        labels:
+          severity: critical
+          service: exporters
+        annotations:
+          summary: Prometheus is unreachable or returns no target data
+          description: 'A failed query here means Prometheus cannot be reached, so every alert in this file is blind; a value of 1 means it is up but no longer returns up for job node. Check the tiny1 prometheus unit and its scrape config.'
+      - uid: snapraid-scrub-errors
+        title: Snapraid scrub reported errors
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (snapraid_scrub_data_errors + snapraid_scrub_io_errors) and on() ((time() - node_textfile_mtime_seconds{file=~".*/snapraid_scrub.prom"}) < 691200)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+          service: snapraid
+        annotations:
+          summary: 'Snapraid scrub reported {{ printf "%.0f" $values.A.Value }} data or I/O errors'
+          description: 'Only the latest scrub run counts, and the scrub runs weekly, so a failure keeps paging until the next scrub replaces it. A data error is a checksum mismatch, which is bit rot or a bad write; run `snapraid status` to find the file and disk and repair it from parity before the next sync. I/O errors usually mean cabling, controller or power: check `dmesg -T | tail` and `smartctl -a`.'
+      - uid: snapraid-sync-errors
+        title: Snapraid sync reported errors
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (snapraid_sync_data_errors + snapraid_sync_io_errors) and on() ((time() - node_textfile_mtime_seconds{file=~".*/snapraid_sync.prom"}) < 86400)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+          service: snapraid
+        annotations:
+          summary: 'Snapraid sync reported {{ printf "%.0f" $values.A.Value }} data or I/O errors'
+          description: 'Only the latest sync run counts. Data errors mean parity and data disagree; I/O errors mean the disks or their path are failing. Run `snapraid status`, check `dmesg -T | tail`, and do not run another sync until the cause is clear.'
+      - uid: snapraid-scrub-failed
+        title: Snapraid scrub failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: snapraid_scrub_exit_status and on() ((time() - node_textfile_mtime_seconds{file=~".*/snapraid_scrub.prom"}) < 86400)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+          service: snapraid
+        annotations:
+          summary: 'Snapraid scrub exited {{ printf "%.0f" $values.A.Value }} within the last 24h'
+          description: The scrub run ended with a non-zero exit status. The staleness rule takes over once the file is more than 24h old, so a past failure does not page forever. Check `journalctl -u snapraid-scrub.service` and `snapraid status`.
+      - uid: snapraid-sync-failed
+        title: Snapraid sync failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: snapraid_sync_exit_status and on() ((time() - node_textfile_mtime_seconds{file=~".*/snapraid_sync.prom"}) < 86400)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+          service: snapraid
+        annotations:
+          summary: 'Snapraid sync exited {{ printf "%.0f" $values.A.Value }} within the last 24h'
+          description: The sync run ended with a non-zero exit status, so the array is not protected by a fresh sync. The staleness rule takes over once the file is more than 24h old. Check `journalctl -u snapraid-sync.service` and `snapraid status`.
+      - uid: textfile-daily-stale
+        title: Node textfile daily metrics stale
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: time() - node_textfile_mtime_seconds{file=~".*snapraid_(sync|smart).prom"}
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 93600
+        noDataState: Alerting
+        execErrState: Error
+        for: 1h
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'Textfile metric {{ $labels.file }} on {{ $labels.instance }} is stale'
+          description: 'Last write is {{ printf "%.0f" $values.A.Value }}s ago, over the 26h limit. The snapraid sync and smart units write these files daily; check `systemctl status snapraid-sync.timer snapraid-smart.timer`.'
+      - uid: textfile-scrub-stale
+        title: Node textfile scrub metrics stale
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: time() - node_textfile_mtime_seconds{file=~".*/snapraid_scrub.prom"}
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 777600
+        noDataState: Alerting
+        execErrState: Error
+        for: 1h
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'Scrub textfile on {{ $labels.instance }} is stale'
+          description: 'Last write is {{ printf "%.0f" $values.A.Value }}s ago, over the 9-day limit, and the scrub timer runs Monday 02:00. Check `systemctl status snapraid-scrub.timer` and `journalctl -u snapraid-scrub.service`.'
+      - uid: textfile-rpi-stale
+        title: RPi health textfile stale
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: time() - node_textfile_mtime_seconds{file=~".*/rpi.prom"}
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 3600
+        noDataState: Alerting
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'RPi health textfile is missing or stale on {{ $labels.instance }}'
+          description: The rpi-health unit on scadrial writes this file every 5 minutes, so no data or an hour-old write means the throttling, SD card and health signals are gone. Check `systemctl status rpi-health.timer` on scadrial.
+      - uid: rpi-health-degraded
+        title: RPi health metrics unreadable
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: rpi_health_ok
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'Raspberry Pi health metrics could not be read on {{ $labels.instance }}'
+          description: 'vcgencmd or dmesg was unreadable, so the throttling and SD card figures are placeholders. Check that /dev/vcio exists, that the unit has the video group, and that kernel.dmesg_restrict is 0 (`sysctl kernel.dmesg_restrict`).'
+      - uid: textfile-scrape-error
+        title: Node textfile scrape error
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: node_textfile_scrape_error
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'node_exporter rejected a textfile on {{ $labels.instance }}'
+          description: node_exporter rejected a .prom file, often a partial write or wrong format, so every metric from that directory is missing. Check the files in the node_exporter textfile directory and the node_exporter log.
+      - uid: oom-kill
+        title: Kernel OOM killer fired
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: increase(node_vmstat_oom_kill{job=~"node.*"}[5m])
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: 'The kernel OOM killer fired {{ printf "%.0f" $values.A.Value }} time(s) on {{ $labels.instance }}'
+          description: The kernel had to kill a process to satisfy an allocation. Only ashyn runs earlyoom, so on the other hosts the kernel OOM killer is the only protection, and it picks the largest process rather than the one that caused the pressure. Find the victim with `dmesg -T | grep -i "killed process"`.
+      - uid: filesystem-space
+        title: Filesystem space low
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (100 - (node_filesystem_avail_bytes{job=~"node.*", fstype=~"ext4|xfs|btrfs|fuse.mergerfs", device!~"rootfs|lxcfs|tmpfs|loop.*", mountpoint!~"/nix/store|/mnt/disk.*|/run/.+|/var/lib/incus/.+"} / node_filesystem_size_bytes{job=~"node.*", fstype=~"ext4|xfs|btrfs|fuse.mergerfs", device!~"rootfs|lxcfs|tmpfs|loop.*", mountpoint!~"/nix/store|/mnt/disk.*|/run/.+|/var/lib/incus/.+"} * 100)) and node_filesystem_size_bytes > 0
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 85
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+          service: node
+        annotations:
+          summary: '{{ $labels.device }} at {{ $labels.mountpoint }} is {{ printf "%.0f" $values.A.Value }}% full on {{ $labels.instance }}'
+          description: Above 85% for 15 minutes. Free space or grow the filesystem before a full disk stops writes; `du -xhd1 {{ $labels.mountpoint }}` shows the largest directories.
   - orgId: 1
     name: Backups
     folder: My Alerts
@@ -446,3 +844,69 @@ groups:
         annotations:
           summary: 'Restic backup for {{ $labels.client_hostname }} shrank to {{ printf "%.0f" $values.A.Value }}% of its 30-day max'
           description: A backup under half its recent size usually means a mount is missing (for example /mnt/storage). Verify the paths before trusting the snapshot.
+      - uid: restic-restore-failed
+        title: Restic restore test failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: restic_restore_success
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: critical
+          service: restic
+        annotations:
+          summary: The last restic restore test failed on {{ $labels.instance }}
+          description: 'The restore of a snapshot to /var/tmp did not produce files. A restic repository can pass `restic check` and still fail to restore, so treat this as a backup you do not have: `journalctl -u restic-restore-test` has the restic error.'
+      - uid: restic-restore-stale
+        title: Restic restore test stale
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (time() - restic_restore_last_success_timestamp) / 86400
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 35
+        noDataState: OK
+        execErrState: Error
+        for: 1h
+        labels:
+          severity: warning
+          service: restic
+        annotations:
+          summary: No successful restic restore test in over 35 days
+          description: 'The monthly restore test has not succeeded for {{ printf "%.0f" $values.A.Value }} days. Check `systemctl status restic-restore-test.timer` and the unit log.'

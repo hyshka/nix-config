@@ -23,6 +23,14 @@
         };
       }
       {
+        name = "admin";
+        type = "proxy";
+        properties = {
+          listen = "tcp:127.0.0.1:2019";
+          connect = "tcp:127.0.0.1:2019";
+        };
+      }
+      {
         name = "persist";
         type = "disk";
         properties = {

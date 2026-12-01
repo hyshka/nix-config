@@ -8,6 +8,7 @@
     ./hardware-configuration.nix
 
     ../../common/fonts.nix
+    ../../common/zram-metrics.nix
     ../common/global
     ../common/global/catppuccin.nix
     ../common/users/hyshka

@@ -17,6 +17,7 @@
     ../common/nixremote.nix
     ../common/appliance-utils.nix
     ../common/users/hyshka/appliance.nix
+    ../../common/zram-metrics.nix
 
     ./services
   ];
