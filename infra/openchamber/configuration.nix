@@ -37,6 +37,11 @@ let
   # designed to accept a replacement that takes an `opencode` override.
   openchamber = inputs.openchamber-pkg.packages.${pkgs.stdenv.hostPlatform.system}.openchamber;
   funes = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.funes;
+  # One interpreter for every uvx tool; uv must never fetch its own.
+  uvEnv = {
+    UV_PYTHON = "${pkgs.python3}/bin/python3";
+    UV_PYTHON_DOWNLOADS = "never";
+  };
 in
 {
   # Build the image before deploying: `nix run .#plan` and `.#apply` realize
@@ -70,6 +75,8 @@ in
     sqlite # funes
     bun # funes
     uv # MCP servers
+    python3 # system interpreter for uv
+    mcp-grafana # MCP servers
   ];
 
   sops.secrets.openchamber-password-file = {
@@ -136,6 +143,8 @@ in
   # System users default to pkgs.shadow (nologin); give it a usable shell
   users.users.openchamber.shell = pkgs.bashInteractive;
 
+  environment.variables = uvEnv;
+
   systemd.services.openchamber = {
     environment = {
       # Expose system packages (incl. nix) on the sealed systemd PATH.
@@ -144,7 +153,8 @@ in
       SHELL = lib.getExe pkgs.bashInteractive;
       # Openchamber can't resolve custom binary on its own
       OPENCODE_BINARY = lib.getExe opencode;
-    };
+    }
+    // uvEnv;
     after = [ "sops-nix.service" ];
     # Populate SSH key
     serviceConfig.ExecStartPre = [
