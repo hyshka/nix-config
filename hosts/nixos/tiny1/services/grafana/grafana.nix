@@ -185,28 +185,6 @@
       };
 
       alerting.rules.path = ./alerting-rules.yaml;
-
-      # TODO:
-      # - https://grafana.com/grafana/dashboards/1860-node-exporter-full/
-      # - https://grafana.com/grafana/dashboards/20802-caddy-monitoring/
-      # - https://github.com/ibizaman/selfhostblocks/blob/main/modules/blocks/monitoring.nix#L205
-      # - https://github.com/esselius/cfg/blob/387dd36093655d9fee1d9087118191a2d82d9a5b/nixos-modules/profiles/monitoring.nix#L131
-      # Example: https://github.com/Misterio77/nix-config/blob/692aca80fad823de5d39333a8ff10c271c1388f2/hosts/alcyone/services/grafana/default.nix#L39
-      dashboards.settings = {
-        apiVersion = 1;
-        providers = [
-          #  {
-          #    name = "Node Exporter";
-          #    options.path = pkgs.packages.grafanaDashboards.node-exporter;
-          #    disableDeletion = true;
-          #  }
-          #  {
-          #    name = "NGINX";
-          #    options.path = pkgs.packages.grafanaDashboards.nginx;
-          #    disableDeletion = true;
-          #  }
-        ];
-      };
     };
   };
 }
