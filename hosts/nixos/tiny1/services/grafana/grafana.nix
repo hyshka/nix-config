@@ -32,6 +32,9 @@
 
     settings = {
       analytics.reporting_enabled = false;
+      feature_toggles = {
+        enable = "dashboardNewLayouts";
+      };
       security = {
         admin_password = "$__file{${config.sops.secrets.grafana-adminPass.path}}";
         secret_key = "$__file{${config.sops.secrets.grafana-secretKey.path}}";
