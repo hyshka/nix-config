@@ -715,7 +715,7 @@ let
     h = 9;
     targets = [
       (promTarget
-        ''100 - ((node_filesystem_avail_bytes{host="$host",device!~'rootfs|lxcfs|tmpfs',mountpoint!~'/nix/store|/mnt/disk.|/run/.+'} * 100) / node_filesystem_size_bytes{host="$host",device!~'rootfs|lxcfs|tmpfs',mountpoint!~'/nix/store|/mnt/disk.|/run/.+'})''
+        ''100 - ((node_filesystem_avail_bytes{host="$host",device!~'rootfs|lxcfs|tmpfs',mountpoint!~'/nix/store|/mnt/disk.|/run/.+|/var/lib/incus/.+'} * 100) / node_filesystem_size_bytes{host="$host",device!~'rootfs|lxcfs|tmpfs',mountpoint!~'/nix/store|/mnt/disk.|/run/.+|/var/lib/incus/.+'})''
         "{{mountpoint}}"
         {
           step = 240;
@@ -926,7 +926,7 @@ let
           unit = "bytes";
         })
         (pie {
-          title = "Top rootfs usage";
+          title = "Top VM rootfs usage";
           x = 16;
           top = "topk(10, ${rootfsUsage})";
           total = rootfsUsage;
@@ -974,7 +974,8 @@ let
         w = 10;
         h = 8;
         targets = [
-          (promTarget ''max by (client_hostname) (restic_backup_size_total{client_username="root"})''
+          (promTarget
+            ''max by (client_hostname) (restic_backup_size_total{client_username="root",client_hostname="$host"})''
             "{{client_hostname}}"
             { }
           )
@@ -1007,7 +1008,8 @@ let
         w = 10;
         h = 8;
         targets = [
-          (promTarget ''max by (client_hostname) (restic_backup_timestamp{client_username="root"}) * 1000''
+          (promTarget
+            ''max by (client_hostname) (restic_backup_timestamp{client_username="root",client_hostname="$host"}) * 1000''
             "{{client_hostname}}"
             {
               range = false;
@@ -1015,7 +1017,8 @@ let
               format = "table";
             }
           )
-          (promTarget ''time() - max by (client_hostname) (restic_backup_timestamp{client_username="root"})''
+          (promTarget
+            ''time() - max by (client_hostname) (restic_backup_timestamp{client_username="root",client_hostname="$host"})''
             "{{client_hostname}}"
             {
               range = false;
@@ -1137,6 +1140,7 @@ let
       title,
       x,
       prefix,
+      selector ? "",
     }:
     mkPanel {
       inherit title x;
@@ -1145,19 +1149,19 @@ let
       w = 8;
       h = 8;
       targets = [
-        (promTarget "snapraid_${prefix}_last_ran" "Last ran" {
+        (promTarget "snapraid_${prefix}_last_ran${selector}" "Last ran" {
           range = false;
           instant = true;
         })
-        (promTarget "snapraid_${prefix}_file_errors" "File errors" {
+        (promTarget "snapraid_${prefix}_file_errors${selector}" "File errors" {
           range = false;
           instant = true;
         })
-        (promTarget "snapraid_${prefix}_io_errors" "IO errors" {
+        (promTarget "snapraid_${prefix}_io_errors${selector}" "IO errors" {
           range = false;
           instant = true;
         })
-        (promTarget "snapraid_${prefix}_data_errors" "Data errors" {
+        (promTarget "snapraid_${prefix}_data_errors${selector}" "Data errors" {
           range = false;
           instant = true;
         })
@@ -1253,11 +1257,13 @@ let
         title = "Last Sync";
         x = 0;
         prefix = "sync";
+        selector = ''{host="$host"}'';
       })
       (snapraidStat {
         title = "Last Scrub";
         x = 8;
         prefix = "scrub";
+        selector = ''{host="$host"}'';
       })
     ];
   };
@@ -1432,7 +1438,7 @@ let
     x = 0;
     y = 0;
     w = 24;
-    h = 6;
+    h = 8;
     targets = [
       (promTarget "max by (job) (up)" "{{job}}" { })
     ];
