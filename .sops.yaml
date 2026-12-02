@@ -68,5 +68,6 @@ creation_rules:
           - *macpro
           - *tiny1
           - *ashyn
+          - *scadrial
         pgp:
           - *hyshka
