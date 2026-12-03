@@ -63,7 +63,6 @@ let
     ) acc c.ports
   ) { } config.nixosImages;
 
-  # Defaults only; any entry can override via `sourceFile`.
   imageArtifact = {
     container = nixos: {
       image = nixos.config.system.build.squashfs;
@@ -83,9 +82,7 @@ let
 
   # Published through `_meta`; the flake renders it into `var.image_files` for
   # tofu and into the GC roots `apply` creates before planning.
-  images = lib.mapAttrs (name: c: imageArtifact.${c.kind} (build name c)) (
-    lib.filterAttrs (_name: c: c.sourceFile == null) config.nixosImages
-  );
+  images = lib.mapAttrs (name: c: imageArtifact.${c.kind} (build name c)) config.nixosImages;
 in
 {
   imports = map (name: ./. + "/${name}") folders;
@@ -106,14 +103,6 @@ in
               "virtual-machine"
             ];
             default = "container";
-          };
-          extraModules = lib.mkOption {
-            type = lib.types.listOf lib.types.raw;
-            default = [ ];
-          };
-          sourceFile = lib.mkOption {
-            type = lib.types.nullOr lib.types.attrs;
-            default = null; # null = derive from `kind`
           };
           remote = lib.mkOption {
             type = lib.types.str;
@@ -216,14 +205,10 @@ in
     resource.incus_image = lib.mapAttrs (name: c: {
       inherit (c) remote;
       project = c.project;
-      source_file =
-        if c.sourceFile != null then
-          c.sourceFile
-        else
-          {
-            data_path = "\${var.image_files[\"${name}\"].data_path}";
-            metadata_path = "\${var.image_files[\"${name}\"].metadata_path}";
-          };
+      source_file = {
+        data_path = "\${var.image_files[\"${name}\"].data_path}";
+        metadata_path = "\${var.image_files[\"${name}\"].metadata_path}";
+      };
       alias = [ { name = "nixos/custom/${name}"; } ];
     }) config.nixosImages;
 

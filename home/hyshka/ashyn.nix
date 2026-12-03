@@ -13,7 +13,7 @@
     ../desktop/font.nix
   ];
 
-  nixGL.packages = inputs.nixGL.packages;
+  targets.genericLinux.nixGL.packages = inputs.nixGL.packages;
 
   home.packages = with pkgs; [
     libreoffice-qt

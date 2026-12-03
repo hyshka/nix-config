@@ -35,4 +35,5 @@ nix run '.#lint'            # treefmt + hygiene hooks
 - [Recovery](docs/recovery.md)
 - [Decisions](docs/decisions.md)
 - [Workloads](infra/README.md)
+- [Plans](docs/plans/end-state.md)
 - Agent rules: [AGENTS.md](AGENTS.md)

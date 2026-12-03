@@ -14,6 +14,8 @@ jobs:
         run: nix build --no-link .#devShells.x86_64-linux.ci
       - name: Lint
         run: nix develop .#ci -c prek run --all-files
+      - name: Evaluate
+        run: nix flake check
       # Fill the runner's local binary cache so the next job substitutes locally.
       - name: Seed the binary cache
         if: always()

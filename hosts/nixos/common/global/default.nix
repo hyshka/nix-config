@@ -13,7 +13,6 @@
 
     # NixOS-specific modules
     ./locale.nix
-    #./nameservers.nix
     ./openssh.nix
     ./tailscale.nix
   ]

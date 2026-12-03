@@ -340,6 +340,18 @@
       formatter = forEachSystem (system: treefmtEval.${system}.config.build.wrapper);
       checks = forEachSystem (system: {
         formatting = treefmtEval.${system}.config.build.check self;
+        eval = nixpkgs.legacyPackages.${system}.writeText "eval-ok" (
+          lib.concatStringsSep "\n" (
+            map (
+              h:
+              builtins.unsafeDiscardStringContext
+                self.nixosConfigurations.${h}.config.system.build.toplevel.drvPath
+            ) (builtins.attrNames self.nixosConfigurations)
+            ++ map (
+              h: builtins.unsafeDiscardStringContext self.homeConfigurations.${h}.activationPackage.drvPath
+            ) (builtins.attrNames self.homeConfigurations)
+          )
+        );
       });
 
       # NixOS configuration entrypoint

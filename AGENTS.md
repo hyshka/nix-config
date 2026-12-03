@@ -10,7 +10,7 @@ sops-nix.
 - `hosts/common/` - shared host modules and secrets
 - `home/hyshka/<host>.nix` - home-manager entrypoints per host
 - `home/{cli,desktop,ai,nixvim}/` - reusable home-manager modules
-- `home/ai/` - claude-code + opencode config, agents, commands, hooks
+- `home/ai/` - opencode config
 - `modules/nixos/`, `modules/home-manager/` - reusable modules, exported as
   `nixosModules` / `homeModules`; register new files in the dir's `default.nix`
 - `infra/<name>/` - Terranix-managed Incus containers and VMs
@@ -52,13 +52,13 @@ cannot evaluate). Never `git commit --no-verify`; CI runs the same config.
 
 ## Infrastructure (`infra/`)
 
-Target model: [`docs/end-state.md`](docs/end-state.md). This file describes the
+Target model: [`docs/plans/end-state.md`](docs/plans/end-state.md). This file describes the
 target shape and the current gap; where the two differ, the doc is the target.
 
 OpenTofu/Terranix-managed Incus workloads. Apply is driven by CI (merge to `main`), not by hand.
 
 - `infra/config.nix` auto-discovers every `infra/<name>/default.nix`, which sets
-  `nixosImages.<name> = { configuration; kind ? "container"; sourceFile ? null; }`.
+  `nixosImages.<name> = { configuration; kind ? "container"; }`.
   `kind = "container"` imports `infra/container.nix`; `kind = "virtual-machine"`
   imports `infra/virtual-machine.nix`.
 - The Terranix `resource` option is a magic merge, so per-instance HCL
@@ -76,7 +76,7 @@ OpenTofu/Terranix-managed Incus workloads. Apply is driven by CI (merge to `main
   no `incus_network`/`incus_profile` resources.
 - The target replaces per-workload images with one generic base plus closures
   in a signed cache. The tree still builds images; the closure path is not
-  implemented. See [`docs/end-state.md`](docs/end-state.md).
+  implemented. See [`docs/plans/end-state.md`](docs/plans/end-state.md).
 - Until the closure path lands, a `flake.lock` merge replaces the fleet; hold it.
 - State is in the S3 backend on the `tiny1` host, reached over the tailnet
   at `http://tiny1.tail7dfc7.ts.net:8333`. Credentials come from

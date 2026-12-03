@@ -33,11 +33,11 @@ details live in the linked doc.
 - **2026-11:** Lint and validate read GitHub anonymously; a token is worse than
   none for these jobs.
 - **2026-11:** The workload target, invariants, and exemptions live in
-  `docs/end-state.md`; state every new workload against it.
+  `docs/plans/end-state.md`; state every new workload against it.
 - **2026-11:** Default PR jobs are credentialless; `tofu-plan` is the opt-in
   trust decision.
 - **2026-11:** Remove `raw.idmap = "both 0 0"`; until it is gone a workload
-  shell is host root. See `docs/phase-0.md`.
+  shell is host root. See `docs/plans/phase-0.md`.
 - **2026-11:** NixOS secrets are sops-in-guest with one age identity per
   workload on its own volume; CI holds no key.
 - **2026-11:** OCI secrets use guest-decrypt with the workload's own key; no CI
@@ -63,10 +63,10 @@ details live in the linked doc.
   SSH host key.
 - **2026-11:** Adopt the Incus-exec closure push for LXC and the VM: CI builds
   the closure, publish caches it, `upgrade` switches in place. The root is
-  mutable and regenerable; `/nix` is not durable. See `docs/end-state.md`.
+  mutable and regenerable; `/nix` is not durable. See `docs/plans/end-state.md`.
 - **2026-11:** Reject per-workload images: `dir` has no optimized image volume,
   the full image is unpacked every rebuild, and the fingerprint coupling
-  replaces the fleet. See `docs/activation-models.md`.
+  replaces the fleet. See `docs/plans/activation-models.md`.
 - **2026-12:** `scadrial` exports SD-card health only; its mainline kernel has no
   `vcio`, so `vcgencmd get_throttled` cannot work there and throttling is not
   tracked.
