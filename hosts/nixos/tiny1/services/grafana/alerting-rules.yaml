@@ -508,7 +508,7 @@ groups:
           service: node
         annotations:
           summary: 'RPi health textfile is missing or stale on {{ $labels.instance }}'
-          description: The rpi-health unit on scadrial writes this file every 5 minutes, so no data or an hour-old write means the throttling, SD card and health signals are gone. Check `systemctl status rpi-health.timer` on scadrial.
+          description: The rpi-health unit on scadrial writes this file every 5 minutes, so no data or an hour-old write means the SD card and health signals are gone. Check `systemctl status rpi-health.timer` on scadrial.
       - uid: rpi-health-degraded
         title: RPi health metrics unreadable
         condition: B
@@ -541,7 +541,7 @@ groups:
           service: node
         annotations:
           summary: 'Raspberry Pi health metrics could not be read on {{ $labels.instance }}'
-          description: 'vcgencmd or dmesg was unreadable, so the throttling and SD card figures are placeholders. Check that /dev/vcio exists, that the unit has the video group, and that kernel.dmesg_restrict is 0 (`sysctl kernel.dmesg_restrict`).'
+          description: 'The rpi-health unit could not read dmesg, so the SD card error count is a placeholder. Check `systemctl status rpi-health` on scadrial and whether the unit can still read the kernel log.'
       - uid: textfile-scrape-error
         title: Node textfile scrape error
         condition: B

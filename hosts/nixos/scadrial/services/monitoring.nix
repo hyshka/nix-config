@@ -36,38 +36,13 @@ in
 
   systemd.services.rpi-health = {
     description = "Write Raspberry Pi health metrics";
-    serviceConfig = {
-      Type = "oneshot";
-      SupplementaryGroups = [ "video" ];
-    };
+    serviceConfig.Type = "oneshot";
     script = ''
       dir=${textfileDir}
       ok=1
-      throttled=0
       mmc=0
 
       ${pkgs.coreutils}/bin/install -d -m 0775 "$dir" || ok=0
-
-      out="$(${pkgs.libraspberrypi}/bin/vcgencmd get_throttled 2>/dev/null || true)"
-      value=""
-      case "$out" in
-        *throttled=*)
-          value="''${out#*throttled=}"
-          value="''${value%%[!0-9a-fA-Fx]*}"
-          ;;
-        *) ok=0 ;;
-      esac
-
-      case "$value" in
-        0[xX]*)
-          case "''${value#0[xX]}" in
-            "" | *[!0-9a-fA-F]*) ok=0 ;;
-            *) throttled=$(( 16#''${value#0[xX]} )) ;;
-          esac
-          ;;
-        "" | *[!0-9]*) ok=0 ;;
-        *) throttled=$(( 10#$value )) ;;
-      esac
 
       if lines="$(${pkgs.util-linux}/bin/dmesg 2>/dev/null)"; then
         mmc="$(printf '%s\n' "$lines" | ${pkgs.gnugrep}/bin/grep -cE 'mmc0.*(error|timeout)' || true)"
@@ -79,9 +54,6 @@ in
       fi
 
       ${pkgs.coreutils}/bin/cat > "$dir/rpi.prom.next" <<EOF
-      # HELP rpi_throttled Bitmask from vcgencmd get_throttled
-      # TYPE rpi_throttled gauge
-      rpi_throttled $throttled
       # HELP rpi_mmc0_messages dmesg lines reporting an SD card error
       # TYPE rpi_mmc0_messages gauge
       rpi_mmc0_messages $mmc

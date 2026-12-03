@@ -67,3 +67,6 @@ details live in the linked doc.
 - **2026-11:** Reject per-workload images: `dir` has no optimized image volume,
   the full image is unpacked every rebuild, and the fingerprint coupling
   replaces the fleet. See `docs/activation-models.md`.
+- **2026-12:** `scadrial` exports SD-card health only; its mainline kernel has no
+  `vcio`, so `vcgencmd get_throttled` cannot work there and throttling is not
+  tracked.
