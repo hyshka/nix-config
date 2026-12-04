@@ -15,6 +15,7 @@ sops-nix.
 - `modules/nixos/`, `modules/home-manager/` - reusable modules, exported as
   `nixosModules` / `homeModules`; register new files in the dir's `default.nix`
 - `infra/<name>/` - Terranix-managed Incus containers and VMs
+- `scripts/` - shell programs wrapped by flake apps (OpenTofu and image GC roots)
 - `overlays/`, `pkgs/` - custom packages and overlays
 - `docs/` - network map, recovery, decisions; `infra/README.md` for the
   workload model. Put new facts here, not in a second copy elsewhere.

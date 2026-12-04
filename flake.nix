@@ -173,7 +173,6 @@
         };
 
       pkgs = nixpkgs.legacyPackages."x86_64-linux";
-      tofu = pkgs.opentofu;
       terraformConfiguration = terranix.lib.terranixConfiguration {
         system = "x86_64-linux";
         modules = [ ./infra/config.nix ];
@@ -206,40 +205,20 @@
 
       # One root per artifact, replaced in place. A path stays only while a link
       # reaches it; links for images that no longer exist are pruned here.
-      imageRootsScript =
+      mkImageRoots =
         pkgs:
-        {
-          onLocked ? "exit 0",
-        }:
-        ''
-          rootsDir="''${NIX_GC_ROOTS_DIR:-/var/lib/nix-gc-roots/images}"
-          if mkdir -p "$rootsDir" 2>/dev/null && [ -w "$rootsDir" ]; then
-            if [ ! -e "$rootsDir/.lock" ]; then
-              ( umask 0002; : > "$rootsDir/.lock" )
-            fi
-            chmod g+w "$rootsDir/.lock" 2>/dev/null || true
-            exec 9>>"$rootsDir/.lock"
-            if ! ${pkgs.util-linux}/bin/flock -n 9; then
-              echo "another image-roots run holds $rootsDir/.lock" >&2
-              ${onLocked}
-            fi
-            declare -A expected=()
-            while IFS=$'\t' read -r name artifact path; do
-              [ -n "$name" ] || continue
-              expected["$name-$artifact"]=1
-              ${pkgs.nix}/bin/nix-store --add-root "$rootsDir/$name-$artifact" --indirect -r "$path"
-            done < ${imageRootsFile}
-            for link in "$rootsDir"/*; do
-              [ -L "$link" ] || continue
-              base="''${link##*/}"
-              if [ -z "''${expected[$base]:-}" ]; then
-                rm -f "$link"
-              fi
-            done
-          else
-            echo "skipping image GC roots: $rootsDir is not writable" >&2
-          fi
-        '';
+        pkgs.writeShellApplication {
+          name = "image-roots";
+          runtimeInputs = with pkgs; [
+            coreutils
+            nix
+            util-linux
+          ];
+          text = ''
+            IMAGE_ROOTS_FILE=${lib.escapeShellArg (toString imageRootsFile)}
+            ${builtins.readFile ./scripts/image-roots.sh}
+          '';
+        };
 
       mkTofuApp =
         {
@@ -251,57 +230,31 @@
           description ? "Run OpenTofu ${cmd} against the Incus workload infrastructure",
         }:
         let
-          extraArgs =
-            {
-              plan = [ "-lock-timeout=5m" ];
-              apply = [
-                "-auto-approve"
-                "-lock-timeout=5m"
-                "-parallelism=3"
-              ];
-              destroy = [ "-lock-timeout=5m" ];
-              validate = [ ];
-            }
-            .${cmd} or [ ];
-          varArgs = lib.optionalString (varFile != null) "-var-file=${varFile}";
+          app = pkgs.writeShellApplication {
+            inherit name;
+            runtimeInputs = with pkgs; [
+              coreutils
+              opentofu
+            ];
+            text = ''
+              export TOFU_CONFIG=${lib.escapeShellArg (toString terraformConfiguration)}
+              export TOFU_CMD=${lib.escapeShellArg cmd}
+              unset TOFU_ROOT_IMAGES TOFU_VAR_FILE IMAGE_ROOTS
+            ''
+            + lib.optionalString (varFile != null) ''
+              export TOFU_VAR_FILE=${lib.escapeShellArg (toString varFile)}
+            ''
+            + lib.optionalString rootImages ''
+              export TOFU_ROOT_IMAGES=1
+              export IMAGE_ROOTS=${lib.escapeShellArg "${mkImageRoots pkgs}/bin/image-roots"}
+            ''
+            + builtins.readFile ./scripts/tofu.sh;
+          };
         in
         {
           type = "app";
           meta.description = description;
-          program = toString (
-            pkgs.writers.writeBash name ''
-              set -euo pipefail
-
-              ${lib.optionalString rootImages (imageRootsScript pkgs { onLocked = "exit 1"; })}
-
-              if [ -n "''${CI:-}" ]; then
-                # CI: keep checkout clean and never rewrite the lock file.
-                workdir="$(mktemp -d)"
-                trap 'rm -rf "$workdir"' EXIT
-                ln -sf ${terraformConfiguration} "$workdir/config.tf.json"
-                cp -f ./.terraform.lock.hcl "$workdir/" 2>/dev/null || true
-                cd "$workdir"
-                initArgs=(-input=false -lockfile=readonly)
-              else
-                ln -sf ${terraformConfiguration} config.tf.json
-                initArgs=()
-              fi
-
-              if [ -n "''${TOFU_INIT_ARGS:-}" ]; then
-                # shellcheck disable=SC2206
-                initArgs+=(''${TOFU_INIT_ARGS})
-              fi
-
-              if [ ${cmd} = validate ]; then
-                ${tofu}/bin/tofu init -backend=false "''${initArgs[@]}"
-                ${tofu}/bin/tofu validate "$@"
-                exit
-              fi
-
-              ${tofu}/bin/tofu init "''${initArgs[@]}"
-              ${tofu}/bin/tofu ${cmd} ${lib.escapeShellArgs extraArgs} ${varArgs} "$@"
-            ''
-          );
+          program = "${app}/bin/${name}";
         };
     in
     {
@@ -424,13 +377,7 @@
         image-roots = {
           type = "app";
           meta.description = "Create or prune the image GC roots for the next apply";
-          program = toString (
-            nixpkgs.legacyPackages.${system}.writers.writeBash "image-roots" ''
-              set -euo pipefail
-
-              ${imageRootsScript nixpkgs.legacyPackages.${system} { }}
-            ''
-          );
+          program = "${mkImageRoots nixpkgs.legacyPackages.${system}}/bin/image-roots";
         };
         lint = {
           type = "app";
