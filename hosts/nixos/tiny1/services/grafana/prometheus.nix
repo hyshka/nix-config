@@ -165,6 +165,22 @@ in
           }
         ];
       }
+      {
+        job_name = "adguard-scadrial";
+        static_configs = [
+          {
+            targets = [ "scadrial:9618" ];
+            labels.host = "scadrial";
+          }
+        ];
+        metric_relabel_configs = [
+          {
+            source_labels = [ "__name__" ];
+            regex = "adguard_queries_details.*|adguard_processing_time_.*|adguard_top_(queried|blocked)_domains.*";
+            action = "drop";
+          }
+        ];
+      }
     ];
 
     exporters = {

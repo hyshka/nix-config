@@ -9,7 +9,22 @@ in
 {
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
     config.services.prometheus.exporters.node.port
+    config.services.adguard-exporter.port
   ];
+
+  sops.secrets.adguard_exporter_password = {
+    owner = "adguard-exporter";
+    group = "adguard-exporter";
+    mode = "0400";
+    restartUnits = [ "adguard-exporter.service" ];
+  };
+
+  services.adguard-exporter = {
+    enable = true;
+    address = "http://${config.services.adguardhome.settings.http.address}";
+    passwordFile = config.sops.secrets.adguard_exporter_password.path;
+    listenAddress = "0.0.0.0";
+  };
 
   services.prometheus.exporters.node = {
     enable = true;

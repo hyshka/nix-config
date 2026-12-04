@@ -32,7 +32,10 @@ in the repository come from the `restic` exporter on `tiny1`; per-host
 `/var/lib/private/seaweedfs`, and `/var/lib/incus/storage-pools/default/custom/`.
 `scadrial` covers `/etc/ssh`, `/var/lib/caddy`, `/var/lib/pocket-id`, and
 `/var/lib/private/AdGuardHome`. Thumbnails, transcodes and `.snapshots` are
-excluded.
+excluded. The AdGuard metrics exporter reads the AdGuard API as the web user;
+changing that password in the UI also means updating the
+`adguard_exporter_password` sops key on `scadrial`, which restarts
+`adguard-exporter.service`.
 
 ```bash
 restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka snapshots

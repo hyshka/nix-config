@@ -278,6 +278,39 @@ groups:
         annotations:
           summary: Prometheus is unreachable or returns no target data
           description: 'A failed query here means Prometheus cannot be reached, so every alert in this file is blind; a value of 1 means it is up but no longer returns up for job node. Check the tiny1 prometheus unit and its scrape config.'
+      - uid: adguard-exporter-errors
+        title: AdGuard exporter cannot read AdGuard Home
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: increase(adguard_scrape_errors_total[15m])
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: warning
+          service: adguard
+        annotations:
+          summary: "AdGuard exporter cannot read AdGuard Home on {{ $labels.instance }}"
+          description: The exporter answers Prometheus but AdGuard Home refuses its API calls, so DNS metrics are stale. Check the password file on scadrial and that AdGuard Home is listening.
       - uid: snapraid-scrub-errors
         title: Snapraid scrub reported errors
         condition: B

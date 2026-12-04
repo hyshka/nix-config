@@ -5,6 +5,7 @@
 }:
 {
   # example = pkgs.callPackage ./example { };
+  adguard-exporter = pkgs.callPackage ./adguard-exporter { };
   caddy-cloudflare = pkgs.callPackage ./caddy-cloudflare { };
   snapraid-collector = pkgs.callPackage ./snapraid-collector { };
 }

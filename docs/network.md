@@ -52,8 +52,13 @@ Everything needed to deploy and recover, kept out of the CI/CD `infra/` root.
 | TLS | `adguard.home.hyshka.com`, `auth.home.hyshka.com` on `scadrial:80,443`, per-host ACME via Cloudflare DNS | `hosts/nixos/scadrial/services/caddy.nix` |
 | OIDC | `auth.home.hyshka.com`, `scadrial:1411` loopback | `hosts/nixos/scadrial/services/pocket-id.nix` |
 | Backups | restic to B2 `storage-hyshka`, 03:40 | `hosts/nixos/scadrial/services/backups.nix` |
-| Metrics | node exporter `scadrial:9100`, scraped by `tiny1` | `hosts/nixos/scadrial/services/monitoring.nix` |
+| Metrics | node exporter `scadrial:9100` and AdGuard exporter `scadrial:9618`, scraped by `tiny1` | `hosts/nixos/scadrial/services/monitoring.nix` |
 | State store | SeaweedFS `tiny1:8333`, tailnet only | `hosts/nixos/tiny1/services/seaweedfs.nix` |
+
+The AdGuard exporter logs in as the AdGuard Home web user (`admin` by default).
+Its password is the sops key `adguard_exporter_password` on `scadrial`, and the
+exporter's metrics name client hosts and queried domains, so its port is opened
+on `tailscale0` for the whole tailnet rather than for `tiny1` alone.
 
 Router DHCP hands out `scadrial` and a public resolver. The second server keeps
 browsing alive while `scadrial` is down; it cannot answer `*.home.hyshka.com`.
