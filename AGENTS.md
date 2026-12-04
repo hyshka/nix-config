@@ -6,6 +6,7 @@ sops-nix.
 
 ## Layout
 
+- `hosts/registry.nix` - host registry: system, home-manager flag, Incus remote
 - `hosts/nixos/<host>/` - NixOS host configs (starship, scadrial, tiny1, ashyn)
 - `hosts/common/` - shared host modules and secrets
 - `home/hyshka/<host>.nix` - home-manager entrypoints per host
@@ -46,9 +47,9 @@ cannot evaluate). Never `git commit --no-verify`; CI runs the same config.
 - `mkHome { system, hostname, username ? "hyshka" }` builds `homeConfigurations`
   from `home/<user>/<host>.nix`.
 - NixOS configs use `specialArgs = { inherit inputs outputs; }`.
-- Adding a host: create `hosts/<platform>/<host>/`, register it in
-  `nixosConfigurations`, add `home/hyshka/<host>.nix`
-  and a matching `mkHome` entry. Appliance hosts such as `scadrial` have none.
+- Adding a host: create `hosts/<platform>/<host>/`, add it to
+  `hosts/registry.nix`, and add `home/hyshka/<host>.nix` when the entry's
+  `homeManager` flag is set. Appliance hosts such as `scadrial` have none.
 
 ## Infrastructure (`infra/`)
 

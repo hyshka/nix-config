@@ -14,6 +14,9 @@ let
   # `default`.
   defaultProject = "lab-default";
 
+  hostRegistry = import ../hosts/registry.nix;
+  incusRemotes = lib.filterAttrs (_: host: host.incusRemote != null) hostRegistry;
+
   folders = lib.attrNames (
     lib.filterAttrs (
       name: type: type == "directory" && builtins.pathExists (./. + "/${name}/default.nix")
@@ -178,28 +181,25 @@ in
       # through $INCUS_CONF.
       generate_client_certificates = false;
       accept_remote_certificate = true;
-      remote = [
-        {
-          name = "starship";
-          address = "https://starship.tail7dfc7.ts.net:8443";
-        }
-        {
-          name = "tiny1";
-          address = "https://tiny1.tail7dfc7.ts.net:8443";
-        }
-        {
-          name = "images";
-          address = "https://images.linuxcontainers.org";
-          protocol = "simplestreams";
-          public = true;
-        }
-        {
-          name = "oci-github";
-          address = "https://ghcr.io";
-          protocol = "oci";
-          public = true;
-        }
-      ];
+      remote =
+        lib.mapAttrsToList (name: host: {
+          inherit name;
+          address = host.incusRemote;
+        }) incusRemotes
+        ++ [
+          {
+            name = "images";
+            address = "https://images.linuxcontainers.org";
+            protocol = "simplestreams";
+            public = true;
+          }
+          {
+            name = "oci-github";
+            address = "https://ghcr.io";
+            protocol = "oci";
+            public = true;
+          }
+        ];
     };
 
     resource.incus_image = lib.mapAttrs (name: c: {

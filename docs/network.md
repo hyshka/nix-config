@@ -11,14 +11,16 @@ Facts live in the files named below; this page is the map.
 | `ashyn` | laptop | — |
 | `scadrial` | high availability, control plane | AdGuard, Pocket ID, Caddy, restic, node exporter |
 
-All NixOS hosts join the tailnet as their hostname. The Incus remotes use
-`<host>.tail7dfc7.ts.net:8443` (`infra/config.nix`).
+All NixOS hosts join the tailnet as their hostname. Host Incus remote addresses
+are declared in `hosts/registry.nix`; the public `images` and `oci-github`
+remotes stay in `infra/config.nix`.
 
 ## Incus
 
 | Thing | Value | Owner |
 | --- | --- | --- |
-| Remotes | `starship`, `tiny1`, `images` (public), `oci-github` (public) | `infra/config.nix` |
+| Host remotes | `starship`, `tiny1` | `hosts/registry.nix` |
+| Public remotes | `images`, `oci-github` | `infra/config.nix` |
 | Bridge on `tiny1` | `incusbr0` `10.223.27.1/24` | `hosts/nixos/tiny1/services/incus.nix` |
 | Bridge on `starship` | `incusbr0` `10.166.156.1/24` | `hosts/nixos/starship/incus.nix` |
 | Pool `default` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |

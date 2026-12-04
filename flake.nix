@@ -130,6 +130,7 @@
         "aarch64-linux"
       ];
       forEachSystem = nixpkgs.lib.genAttrs systems;
+      hostRegistry = import ./hosts/registry.nix;
       treefmtEval = forEachSystem (
         system:
         let
@@ -356,37 +357,26 @@
 
       # NixOS configuration entrypoint
       # nh os built/boot/switch
-      nixosConfigurations = {
-        starship = lib.nixosSystem {
-          modules = [ ./hosts/nixos/starship ];
+      nixosConfigurations = lib.mapAttrs (
+        name: host:
+        lib.nixosSystem {
+          modules = [
+            { nixpkgs.hostPlatform = host.system; }
+            ./hosts/nixos/${name}
+          ];
           specialArgs = { inherit inputs outputs infra; };
-        };
-        scadrial = lib.nixosSystem {
-          modules = [ ./hosts/nixos/scadrial ];
-          specialArgs = { inherit inputs outputs infra; };
-        };
-        tiny1 = lib.nixosSystem {
-          modules = [ ./hosts/nixos/tiny1 ];
-          specialArgs = { inherit inputs outputs infra; };
-        };
-        ashyn = lib.nixosSystem {
-          modules = [ ./hosts/nixos/ashyn ];
-          specialArgs = { inherit inputs outputs infra; };
-        };
-      };
+        }
+      ) hostRegistry;
 
       # Standalone home-manager configurations
       # nh home build/switch
-      homeConfigurations = {
-        "hyshka@starship" = mkHome {
-          system = "x86_64-linux";
-          hostname = "starship";
-        };
-        "hyshka@ashyn" = mkHome {
-          system = "x86_64-linux";
-          hostname = "ashyn";
-        };
-      };
+      homeConfigurations = lib.mapAttrs' (
+        name: host:
+        lib.nameValuePair "hyshka@${name}" (mkHome {
+          inherit (host) system;
+          hostname = name;
+        })
+      ) (lib.filterAttrs (_: host: host.homeManager) hostRegistry);
 
       apps = nixpkgs.lib.genAttrs [ "x86_64-linux" ] (system: {
         plan = mkTofuApp {
