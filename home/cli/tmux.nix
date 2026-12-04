@@ -59,7 +59,7 @@
       set -g @continuum-restore 'on'
       set -g @resurrect-capture-pane-contents 'on'
       # session picker
-      bind-key s run-shell -b "${pkgs.tmuxPlugins.tmux-fzf}/share/tmux-plugins/tmux-fzf/scripts/session.sh switch"
+      bind-key s choose-tree -s
     '';
   };
   xdg.configFile = {
