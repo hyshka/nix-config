@@ -6,13 +6,19 @@ in Incus containers and VMs. Secrets are sops-nix.
 ## Gates
 
 ```bash
-nix run .#lint      # prek: treefmt + hygiene over all tracked files
-nix run .#eval      # evaluate every host, home, and image unit
+nix run .#lint      # prek: treefmt, hygiene, and sops recipient checks
+nix run .#eval      # evaluate every host, home, and image unit; fail on warnings
 nix run .#validate  # tofu validate; no credentials, no build
 ```
 
 A change is done when `lint` and `eval` pass, plus `validate` for `infra/`.
 `nix flake check` only re-runs formatting; it is not the gate.
+
+| Rule | Enforced by |
+| --- | --- |
+| Secret files are encrypted and their age recipients match `.sops.yaml`; every host is a recipient of the common secret | `scripts/check-sops.sh` in `nix run .#lint` |
+| Hosts are listed once | `hosts/registry.nix`; SSH hosts derive from it |
+| No plaintext private keys | `prek` `detect-private-key`; review covers other secrets |
 
 ## Deploy
 
