@@ -26,6 +26,10 @@ A `ports` entry sets `port` and `protocol` (`tcp` by default), plus optional
 `interfaces` (default all interfaces). Incus `proxy` devices are not generated:
 define them explicitly in `resource.incus_instance.<name>.device`.
 
+A device passthrough sets `project = "lab-gpu"`, the second restricted project.
+Any resource written by hand (`incus_storage_volume`, ...) sets `project`
+itself; only the generated `incus_instance` inherits the workload's default.
+
 A workload that needs host-side services, such as discovery for a NATed
 container, keeps that module beside `configuration.nix` (for example
 `infra/samba/host.nix`) and the host imports it.
@@ -43,6 +47,8 @@ container, keeps that module beside `configuration.nix` (for example
   main-branch gate.
 - There are no `publish`, `upgrade`, or `conformance` apps; per-workload images
   are still the artifact path.
+- A `flake.lock` merge rebuilds and replaces every workload image; land it as
+  its own PR.
 
 ## State
 
@@ -56,6 +62,27 @@ container, keeps that module beside `configuration.nix` (for example
 Platform resources (networks, pools, profiles, restricted-project settings)
 belong to the host's `virtualisation.incus.preseed`, not to OpenTofu.
 
+## VMs
+
+- Set `config."security.secureboot" = "false"`; the images carry an unsigned
+  UKI.
+- `/persist` is an Incus filesystem volume shared over virtiofs and mounted with
+  `neededForBoot`. The sops activation phase reads the age identity before
+  Incus mounts shares, so a block volume, ext4, or an in-guest `mkfs` leaves the
+  identity unreadable at boot.
+- `forgejo-build-runner` keeps disposable scratch on the VM root disk under
+  `/var/lib/forgejo-cache`: podman's graphroot, the Renovate cache, and the
+  binary cache the job containers substitute from. tiny1's pools are `dir`, and
+  virtiofs is slow for many small files; `/persist` stays virtiofs and
+  backup-worthy.
+
+## Tofu state
+
+S3 backend on `tiny1`'s SeaweedFS, reached over the tailnet at
+`http://tiny1.tail7dfc7.ts.net:8333`: bucket `nix-config-tofu`, state under
+`infra/terraform.tfstate`. Credentials come from `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`; state encryption from `TF_ENCRYPTION`.
+
 ## Commands
 
 | App | Does |
@@ -68,3 +95,5 @@ belong to the host's `virtualisation.incus.preseed`, not to OpenTofu.
 | `import` | `tofu import` one resource |
 | `image-roots` | create or prune the image GC roots for the next apply |
 | `eval` | evaluate every host, home, and image unit |
+
+Local runs authenticate with the CI client certificate through `$INCUS_CONF`.
