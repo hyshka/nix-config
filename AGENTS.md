@@ -6,7 +6,7 @@ in Incus containers and VMs. Secrets are sops-nix.
 ## Gates
 
 ```bash
-nix run .#lint      # prek: treefmt, hygiene, and sops recipient checks
+nix run .#lint      # prek: treefmt, hygiene, and sops recipient and key checks
 nix run .#eval      # evaluate every host, home, and image unit; fail on warnings
 nix run .#validate  # tofu validate; no credentials, no build
 ```
@@ -16,8 +16,8 @@ A change is done when `lint` and `eval` pass, plus `validate` for `infra/`.
 
 | Rule | Enforced by |
 | --- | --- |
-| Secret files are encrypted and their age recipients match `.sops.yaml`; every host is a recipient of the common secret | `scripts/check-sops.sh` in `nix run .#lint` |
-| Hosts are listed once | `hosts/registry.nix`; SSH hosts derive from it |
+| Secret files are encrypted and their age recipients match `.sops.yaml`, and every secret a host declares has a key; every host is a recipient of the common secret | `scripts/check-sops.sh` in `nix run .#lint` |
+| Hosts are listed once | `hosts/registry.nix`; NixOS, home-manager, Incus remotes, and SSH hosts derive from it |
 | No plaintext private keys | `prek` `detect-private-key`; review covers other secrets |
 
 ## Deploy
@@ -42,6 +42,8 @@ action (default `switch`) through `nh os`. Extra arguments go to `nh os`.
 - `scripts/` - shell wrapped by a flake app; `overlays/`, `pkgs/` - packages
 - `docs/` - network, recovery, decisions, plans; a new fact goes here, never
   into a second copy of an existing one
+- `hosts/nixos/tiny1/services/grafana/` - Prometheus jobs
+  (`prometheus.nix`), alert rules, and dashboards
 
 Control-plane services live on `scadrial`, outside the `infra/` root; reasons in
 `docs/decisions.md`.

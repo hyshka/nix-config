@@ -26,6 +26,28 @@ recipients() {
 		sort -u
 }
 
+# Every secret a host declares must have a key in that host's sops file.
+# toFile materialises the evaluated content, so the shell can read it even when
+# the source path is not in the store; the single quotes are Nix interpolation.
+# shellcheck disable=SC2016
+secret_rows_text=$(nix eval --raw .#nixosConfigurations --apply '
+		hosts: builtins.concatStringsSep "\n" (builtins.concatMap (h:
+			let c = hosts.${h}.config;
+			in map (n:
+				let s = c.sops.secrets.${n};
+				in if s.key == "" || (s.format != "yaml" && s.format != "json") then "" else "${h}\t${n}\t${s.key}\t${toString (builtins.toFile (builtins.baseNameOf (toString s.sopsFile)) (builtins.readFile s.sopsFile))}"
+			) (builtins.attrNames c.sops.secrets)
+		) (builtins.attrNames hosts))') ||
+	fail "could not evaluate host secrets"
+mapfile -t secret_rows <<<"$secret_rows_text"
+for row in "${secret_rows[@]}"; do
+	[ -n "$row" ] || continue
+	IFS=$'\t' read -r host name key file <<<"$row"
+	[ -f "$file" ] || fail "host '$host' secret '$name': $file is not readable"
+	KEY=$key yq -e 'has(env(KEY))' "$file" >/dev/null 2>&1 ||
+		fail "host '$host' declares sops secret '$name' (key '$key') but $file lacks it"
+done
+
 mapfile -t secret_files < <(
 	find hosts/nixos -maxdepth 2 -name 'secrets.yaml' -type f
 	find infra -path '*/secrets/*' -type f
@@ -76,4 +98,4 @@ for host in $hosts; do
 	done <<<"$key"
 done
 
-echo "sops check: recipients match .sops.yaml"
+echo "sops check: recipients match .sops.yaml and declared keys exist"

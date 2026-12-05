@@ -20,7 +20,6 @@
       tmuxPlugins.pain-control
       tmuxPlugins.prefix-highlight
       tmuxPlugins.fzf-tmux-url
-      tmuxPlugins.tmux-fzf
       tmuxPlugins.copycat
       tmuxPlugins.yank
       tmuxPlugins.catppuccin
