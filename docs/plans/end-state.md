@@ -630,7 +630,8 @@ The tree does not match the target yet.
 
 - Per-workload `incus_image` resources, `var.image_files`, and image GC roots
   are still in tofu and the flake; apply still builds images. Publish builds
-  closures, not yet implemented. `incusConfigurations` does not exist.
+  closures, not yet implemented. `incusConfigurations` now exists for the eval
+  gate.
 - `incus_instance.image` still references the image fingerprint, so an image
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.
@@ -640,8 +641,10 @@ The tree does not match the target yet.
 - The uniform `healthcheck` module does not exist.
 - The cache, signing key, retention, and GC do not exist.
 - The LXC and VM base images do not exist.
-- The PR `nix eval` gate is not implemented; PR validation does not evaluate
-  workload configurations yet.
+- The PR `nix eval` gate runs as a step in the `lint` job, not in the
+  `validate` job in the table above; that placement is a deviation from the CI
+  contract. PR validation evaluates every host, home, and workload
+  configuration.
 - OCI images are tagged, not digest-pinned. The Renovate regex manager does not
   exist. `byparr` is the only OCI workload.
 - `incus rebuild` with an OCI digest source is not tested.

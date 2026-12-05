@@ -24,6 +24,7 @@ sops-nix.
 
 ```bash
 nix run .#lint         # prek: treefmt + hygiene hooks over all tracked files
+nix run .#eval          # evaluate hosts, homes, and images (PR gate)
 nix flake check        # eval the flake and run checks (formatting)
 
 nh os build|test|switch            # current NixOS host
@@ -148,7 +149,8 @@ use.
 (weekly `nix flake update` PR with per-input compare links, run by
 `.forgejo/scripts/flake-inputs.sh`; Renovate does not manage flake inputs),
 `lint.yaml`
-(`nix run .#lint`), `flake-checker.yaml`, and `tofu-apply.yml` /
+(`nix run .#lint`, plus `nix run .#eval` on pull requests), `flake-checker.yaml`,
+and `tofu-apply.yml` /
 `tofu-drift.yml` (both on the `nixos:host` runner, trusted, main-only) plus
 `tofu-validate.yml` (PR, no credentials). Forgejo ignores `.github/workflows`
 once `.forgejo/workflows` exists.

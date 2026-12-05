@@ -15,7 +15,8 @@ jobs:
       - name: Lint
         run: nix develop .#ci -c prek run --all-files
       - name: Evaluate
-        run: nix flake check
+        if: ${{ forgejo.event_name == 'pull_request' }}
+        run: nix run .#eval
       # Fill the runner's local binary cache so the next job substitutes locally.
       - name: Seed the binary cache
         if: always()

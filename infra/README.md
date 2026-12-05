@@ -33,9 +33,14 @@ container, keeps that module beside `configuration.nix` (for example
 ## Artifacts
 
 - Each workload builds a NixOS image: a squashfs for a container, a qcow2 for a
-  VM, plus metadata. `infra/config.nix` exposes these as `_meta.imageArtifacts`.
-- The flake turns that into `var.image_files` for OpenTofu and into the GC roots
-  that `apply` creates before planning.
+  VM, plus metadata. `infra/config.nix` exposes each system and its artifacts as
+  one unit in `_meta.incusUnits`.
+- The flake projects that map as `incusConfigurations` and turns it into
+  `var.image_files` for OpenTofu and into the GC roots that `apply` creates
+  before planning.
+- `nix run .#eval` evaluates every host, home, and image unit without building
+  images or activation closures. CI runs it on pull requests; it is not a
+  main-branch gate.
 - There are no `publish`, `upgrade`, or `conformance` apps; per-workload images
   are still the artifact path.
 
@@ -62,3 +67,4 @@ belong to the host's `virtualisation.incus.preseed`, not to OpenTofu.
 | `force-unlock` | release a stale state lock |
 | `import` | `tofu import` one resource |
 | `image-roots` | create or prune the image GC roots for the next apply |
+| `eval` | evaluate every host, home, and image unit |

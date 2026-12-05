@@ -83,9 +83,18 @@ let
     };
   };
 
-  # Published through `_meta`; the flake renders it into `var.image_files` for
-  # tofu and into the GC roots `apply` creates before planning.
-  images = lib.mapAttrs (name: c: imageArtifact.${c.kind} (build name c)) config.nixosImages;
+  units = lib.mapAttrs (
+    name: c:
+    let
+      nixos = build name c;
+    in
+    imageArtifact.${c.kind} nixos
+    // {
+      system = nixos // {
+        __toString = _: nixos.config.system.build.toplevel.drvPath;
+      };
+    }
+  ) config.nixosImages;
 in
 {
   imports = map (name: ./. + "/${name}") folders;
@@ -143,7 +152,7 @@ in
   };
 
   config = {
-    _meta.imageArtifacts = images;
+    _meta.incusUnits = units;
     _meta.exposedPorts = exposedPorts;
 
     variable.image_files = {

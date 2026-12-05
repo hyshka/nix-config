@@ -180,24 +180,37 @@
       };
 
       infra = terraformConfiguration.passthru._meta;
-      imageArtifacts = infra.imageArtifacts;
+
+      incusConfigurations = lib.mapAttrs (
+        _: u:
+        u.system
+        // {
+          inherit (u)
+            image
+            metadata
+            toplevel
+            data_path
+            metadata_path
+            ;
+        }
+      ) infra.incusUnits;
 
       imageVarsFile = pkgs.writeText "image-vars.json" (
         builtins.toJSON {
-          image_files = lib.mapAttrs (_name: a: {
-            inherit (a) data_path metadata_path;
-          }) imageArtifacts;
+          image_files = lib.mapAttrs (_name: c: {
+            inherit (c) data_path metadata_path;
+          }) incusConfigurations;
         }
       );
 
       imageRootsFile = pkgs.writeText "image-roots.tsv" (
         lib.concatStringsSep "\n" (
           lib.concatLists (
-            lib.mapAttrsToList (name: a: [
-              "${name}\timage\t${a.image}"
-              "${name}\tmetadata\t${a.metadata}"
-              "${name}\ttoplevel\t${a.toplevel}"
-            ]) imageArtifacts
+            lib.mapAttrsToList (name: c: [
+              "${name}\timage\t${c.image}"
+              "${name}\tmetadata\t${c.metadata}"
+              "${name}\ttoplevel\t${c.toplevel}"
+            ]) incusConfigurations
           )
         )
         + "\n"
@@ -259,6 +272,7 @@
     in
     {
       inherit lib;
+      inherit incusConfigurations;
 
       # Reusable modules you might want to export
       # These are usually stuff you would upstream
@@ -294,18 +308,6 @@
       formatter = forEachSystem (system: treefmtEval.${system}.config.build.wrapper);
       checks = forEachSystem (system: {
         formatting = treefmtEval.${system}.config.build.check self;
-        eval = nixpkgs.legacyPackages.${system}.writeText "eval-ok" (
-          lib.concatStringsSep "\n" (
-            map (
-              h:
-              builtins.unsafeDiscardStringContext
-                self.nixosConfigurations.${h}.config.system.build.toplevel.drvPath
-            ) (builtins.attrNames self.nixosConfigurations)
-            ++ map (
-              h: builtins.unsafeDiscardStringContext self.homeConfigurations.${h}.activationPackage.drvPath
-            ) (builtins.attrNames self.homeConfigurations)
-          )
-        );
       });
 
       # NixOS configuration entrypoint
@@ -378,6 +380,19 @@
           type = "app";
           meta.description = "Create or prune the image GC roots for the next apply";
           program = "${mkImageRoots nixpkgs.legacyPackages.${system}}/bin/image-roots";
+        };
+        eval = {
+          type = "app";
+          meta.description = "Evaluate every host, home, and image unit";
+          program = "${
+            nixpkgs.legacyPackages.${system}.writeShellApplication {
+              name = "eval";
+              runtimeInputs = with nixpkgs.legacyPackages.${system}; [
+                nix
+              ];
+              text = builtins.readFile ./scripts/eval-units.sh;
+            }
+          }/bin/eval";
         };
         lint = {
           type = "app";
