@@ -1,4 +1,19 @@
 {
+  lib,
+  hostRegistry,
+  ...
+}:
+let
+  hosts = lib.mapAttrs' (
+    name: _:
+    lib.nameValuePair "Host ${name}" {
+      host = name;
+      hostname = name;
+      user = "hyshka";
+    }
+  ) hostRegistry;
+in
+{
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
@@ -19,27 +34,7 @@
       # Force gpg-agent to open in current terminal
       # https://wiki.archlinux.org/title/GnuPG#Configure_pinentry_to_use_the_correct_TTY
       "Match host * exec 'gpg-connect-agent UPDATESTARTUPTTY /bye'" = { };
-      # These are only accessible within the tailnet
-      "Host tiny1" = {
-        host = "tiny1";
-        hostname = "tiny1";
-        user = "hyshka";
-      };
-      "Host scadrial" = {
-        host = "scadrial";
-        hostname = "scadrial";
-        user = "hyshka";
-      };
-      "Host starship" = {
-        host = "starship";
-        hostname = "starship";
-        user = "hyshka";
-      };
-      "Host ashyn" = {
-        host = "ashyn";
-        hostname = "ashyn";
-        user = "hyshka";
-      };
-    };
+    }
+    // hosts;
   };
 }

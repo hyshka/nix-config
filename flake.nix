@@ -168,7 +168,7 @@
         in
         home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
-          extraSpecialArgs = { inherit inputs outputs; };
+          extraSpecialArgs = { inherit inputs outputs hostRegistry; };
           modules = [ ./home/${username}/${hostname}.nix ];
         };
 
