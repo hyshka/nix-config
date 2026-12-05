@@ -7,6 +7,11 @@
     portal = {
       enable = true;
       wlr.enable = true;
+      config.sway = {
+        default = [ "gtk" ];
+        "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+        "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
+      };
     };
   };
 

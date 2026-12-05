@@ -7,9 +7,7 @@
   imports = [
     inputs.hardware.nixosModules.common-pc-ssd
     inputs.hardware.nixosModules.common-cpu-intel-cpu-only
-    # module emits a harmless warning, eventual removal will fail outright
-    # trace: warning: common-gpu-intel-kaby-lake flake output is deprecated and will be removed. See https://github.com/NixOS/nixos-hardware/issues/992 for more information
-    inputs.hardware.nixosModules.common-gpu-intel-kaby-lake
+    inputs.hardware.nixosModules.common-gpu-intel
 
     ./hardware-configuration.nix
 
@@ -33,9 +31,17 @@
   boot.loader.systemd-boot.memtest86.enable = true;
 
   boot.kernelParams = [
+    "i915.enable_guc=2"
+    "i915.enable_fbc=1"
+    "i915.enable_psr=2"
     "oops=panic"
     "panic=10"
   ];
+
+  hardware.intelgpu = {
+    computeRuntime = "legacy";
+    vaapiDriver = "intel-media-driver";
+  };
 
   systemd.settings.Manager = {
     RuntimeWatchdogSec = "30s";
