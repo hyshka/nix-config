@@ -32,6 +32,15 @@ pass_filenames = true
 require_serial = true
 priority = 3
 
+[[repos.hooks]]
+id = "sops"
+name = "sops recipients"
+entry = "bash scripts/check-sops.sh"
+language = "system"
+pass_filenames = false
+always_run = true
+priority = 4
+
 [[repos]]
 repo = "meta"
 hooks = [

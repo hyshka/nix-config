@@ -298,9 +298,12 @@
         ci = nixpkgs.legacyPackages.${system}.mkShellNoCC {
           packages = with nixpkgs.legacyPackages.${system}; [
             git
+            gnugrep
             opentofu
             prek
+            sops
             treefmtEval.${system}.config.build.wrapper
+            yq-go
           ];
         };
       });
@@ -397,11 +400,25 @@
         lint = {
           type = "app";
           meta.description = "Run prek over all tracked files";
-          program = toString (
-            nixpkgs.legacyPackages.${system}.writers.writeBash "lint" ''
-              exec ${nixpkgs.legacyPackages.${system}.prek}/bin/prek run --all-files "$@"
-            ''
-          );
+          program = "${
+            nixpkgs.legacyPackages.${system}.writeShellApplication {
+              name = "lint";
+              runtimeInputs = with nixpkgs.legacyPackages.${system}; [
+                bash
+                coreutils
+                findutils
+                git
+                gnugrep
+                nix
+                prek
+                sops
+                yq-go
+              ];
+              text = ''
+                exec prek run --all-files "$@"
+              '';
+            }
+          }/bin/lint";
         };
         install-hooks = {
           type = "app";
