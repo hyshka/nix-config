@@ -7,16 +7,12 @@ export LC_ALL
 FLAKE="${FLAKE:-.}"
 IMAGE_BATCH=5
 
-# openchamber-nix 1.24.2 still pins OpenCode 1.18.31, while the openchamber
-# image deliberately runs the 2.x package with OpenCode 2. Re-evaluate when
-# either version changes; the exact string makes this exemption expire on its own.
-openchamber_warning="services.openchamber: opencodePackage version 2.4.2 differs from 1.18.31 expected by openchamber-server 1.24.2 (upstream packages/web @opencode-ai/sdk pin) — the managed OpenCode may drift; override services.openchamber.opencodePackage with a matching build, or wait for nixpkgs to catch up."
-
 usage() {
 	cat <<'EOF'
 usage: eval
 
-Evaluate every host, home, and image unit. No unit is built.
+Evaluate every host, home, and image unit. Only the openchamber image builds a
+helper derivation at evaluation time (its bun dependencies); no unit is built.
 EOF
 }
 
@@ -65,13 +61,15 @@ run_eval() {
 	fi
 }
 
-run_images() {
-	local -a images batch
-	local names selector apply i name
-
-	names=$(nix_names incusConfigurations) || return 1
-	[ -n "$names" ] || return 0
-	read -ra images <<<"$names"
+# openchamber's package generates its bun dependency file with bun2nix at
+# evaluation time, so its image needs import-from-derivation. Every other image
+# keeps the no-IFD gate.
+eval_image_group() {
+	local ifd="$1"
+	shift
+	local -a images=("$@")
+	local -a batch
+	local selector apply i name
 
 	for ((i = 0; i < ${#images[@]}; i += IMAGE_BATCH)); do
 		batch=("${images[@]:i:IMAGE_BATCH}")
@@ -79,9 +77,29 @@ run_images() {
 		for name in "${batch[@]}"; do
 			selector+="\"$name\" = null; "
 		done
-		apply="x: builtins.mapAttrs (name: c: if c.config.warnings == [] || (name == \"openchamber\" && builtins.all (w: w == \"$openchamber_warning\") c.config.warnings) then { image = c.image.drvPath; metadata = c.metadata.drvPath; toplevel = c.toplevel.drvPath; inherit (c) data_path metadata_path; } else throw (\"image \" + name + \" has warnings:\\n\" + builtins.concatStringsSep \"\\n\" c.config.warnings)) (builtins.intersectAttrs { $selector } x)"
-		run_eval image false incusConfigurations "$apply" false || return 1
+		apply="x: builtins.mapAttrs (name: c: if c.config.warnings == [] then { image = c.image.drvPath; metadata = c.metadata.drvPath; toplevel = c.toplevel.drvPath; inherit (c) data_path metadata_path; } else throw (\"image \" + name + \" has warnings:\\n\" + builtins.concatStringsSep \"\\n\" c.config.warnings)) (builtins.intersectAttrs { $selector } x)"
+		run_eval image "$ifd" incusConfigurations "$apply" false || return 1
 	done
+}
+
+run_images() {
+	local names name
+	local -a images=() ifd_images=() plain_images=()
+
+	names=$(nix_names incusConfigurations) || return 1
+	[ -n "$names" ] || return 0
+	read -ra images <<<"$names"
+
+	for name in "${images[@]}"; do
+		if [ "$name" = openchamber ]; then
+			ifd_images+=("$name")
+		else
+			plain_images+=("$name")
+		fi
+	done
+
+	eval_image_group false "${plain_images[@]}" || return 1
+	eval_image_group true "${ifd_images[@]}" || return 1
 }
 
 case "${1:-}" in

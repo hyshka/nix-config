@@ -56,17 +56,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    openchamber-nix = {
-      url = "github:x13-me/openchamber-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # OpenChamber v2 package source. x13-me/openchamber-nix (which provides the
-    # NixOS module) is still pinned to OpenChamber 1.24.2, which only supports
-    # OpenCode 1.x. This flake packages the official @openchamber/web 2.x npm
-    # release, which runs on OpenCode 2.
-    openchamber-pkg = {
-      url = "github:Tarow/openchamber-nix";
+    openchamber = {
+      url = "github:openchamber/openchamber";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

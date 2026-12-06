@@ -9,9 +9,9 @@ let
   openchamberPublicKeyFile = pkgs.writeText "openchamber_ed25519.pub" (
     builtins.readFile ./openchamber.pub
   );
-  # OpenCode 2: llm-agents ships both lines (`opencode` = 1.x, `opencode2` = 2.x).
-  # OpenChamber 2.x requires OpenCode 2.
-  opencode = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode2;
+  # The package's own OpenCode pin: the managed server and the wrapper PATH then
+  # run the same build, instead of two OpenCode versions in one image.
+  opencode = inputs.openchamber.packages.${pkgs.stdenv.hostPlatform.system}.opencode-cli;
   # funes-opencode reads a project's sessions through OpenCode's own process. A server
   # OpenChamber manages writes no service registration, so the bundle carries a patch that
   # falls back to this process's bind and password.
@@ -32,10 +32,6 @@ let
       rm $out/bin/{generate,snifftest}
     '';
   });
-  # OpenChamber 2.x package (see `openchamber-pkg` in flake.nix); the module
-  # comes from the stale `openchamber-nix` flake, but its `package` option is
-  # designed to accept a replacement that takes an `opencode` override.
-  openchamber = inputs.openchamber-pkg.packages.${pkgs.stdenv.hostPlatform.system}.openchamber;
   funes = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.funes;
   # One interpreter for every uvx tool; uv must never fetch its own.
   uvEnv = {
@@ -44,14 +40,8 @@ let
   };
 in
 {
-  # Build the image before deploying: `nix run .#plan` and `.#apply` realize
-  # every `nixosImages` entry through the tofu image-var file. The v2
-  # openchamber package is built from the published @openchamber/web npm
-  # tarball (fixed-output deps), so no network is needed at build time;
-  # sandbox false is kept as a fallback.
-
   imports = [
-    inputs.openchamber-nix.nixosModules.default
+    inputs.openchamber.nixosModules.default
   ];
 
   nix.settings = {
@@ -114,25 +104,15 @@ in
   };
 
   # sudo tailscale serve --bg --https=10000 http://localhost:8888
-  # https://github.com/x13-me/openchamber-nix
+  # https://github.com/openchamber/openchamber
   services.openchamber = {
     enable = true;
     port = 3000;
     host = "0.0.0.0";
-    enableWebUI = true;
-    lan = true;
     uiPasswordFile = config.sops.secrets.openchamber-password-file.path;
-    opencodePackage = opencode;
-    package = openchamber;
-
-    # opencodeHost = "http://hostname:4096";  # external OpenCode server (with skipOpencodeStart = true)
-    # opencodePort = 4096;  # external OpenCode port (ignored when opencodeHost is set)
-    # opencodeHostname = "127.0.0.1";  # bind hostname for the managed OpenCode server
-    # skipOpencodeStart = true;  # use the external OpenCode server instead of spawning a managed one
-    # verboseRequestLogs = true;  # log every request
-    # skipApiCompression = true;  # skip API response compression
-    # installCliForUser = false;  # skip putting the CLI on the service account's PATH (needed for LDAP/SSSD users)
-    # settings = { };  # freeform attrs -> seeded into $OPENCHAMBER_DATA_DIR/settings.json on first start only (an existing non-empty file is never overwritten; delete it to re-seed)
+    # Run as the static account: its HOME holds the persisted state and the
+    # sops-installed SSH key, which the module's dynamic-user default hides.
+    user = "openchamber";
   };
 
   # nix for running local builds
@@ -153,14 +133,22 @@ in
     "d /var/lib/openchamber/.ssh 0700 openchamber openchamber - -"
   ];
 
-  # Fix system user ssh defaulting to /var/empty/.ssh/known_hosts
-  users.users.openchamber.home = "/var/lib/openchamber";
-  # System users default to pkgs.shadow (nologin); give it a usable shell
-  users.users.openchamber.shell = pkgs.bashInteractive;
+  # The official module runs the service as an existing account but does not
+  # create it; a dynamic user would lose the persisted state and sops keys.
+  # Home is set so system-user SSH does not default to /var/empty/.ssh.
+  # System users default to pkgs.shadow (nologin); give it a usable shell.
+  users.users.openchamber = {
+    isSystemUser = true;
+    group = "openchamber";
+    home = "/var/lib/openchamber";
+    shell = pkgs.bashInteractive;
+  };
+  users.groups.openchamber = { };
 
   environment.variables = uvEnv;
 
   systemd.services.openchamber = {
+    serviceConfig.StateDirectory = "openchamber";
     environment = {
       # Expose system packages (incl. nix) on the sealed systemd PATH.
       PATH = lib.mkForce "/run/current-system/sw/bin";
