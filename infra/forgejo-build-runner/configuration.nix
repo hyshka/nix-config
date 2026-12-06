@@ -46,7 +46,7 @@ in
           "ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-24.04"
         ];
         envs.NIX_CONFIG = ''
-          substituters = file:///nix-cache https://cache.nixos.org
+          substituters = file:///nix-cache https://cache.nixos.org https://nix-community.cachix.org https://mic92.cachix.org https://catppuccin.cachix.org https://cache.numtide.com
           require-sigs = false
         '';
       };
