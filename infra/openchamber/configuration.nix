@@ -139,6 +139,8 @@ in
   nix = {
     enable = lib.mkForce true;
     settings = {
+      accept-flake-config = true;
+      trusted-users = [ "openchamber" ];
       # Enable flakes and new 'nix' command
       experimental-features = [
         "nix-command"
