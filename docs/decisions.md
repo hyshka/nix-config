@@ -70,3 +70,7 @@ details live in the linked doc.
 - **2026-12:** `scadrial` exports SD-card health only; its mainline kernel has no
   `vcio`, so `vcgencmd get_throttled` cannot work there and throttling is not
   tracked.
+- **2026-12:** Reject the srvos input; its server profile conflicts with the
+  fleet and its useful defaults are a few local lines.
+- **2026-12:** Headless appliances run UTC; desktops keep `America/Edmonton`.
+- **2026-12:** Hosts use userborn like the guests.

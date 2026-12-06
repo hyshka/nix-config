@@ -62,6 +62,13 @@ disk. It protects against a disk failure, not against deletion or a bad write.
 4. Rebuild media from parity, or restore the restic path list above.
 5. `nix run '.#plan'` should be empty when the lab matches the repo.
 
+## Activation and rollback
+
+- The VM mounts `/persist` in initrd so sops can read its age key before
+  activation.
+- Boot menus keep 5 generations (`configurationLimit`). Older generations stay
+  in the store until `nh clean`, but cannot be selected at boot.
+
 ## Known gaps
 
 - Container and VM uids are not pinned yet for `forgejo`, `jellyfin`,

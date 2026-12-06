@@ -13,7 +13,7 @@
 
     ../common/global
     ../common/nixremote.nix
-    ../common/appliance-utils.nix
+    ../common/appliance.nix
     ../common/users/hyshka/appliance.nix
     ../../common/zram-metrics.nix
 
@@ -27,8 +27,10 @@
 
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot.configurationLimit = 5;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot.memtest86.enable = true;
+  boot.tmp.cleanOnBoot = true;
 
   boot.kernelParams = [
     "i915.enable_guc=2"

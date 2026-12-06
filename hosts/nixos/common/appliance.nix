@@ -1,26 +1,26 @@
-{ pkgs, ... }:
+{ modulesPath, pkgs, ... }:
 {
+  imports = [ "${modulesPath}/profiles/minimal.nix" ];
+
+  time.timeZone = "UTC";
+  fonts.fontconfig.enable = false;
+  xdg.menus.enable = false;
+
   environment.systemPackages = with pkgs; [
-    # dev
     neovim
     yazi
     htop
     git
     dix
-
-    # disk
     ncdu
     parted
     smartmontools
-
-    # networking
     dig
     curl
     knot-dns
     openssl
-
-    # devices
     usbutils
     pciutils
+    rsync
   ];
 }

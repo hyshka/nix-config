@@ -6,6 +6,9 @@
       # Harden
       PasswordAuthentication = false;
       PermitRootLogin = lib.mkDefault "no";
+      X11Forwarding = false;
+      KbdInteractiveAuthentication = false;
+      UseDns = false;
 
       # Automatically remove stale sockets
       StreamLocalBindUnlink = "yes";

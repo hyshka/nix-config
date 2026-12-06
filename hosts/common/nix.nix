@@ -7,27 +7,33 @@
 }:
 {
   nix = {
-    # This will add each flake input as a registry
-    # To make nix3 commands consistent with your flake
     registry = lib.mapAttrs (_: value: { flake = value; }) inputs;
 
-    # This will additionally add your inputs to the system's legacy channels
-    # Making legacy nix commands consistent as well, awesome!
     settings.nix-path = lib.mapAttrsToList (key: value: "${key}=${value.to.path}") config.nix.registry;
 
     package = pkgs.nixVersions.latest;
 
+    channel.enable = false;
+
+    daemonCPUSchedPolicy = "batch";
+    daemonIOSchedClass = "idle";
+    daemonIOSchedPriority = 7;
+
     settings = {
-      # Enable flakes and new 'nix' command
       experimental-features = [
         "nix-command"
         "flakes"
         "ca-derivations"
       ];
-      # Deduplicate and optimize nix store
       auto-optimise-store = true;
       warn-dirty = false;
       trusted-users = [ "@wheel" ];
+      connect-timeout = 5;
+      fallback = true;
+      min-free = lib.mkDefault "512M";
+      max-free = lib.mkDefault "3000M";
     };
   };
+
+  systemd.services.nix-daemon.serviceConfig.OOMScoreAdjust = 250;
 }

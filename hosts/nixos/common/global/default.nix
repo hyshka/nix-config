@@ -20,12 +20,16 @@
 
   hardware.enableRedistributableFirmware = true;
 
+  security.sudo.execWheelOnly = true;
+  services.resolved.settings.Resolve.LLMNR = "false";
+  services.userborn.enable = true;
+
   programs.nh = {
     enable = true;
     clean = {
       enable = true;
       dates = "03:15";
-      extraArgs = "--keep-since 14d --keep 3";
+      extraArgs = "--keep-since 14d --keep 5";
     };
   };
 }
