@@ -396,15 +396,6 @@
             }
           }/bin/lint";
         };
-        install-hooks = {
-          type = "app";
-          meta.description = "Install the prek git hooks";
-          program = toString (
-            nixpkgs.legacyPackages.${system}.writers.writeBash "install-hooks" ''
-              exec ${nixpkgs.legacyPackages.${system}.prek}/bin/prek install --allow-missing-config "$@"
-            ''
-          );
-        };
       });
     };
 }
