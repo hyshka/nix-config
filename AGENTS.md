@@ -74,14 +74,12 @@ Read `infra/README.md` before adding or changing a workload. Start from
 ## Hooks
 
 Git hooks run through `prek` (`prek.toml`), not `pre-commit`; `treefmt.nix`
-stays the formatting source of truth. Skip one hook with `PREK_SKIP=<hook-id>`
-(`PREK_SKIP=treefmt` while `flake.nix` cannot evaluate). CI runs the same
-config, so `git commit --no-verify` only moves the failure to the PR.
+stays the formatting source of truth. CI runs the same config.
 
 ## House style
 
-A `.nix` comment earns its place with a constraint the code cannot show: an
-upstream bug, a workaround, a bootstrap step. Everything else lives in `git log`.
+Never leave `TODO`, `FIXME`, `HACK`, `XXX`, `NOTE`, or `WORKAROUND`; open a Forgejo
+issue. Do not add `~keep`.
 
 ## Upstream schema
 
