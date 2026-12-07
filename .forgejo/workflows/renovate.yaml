@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
-      image: ghcr.io/renovatebot/renovate:45.5.1@sha256:9af337e9d7e1ff160a3b53f1703b6f16e9e04781f746491760d125b67b9a05d4
+      image: ghcr.io/renovatebot/renovate:45.17.0@sha256:c41c010c288036864f38539a119f333068bc4d015ac2329b5d1e09d7e17ecca8
       volumes:
         - /var/lib/forgejo-cache/renovate:/cache
     env:
