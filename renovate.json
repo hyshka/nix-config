@@ -4,6 +4,7 @@
     "config:best-practices"
   ],
   "timezone": "Etc/UTC",
+  "semanticCommits": "enabled",
   "labels": [
     "dependencies",
     "automated"

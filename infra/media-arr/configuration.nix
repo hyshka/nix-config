@@ -47,7 +47,7 @@ in
   };
 
   # Recyclarr - Automated TRaSH guide configuration sync
-  # Note: using LoadCredential requires security.nesting: true
+  # LoadCredential requires security.nesting: true
   # https://github.com/NixOS/nixpkgs/issues/260670#issuecomment-2296628949
   services.recyclarr = {
     enable = true;

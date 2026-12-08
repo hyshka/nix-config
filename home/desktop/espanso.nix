@@ -1,5 +1,4 @@
 {
-  # NOTE: Add private matchers to ~/Library/Application Support/espanso/match/private.yml
   home.file = {
     # Main configuration file
     "Library/Application Support/espanso/config/default.yml".text = ''

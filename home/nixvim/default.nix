@@ -107,7 +107,6 @@ in
 
     # [[ Setting options ]]
     # See `:help vim.opt`
-    # NOTE: You can change these options as you wish!
     #  For more options, you can see `:help option-list`
     # https://nix-community.github.io/nixvim/NeovimOptions/index.html?highlight=globals#opts
     opts = {
@@ -150,7 +149,6 @@ in
       #  See `:help 'list'`
       #  See `:help 'listchars'`
       list = true;
-      # NOTE: .__raw here means that this field is raw lua code
       listchars.__raw = "{ tab = '» ', trail = '·', nbsp = '␣' }";
 
       # Preview substitutions live, as you type!
@@ -173,7 +171,6 @@ in
       # Enables 24-bit RGB color in the |TUI|
       termguicolors = true;
 
-      # TODO
       #expandtab = true;
       #smartindent = true;
       #wildmode = "list:longest";
@@ -193,7 +190,6 @@ in
       # for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
       # is not what someone will guess without a bit more experience.
       #
-      # NOTE: This won't work in all terminal emulators/tmux/etc. Try your own mapping
       # or just use <C-\><C-n> to exit terminal mode
       {
         mode = "t";

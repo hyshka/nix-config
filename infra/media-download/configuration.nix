@@ -136,7 +136,6 @@
     group = "mediacenter";
     webuiPort = 8080;
     profileDir = "/var/lib/qbittorrent";
-    # TODO: alternate Vue WebUI
   };
 
   # Ensure qbittorrent only starts once wg0 is routable so its interface

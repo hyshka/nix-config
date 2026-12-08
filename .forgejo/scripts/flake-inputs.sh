@@ -5,7 +5,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 base_ref="${BASE_REF:-origin/main}"
 branch="${BRANCH:-flake-inputs}"
-title="${PR_TITLE:-flake.lock: update inputs}"
+title="${PR_TITLE:-chore(flake): update inputs}"
 token="${FORGEJO_API_TOKEN:-}"
 
 work_dir="$(mktemp -d)"

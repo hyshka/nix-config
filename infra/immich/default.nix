@@ -9,7 +9,6 @@
       "incus_storage_volume.immich_db"
     ];
     config."raw.idmap" = "both 0 999";
-    # TODO: immich doesn't need lxc-core age key but it's mounted anyways
     device = [
       {
         name = "db";

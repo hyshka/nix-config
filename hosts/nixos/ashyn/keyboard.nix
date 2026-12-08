@@ -19,7 +19,6 @@
           meta = "overload(meta, esc)";
           "102nd" = "layer(shift)";
 
-          # TODO: tweak these to be more useful
           #refresh = "f5";
           #zoom = "M-f11";
           #scale = "M-w";

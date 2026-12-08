@@ -74,3 +74,5 @@ details live in the linked doc.
   fleet and its useful defaults are a few local lines.
 - **2026-12:** Headless appliances run UTC; desktops keep `America/Edmonton`.
 - **2026-12:** Hosts use userborn like the guests.
+- **2026-12:** The comment gate skips `.forgejo/workflows/**`: Renovate rewrites
+  the pinned-action version comments, which the diff gate would reject.

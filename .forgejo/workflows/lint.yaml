@@ -9,9 +9,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
       - uses: https://github.com/cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32
       - name: Pre-build the CI shell
         run: nix build --no-link .#devShells.x86_64-linux.ci
+      - name: Commit messages
+        if: ${{ forgejo.event_name == 'pull_request' }}
+        run: |
+          git fetch --no-tags origin main
+          nix develop .#ci -c cz check --rev-range origin/main..HEAD --message-length-limit 72 --allowed-prefixes Merge Revert
+      - name: Commit messages (push)
+        if: ${{ forgejo.event_name == 'push' && forgejo.event.before != '0000000000000000000000000000000000000000' }}
+        run: nix develop .#ci -c cz check --rev-range ${{ forgejo.event.before }}..HEAD --message-length-limit 72 --allowed-prefixes Merge Revert
+      - name: New comments
+        if: ${{ forgejo.event_name == 'pull_request' }}
+        run: nix develop .#ci -c uncomment --check --changed-lines --base origin/main --config .uncomment.toml .
+      - name: New comments (push)
+        if: ${{ forgejo.event_name == 'push' && forgejo.event.before != '0000000000000000000000000000000000000000' }}
+        run: nix develop .#ci -c uncomment --check --changed-lines --base ${{ forgejo.event.before }} --config .uncomment.toml .
       - name: Lint
         run: nix develop .#ci -c prek run --all-files
       - name: Evaluate

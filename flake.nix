@@ -282,6 +282,7 @@
             yq-go
             commitizen
             betterleaks
+            self.packages.${system}.uncomment
           ];
         };
       });
@@ -392,6 +393,7 @@
                 sops
                 yq-go
                 betterleaks
+                self.packages.${system}.uncomment
               ];
               text = ''
                 exec prek run --all-files "$@"

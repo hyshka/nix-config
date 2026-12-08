@@ -21,7 +21,6 @@
     "vm.page-cluster" = 0;
   };
 
-  # TODO smartctl tests & notifications
   # https://github.com/AnalogJ/scrutiny
   # Ref: https://github.com/nix-community/disko/issues/840#issuecomment-2423125677
   fileSystems = {
@@ -62,7 +61,6 @@
         "dropcacheonclose=true"
         "category.create=mfs"
         "fsname=mergerfs"
-        # TODO enable once I actually have free space
         #"minfreespace=200G"
         # Allow system to boot without this device
         "nofail"

@@ -20,7 +20,6 @@
 
   users.groups.immich-kiosk = { };
 
-  # NOTE: ._secret syntax is not playing well with DynamicUser
   # /1__run_secrets_immich-kiosk-api-key error in pre start script
   # missing systemd CREDENTIALS_DIRECTORY env var in ExecStart
   systemd.services.immich-kiosk.serviceConfig = {

@@ -6,7 +6,7 @@ in Incus containers and VMs. Secrets are sops-nix.
 ## Gates
 
 ```bash
-nix run .#lint      # prek: treefmt, hygiene, and sops recipient and key checks
+nix run .#lint      # prek: treefmt, hygiene, secrets, tags, comments, shebangs
 nix run .#eval      # evaluate every host, home, and image unit; fail on warnings
 nix run .#validate  # tofu validate; no credentials, no build
 ```
@@ -18,7 +18,7 @@ A change is done when `lint` and `eval` pass, plus `validate` for `infra/`.
 | --- | --- |
 | Secret files are encrypted and their age recipients match `.sops.yaml`, and every secret a host declares has a key; every host is a recipient of the common secret | `scripts/check-sops.sh` in `nix run .#lint` |
 | Hosts are listed once | `hosts/registry.nix`; NixOS, home-manager, Incus remotes, and SSH hosts derive from it |
-| No plaintext private keys | `prek` `detect-private-key`; review covers other secrets |
+| No plaintext private keys or tokens | `prek` `detect-private-key` and `betterleaks` (staged and tree); review covers the rest |
 
 ## Deploy
 
@@ -86,8 +86,15 @@ stays the formatting source of truth. CI runs the same config.
 
 ## House style
 
-Never leave `TODO`, `FIXME`, `HACK`, `XXX`, `NOTE`, or `WORKAROUND`; open a Forgejo
-issue. Do not add `~keep`.
+Encode constraints in a type, assertion, test, or CI check; put public API
+docs in `docs/`. Never leave `TODO`, `FIXME`, `HACK`, `XXX`, `NOTE`, or
+`WORKAROUND`; open a Forgejo issue. Do not add `~keep`.
+
+Commits use `type(scope): subject`: optional lowercase scope, imperative
+subject, lowercase after the colon, at most 72 characters, no trailing
+period. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`,
+`build`, `ci`, `chore`, `revert`, `bump`. Say why in the body when it is not
+obvious.
 
 ## Upstream schema
 

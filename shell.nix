@@ -23,6 +23,7 @@ pkgs.mkShell {
     prek # git hooks; config in prek.toml
     commitizen
     betterleaks
+    (pkgs.callPackage ./pkgs/uncomment { })
 
     # infra
     opentofu

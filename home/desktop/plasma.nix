@@ -30,13 +30,13 @@
     };
     kscreenlocker = {
       lockOnResume = true;
-      timeout = lib.mkDefault 5; # TODO different for Starship
+      timeout = lib.mkDefault 5;
       appearance = {
         wallpaper = config.programs.plasma.workspace.wallpaper;
       };
     };
     input = {
-      keyboard.model = lib.mkDefault "pc105"; # TODO different for Starship
+      keyboard.model = lib.mkDefault "pc105";
       mice = [
         #"kcminputrc"."Libinput/1133/16500/Logitech G305"."PointerAcceleration" = "-0.800";
         {
@@ -48,7 +48,6 @@
         }
       ];
       touchpads = [
-        # TODO: only for ashyn
         {
           enable = true;
           rightClickMethod = "twoFingers";
