@@ -68,7 +68,7 @@
 
     unocss-language-server = {
       url = "github:xna00/unocss-language-server";
-      # Do not follow nixpkgs to avoid pnpmDeps hash mis-match in the unocss-language-server nix pkg
+      # Do not follow nixpkgs to avoid pnpmDeps hash mismatch in the unocss-language-server nix pkg
       #inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -112,7 +112,7 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
         in
-        (treefmt-nix.lib.evalModule pkgs ./treefmt.nix)
+        treefmt-nix.lib.evalModule pkgs ./treefmt.nix
       );
 
       # Helper to create standalone home-manager configurations
@@ -125,7 +125,7 @@
             allowUnfreePredicate =
               pkg:
               builtins.elem (lib.getName pkg) [
-                # Explicity add unfree packages for home-manager
+                # Explicitly add unfree packages for home-manager
                 "claude-code"
                 "steam"
                 "steam-unwrapped"
@@ -138,7 +138,7 @@
         }:
         let
           pkgs = import nixpkgs {
-            system = system;
+            inherit system;
             config = nixpkgsConfig;
           };
         in
@@ -280,6 +280,8 @@
             sops
             treefmtEval.${system}.config.build.wrapper
             yq-go
+            commitizen
+            betterleaks
           ];
         };
       });
@@ -389,6 +391,7 @@
                 prek
                 sops
                 yq-go
+                betterleaks
               ];
               text = ''
                 exec prek run --all-files "$@"

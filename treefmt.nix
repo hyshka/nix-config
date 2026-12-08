@@ -1,13 +1,23 @@
 {
   projectRootFile = "flake.nix";
+  # nix
   programs.deadnix.enable = true;
-  programs.mdformat.enable = true;
-  # Keep consecutive ordered-list numbering; mdformat defaults to `1.` for all.
-  settings.formatter.mdformat.options = [ "--number" ];
-  # Without the plugin mdformat mangles YAML frontmatter (agent and skill files).
-  programs.mdformat.plugins = ps: [ ps.mdformat-frontmatter ];
+  programs.statix.enable = true;
   programs.nixfmt.enable = true;
+  # markdown
+  programs.rumdl-check.enable = true;
+  programs.rumdl-format.enable = true;
+  # bash
   programs.shellcheck.enable = true;
   programs.shfmt.enable = true;
+  # data
   programs.yamlfmt.enable = true;
+  programs.jsonfmt.enable = true;
+  # spelling
+  programs.typos = {
+    enable = true;
+    autoFix = false;
+  };
+  # After every fixer, so it sees the final text.
+  settings.formatter.typos.priority = 4;
 }

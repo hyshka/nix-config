@@ -213,7 +213,7 @@ in
 
     resource.incus_image = lib.mapAttrs (name: c: {
       inherit (c) remote;
-      project = c.project;
+      inherit (c) project;
       source_file = {
         data_path = "\${var.image_files[\"${name}\"].data_path}";
         metadata_path = "\${var.image_files[\"${name}\"].metadata_path}";
@@ -226,7 +226,7 @@ in
       {
         inherit name;
         inherit (c) remote;
-        project = c.project;
+        inherit (c) project;
         type = lib.mkDefault c.kind;
         image = lib.mkDefault "\${incus_image.${name}.fingerprint}";
       }

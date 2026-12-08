@@ -16,7 +16,7 @@ in
 {
   programs.alacritty = {
     enable = true;
-    package = alacritty.package;
+    inherit (alacritty) package;
     # https://alacritty.org/config-alacritty.html
     settings = {
       window = {

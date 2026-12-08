@@ -1,11 +1,11 @@
 # Shell for bootstrapping flake-enabled nix and other tooling
 {
   pkgs ?
-    # If pkgs is not defined, instanciate nixpkgs from locked commit
+    # If pkgs is not defined, instantiate nixpkgs from locked commit
     let
       lock = (builtins.fromJSON (builtins.readFile ./flake.lock)).nodes.nixpkgs.locked;
       nixpkgs = fetchTarball {
-        url = lock.url;
+        inherit (lock) url;
         sha256 = lock.narHash;
       };
     in
@@ -21,6 +21,8 @@ pkgs.mkShell {
     home-manager
     git
     prek # git hooks; config in prek.toml
+    commitizen
+    betterleaks
 
     # infra
     opentofu

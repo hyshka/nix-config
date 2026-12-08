@@ -39,7 +39,8 @@ changing that password in the UI also means updating the
 
 ```bash
 restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka snapshots
-restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka restore latest --target /mnt/restore
+restic -r s3:s3.us-west-000.backblazeb2.com/storage-hyshka \
+  restore latest --target /mnt/restore
 ```
 
 ## Snapraid

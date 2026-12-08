@@ -1,7 +1,4 @@
-{
-  ...
-}:
-{
+_: {
   services.avahi = {
     enable = true;
     openFirewall = false;

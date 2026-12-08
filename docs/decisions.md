@@ -4,7 +4,7 @@ One line per settled choice, newest last. Record the choice and the reason;
 details live in the linked doc.
 
 - **2025-01:** Use cosmere worlds for baremetal host names.
-  https://stormlightarchive.fandom.com/wiki/Cosmere#Worlds
+  <https://stormlightarchive.fandom.com/wiki/Cosmere#Worlds>
 - **2026-10:** Platform resources (networks, pools, profiles, restricted
   projects) live in host `virtualisation.incus.preseed`; OpenTofu never manages
   them.

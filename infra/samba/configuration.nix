@@ -128,7 +128,7 @@
         public = "no";
         writeable = "yes";
         "force user" = "renee";
-        # Below are the most imporant for macOS compatibility
+        # Below are the most important for macOS compatibility
         "fruit:aapl" = "yes";
         "fruit:time machine" = "yes";
         "fruit:copyfile" = "yes";

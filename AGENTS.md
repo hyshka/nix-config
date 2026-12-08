@@ -66,8 +66,16 @@ Read `infra/README.md` before adding or changing a workload. Start from
 
 - sops-nix with age; rules live in `.sops.yaml` (per host and per container).
   New creation rules list age recipients only.
-- Host age key: `nix-shell -p ssh-to-age --run 'cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age'`
+
+- Host age key:
+
+  ```bash
+  nix-shell -p ssh-to-age --run \
+    'cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age'
+  ```
+
 - Rotate recipients: `sops --config ./.sops.yaml updatekeys <file>`
+
 - A VM's age identity is its SSH host key on `/persist` under
   `sops.age.sshKeyPaths`; bootstrap steps live in `infra/virtual-machine.nix`.
 

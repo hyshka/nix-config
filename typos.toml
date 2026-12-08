@@ -1,0 +1,23 @@
+[files]
+extend-exclude = [
+  "**/secrets.yaml",
+  "**/secrets/**",
+  "flake.lock",
+]
+
+[default]
+# Ignore only these exact contexts. A global allowlist would hide the same
+# words in prose and in future code.
+extend-ignore-re = [
+  # Mnemonic fragments such as [S]earch and [s]tage.
+  "\\[[A-Za-z]\\][A-Za-z]+",
+  # Samba option names.
+  "(?m)^\\s*(writeable|browseable)\\s*=",
+  # Caddy matcher, Home Assistant hostname, and Homepage service name.
+  "@hass host hass\\.home\\.hyshka\\.com",
+  "handle @hass",
+  "mkService \"hass\"",
+  # LUKS volume and Ollama tag.
+  "name = \"crypted\";",
+  "\"qwen3\\.5:2b-nothink\"",
+]

@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Nix placeholders and sops path references."
+regexTarget = "match"
+regexes = [
+  '''(?i)PASSWORD=password''',
+  '''PASSWD = config\.sops\.secrets\.[\w.-]+\.path''',
+]

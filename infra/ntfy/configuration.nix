@@ -24,7 +24,7 @@
       metrics-listen-http = "0.0.0.0:9091";
       cache-file = "/var/lib/ntfy-sh/cache-file.db"; # persist messages across reboots
       auth-default-access = "deny-all";
-      # Auth user-file, auth-users, auth-tokens condifured in environment_file
+      # Auth user-file, auth-users, auth-tokens configured in environment_file
     };
   };
 

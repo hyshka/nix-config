@@ -679,8 +679,8 @@ The tree does not match the target yet.
 
 ### Documentation
 
-- `docs/plans/oci-migration.md` still calls secret delivery an open problem; rework it
-  after this document is final.
+- `docs/plans/oci-migration.md` still calls secret delivery an open problem;
+  rework it after this document is final.
 
 ## Validation
 
@@ -690,7 +690,8 @@ These are acceptance tests for the closure path, not Phase 0.
    `switch-to-configuration` exit 0.
 2. VM base: qcow2 base, copy a closure, switch, reboot; expect the new
    toplevel.
-3. Cache: `file://` with `?compression=zstd`, signed, GC'd on `tiny1`; `nix copy` from both hosts.
+3. Cache: `file://` with `?compression=zstd`, signed, GC'd on `tiny1`;
+   `nix copy` from both hosts.
 4. Tofu: base alias plus `ignore_changes`; no per-workload `incus_image`; a
    closure change produces an empty plan.
 5. PR gate: `nix eval`/`validate` without building a closure.

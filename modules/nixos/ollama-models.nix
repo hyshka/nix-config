@@ -220,7 +220,7 @@ in
           "~@privileged"
         ];
       };
-      script = script;
+      inherit script;
     };
   };
 }

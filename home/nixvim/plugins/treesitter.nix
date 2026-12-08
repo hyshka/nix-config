@@ -12,7 +12,7 @@
         html
         css
         scss
-        #vue # There is no up-to-date treesitter parser for Vue currently, rely on LSP isntead
+        #vue # There is no up-to-date treesitter parser for Vue currently, rely on LSP instead
         bash
         ssh_config
         sway

@@ -1,6 +1,6 @@
 { pkgs, ... }:
 {
-  # Accellerated video
+  # Accelerated video
   # https://nixos.wiki/wiki/Accelerated_Video_Playback
   # this is for jasper lake
   hardware.graphics = {

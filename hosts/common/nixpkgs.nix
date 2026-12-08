@@ -5,7 +5,7 @@
     config.allowUnfreePredicate =
       pkg:
       builtins.elem (lib.getName pkg) [
-        # Explicity add unfree packages for NixOS
+        # Explicitly add unfree packages for NixOS
         "steam"
         "steam-unwrapped"
         "fmod"
