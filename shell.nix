@@ -34,8 +34,8 @@ pkgs.mkShell {
     gnupg
     pinentry-curses
 
-    # deploy.sh
-    jq
+    jq # deploy.sh
+    yq-go # check-sops.sh
   ];
 
   # prek installs its shims on every shell entry. A global core.hooksPath makes

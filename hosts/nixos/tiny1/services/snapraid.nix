@@ -59,12 +59,12 @@ in
   # Override Snapraid services to use snapraid-collector
   systemd.services = {
     snapraid-scrub.serviceConfig = {
-      ExecStart = lib.mkForce "${collector} --textfile ${textfileDir}/snapraid_scrub.prom --log-dir ${logDir} --scrub-defaults '-p ${toString scrub.plan} -o ${toString scrub.olderThan}' scrub";
+      ExecStart = lib.mkForce "${collector} --verbose --textfile ${textfileDir}/snapraid_scrub.prom --log-dir ${logDir} --scrub-defaults '-p ${toString scrub.plan} -o ${toString scrub.olderThan}' scrub";
       LogsDirectory = "snapraid-collector";
       WorkingDirectory = logDir;
     };
     snapraid-sync.serviceConfig = {
-      ExecStart = lib.mkForce "${collector} --textfile ${textfileDir}/snapraid_sync.prom --log-dir ${logDir} sync";
+      ExecStart = lib.mkForce "${collector} --verbose --textfile ${textfileDir}/snapraid_sync.prom --log-dir ${logDir} sync";
       LogsDirectory = "snapraid-collector";
       WorkingDirectory = logDir;
     };
@@ -74,7 +74,7 @@ in
       serviceConfig =
         # Copy hardened unit config
         config.systemd.services.snapraid-scrub.serviceConfig // {
-          ExecStart = "${collector} --textfile ${textfileDir}/snapraid_smart.prom --log-dir ${logDir} smart";
+          ExecStart = "${collector} --verbose --textfile ${textfileDir}/snapraid_smart.prom --log-dir ${logDir} smart";
           LogsDirectory = "snapraid-collector";
           WorkingDirectory = logDir;
           ReadWritePaths = textfileDir;
