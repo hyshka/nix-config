@@ -284,11 +284,11 @@ groups:
         data:
           - refId: A
             relativeTimeRange:
-              from: 900
+              from: 1800
               to: 0
             datasourceUid: prometheus
             model:
-              expr: increase(adguard_scrape_errors_total[15m])
+              expr: increase(adguard_scrape_errors_total[30m])
               instant: true
               refId: A
           - refId: B
@@ -301,7 +301,7 @@ groups:
                 - evaluator:
                     type: gt
                     params:
-                      - 0
+                      - 10
         noDataState: OK
         execErrState: Error
         for: 10m
@@ -310,7 +310,7 @@ groups:
           service: adguard
         annotations:
           summary: "AdGuard exporter cannot read AdGuard Home on {{ $labels.instance }}"
-          description: The exporter answers Prometheus but AdGuard Home refuses its API calls, so DNS metrics are stale. Check the password file on scadrial and that AdGuard Home is listening.
+          description: The exporter answers Prometheus but its AdGuard Home API calls keep failing, so DNS metrics are stale. More than ten failed calls in 30 minutes means a sustained failure; isolated blips stay below the threshold. Check the password file on scadrial, that AdGuard Home is listening, and adguard-exporter.service in the journal.
       - uid: snapraid-scrub-errors
         title: Snapraid scrub reported errors
         condition: B
