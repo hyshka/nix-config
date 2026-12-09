@@ -38,7 +38,6 @@ Decide these before starting the related migration.
 
 | Question | Why it matters | Blocks |
 | --- | --- | --- |
-| Pin the Incus idmap with fixed `raw.idmap` ranges in workload tofu, or with `security.idmap.base` in host preseed profiles? | Shifted volumes survive only if the host-side mapping is stable. `security.idmap.base` is low-level config and blocked for the CI certificate. | Phase 0 |
 | Cache transport and signing: `file://` on `tiny1`, or S3/SeaweedFS? Who holds the signing key, and what are the retention and GC rules? | The cache is an activation dependency; unsigned paths break trust, unpruned paths fill the disk. | Publish |
 | Base image lifecycle: one LXC base and one VM base; how often, and how does a base update roll out? | A bad base breaks recovery. The base is a platform artifact. | Base and recovery |
 | Uniform health contract: what path and command does every workload install? | `upgrade` gates rollback on it. | `upgrade` |
@@ -606,8 +605,10 @@ The tree does not match the target yet.
 - `restricted.idmap.uid` and `.gid` include host id `0`, so the root mapping can
   be re-added after Phase 0. Remove `0`, keep lowlevel blocked, and allow
   `13000` for the media gid.
-- The idmap is not pinned. `security.idmap.isolated` can choose a different base
-  on recreate or restore, leaving shifted volumes unmapped.
+- `security.idmap.isolated` is still settable through the restricted
+  certificate and would move the base on recreate or restore, leaving shifted
+  volumes unmapped. Keep it unset; the base mechanism is in
+  `docs/decisions.md`.
 - Shared sops identities: `lxc-core`, `lxc-ai`, `vm-forgejo-build-runner`,
   plus the host bind at `/run/incus-secrets`.
 - `restricted.devices.disk.paths` allows `/mnt/storage`, which contains the

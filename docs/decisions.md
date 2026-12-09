@@ -76,3 +76,10 @@ details live in the linked doc.
 - **2026-12:** Hosts use userborn like the guests.
 - **2026-12:** The comment gate skips `.forgejo/workflows/**`: Renovate rewrites
   the pinned-action version comments, which the diff gate would reject.
+- **2026-12:** The Incus idmap base is a host property from
+  `users.users.root.subUidRanges`: a restricted project
+  refuses `security.idmap.base` and `security.idmap.size` at profile and
+  instance level. One `1000000:1000000000` window with
+  `security.idmap.isolated` unset fixes the base at `1000000` fleet-wide;
+  `isolated` is the only drift vector and must stay unset, because the
+  restricted certificate still permits it.
