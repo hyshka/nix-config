@@ -37,18 +37,6 @@ in
     "d ${textfileDir} 0775 root root -"
   ];
 
-  system.activationScripts.node-exporter-system-version.text = ''
-    ${pkgs.coreutils}/bin/install -d -m 0775 ${textfileDir}
-    (
-      cd ${textfileDir} || exit 1
-      (
-        echo -n "system_version ";
-        readlink /nix/var/nix/profiles/system | cut -d- -f2
-      ) > system-version.prom.next
-      ${pkgs.coreutils}/bin/mv system-version.prom.next system-version.prom
-    )
-  '';
-
   systemd.services.rpi-health = {
     description = "Write Raspberry Pi health metrics";
     serviceConfig.Type = "oneshot";

@@ -9,6 +9,7 @@
 
     ../../common/fonts.nix
     ../../common/zram-metrics.nix
+    ../../common/node-exporter-version.nix
     ../common/global
     ../common/global/catppuccin.nix
     ../common/users/hyshka

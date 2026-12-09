@@ -14,6 +14,7 @@
     ../common/appliance.nix
     ../common/users/hyshka/appliance.nix
     ../../common/zram-metrics.nix
+    ../../common/node-exporter-version.nix
 
     ./services
   ];
