@@ -5,12 +5,26 @@ on:
     paths:
       - "infra/**"
       - "flake.lock"
+      - "flake.nix"
+      - ".terraform.lock.hcl"
+      - "hosts/registry.nix"
+      - "modules/**"
+      - "overlays/**"
+      - "pkgs/**"
+      - "scripts/**"
   pull_request:
     # Opt in per pull request by adding the `tofu-plan` label. Runs stay plan-only.
     types: [labeled, synchronize, reopened]
     paths:
       - "infra/**"
       - "flake.lock"
+      - "flake.nix"
+      - ".terraform.lock.hcl"
+      - "hosts/registry.nix"
+      - "modules/**"
+      - "overlays/**"
+      - "pkgs/**"
+      - "scripts/**"
   workflow_dispatch:
     inputs:
       action:
