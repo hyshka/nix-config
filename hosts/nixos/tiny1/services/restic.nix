@@ -24,7 +24,6 @@
       "/mnt/storage/tm_share" # time machine samba share
       "/var/lib/nixos"
       "/var/lib/private/seaweedfs"
-      "/mnt/storage/paperless/export"
       "/mnt/storage/immich"
       "/mnt/storage/silverbullet"
       # Persisted container data
