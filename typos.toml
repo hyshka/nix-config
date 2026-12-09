@@ -13,9 +13,7 @@ extend-ignore-re = [
   "\\[[A-Za-z]\\][A-Za-z]+",
   # Samba option names.
   "(?m)^\\s*(writeable|browseable)\\s*=",
-  # Caddy matcher, Home Assistant hostname, and Homepage service name.
-  "@hass host hass\\.home\\.hyshka\\.com",
-  "handle @hass",
+  "hass = \"http://haos\\.incus:8123\";",
   "mkService \"hass\"",
   # LUKS volume and Ollama tag.
   "name = \"crypted\";",

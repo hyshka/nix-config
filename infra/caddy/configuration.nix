@@ -1,11 +1,42 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
 let
   # Host bridge IP for proxying services on the host
   host_ip = "10.223.27.1";
+
+  routes = {
+    bindery = "http://media-arr.incus:8787";
+    code = "http://forgejo.incus:3000";
+    dashboard = "http://homepage.incus:8082";
+    hass = "http://haos.incus:8123";
+    immich = "http://immich.incus:2283";
+    immich-kiosk = "http://immich-kiosk.incus:3000";
+    jellyfin = "http://jellyfin.incus:8096";
+    jellyseerr = "http://media-arr.incus:5055";
+    library = "http://calibre.incus:8083";
+    ntfy = "http://ntfy.incus:2586";
+    paperless = "http://paperless.incus:28981";
+    pinchflat = "http://pinchflat.incus:8945";
+    prowlarr = "http://media-arr.incus:9696";
+    qbittorrent = "http://media-download.incus:8080";
+    radarr = "http://media-arr.incus:7878";
+    sabnzbd = "http://media-download.incus:8085";
+    silverbullet = "http://silverbullet.incus:3000";
+    sonarr = "http://media-arr.incus:8989";
+  };
+
+  routeBlocks = lib.concatStringsSep "\n" (
+    lib.mapAttrsToList (name: upstream: ''
+      @${name} host ${name}.home.hyshka.com
+      handle @${name} {
+        reverse_proxy ${upstream}
+      }
+    '') routes
+  );
 in
 {
   # Persist only Caddy's ACME state; logs stay on the root disk.
@@ -51,94 +82,10 @@ in
           dns cloudflare {env.CLOUDFLARE_API_TOKEN}
         }
 
-        @dashboard host dashboard.home.hyshka.com
-        handle @dashboard {
-          reverse_proxy http://homepage.incus:8082
-        }
-
-        @hass host hass.home.hyshka.com
-        handle @hass {
-          reverse_proxy http://haos.incus:8123
-        }
-
-        @silverbullet host silverbullet.home.hyshka.com
-        handle @silverbullet {
-          reverse_proxy http://silverbullet.incus:3000
-        }
-
-        @paperless host paperless.home.hyshka.com
-        handle @paperless {
-          reverse_proxy http://paperless.incus:28981
-        }
-
-        @immich host immich.home.hyshka.com
-        handle @immich {
-          reverse_proxy http://immich.incus:2283
-        }
-
-        @immich-kiosk host immich-kiosk.home.hyshka.com
-        handle @immich-kiosk {
-          reverse_proxy http://immich-kiosk.incus:3000
-        }
-
+        ${routeBlocks}
         @grafana host grafana.home.hyshka.com
         handle @grafana {
           reverse_proxy http://${host_ip}:3002
-        }
-
-        @jellyseerr host jellyseerr.home.hyshka.com
-        handle @jellyseerr {
-          reverse_proxy http://media-arr.incus:5055
-        }
-
-        @jellyfin host jellyfin.home.hyshka.com
-        handle @jellyfin {
-          reverse_proxy http://jellyfin.incus:8096
-        }
-
-        @radarr host radarr.home.hyshka.com
-        handle @radarr {
-          reverse_proxy http://media-arr.incus:7878
-        }
-
-        @bindery host bindery.home.hyshka.com
-        handle @bindery {
-          reverse_proxy http://media-arr.incus:8787
-        }
-
-        @sonarr host sonarr.home.hyshka.com
-        handle @sonarr {
-          reverse_proxy http://media-arr.incus:8989
-        }
-
-        @prowlarr host prowlarr.home.hyshka.com
-        handle @prowlarr {
-          reverse_proxy http://media-arr.incus:9696
-        }
-
-        @qbittorrent host qbittorrent.home.hyshka.com
-        handle @qbittorrent {
-          reverse_proxy http://media-download.incus:8080
-        }
-
-        @sabnzbd host sabnzbd.home.hyshka.com
-        handle @sabnzbd {
-          reverse_proxy http://media-download.incus:8085
-        }
-
-        @library host library.home.hyshka.com
-        handle @library {
-          reverse_proxy http://calibre.incus:8083
-        }
-
-        @ntfy host ntfy.home.hyshka.com
-        handle @ntfy {
-          reverse_proxy http://ntfy.incus:2586
-        }
-
-        @pinchflat host pinchflat.home.hyshka.com
-        handle @pinchflat {
-          reverse_proxy http://pinchflat.incus:8945
         }
 
         @syncthing host syncthing.home.hyshka.com
@@ -146,11 +93,6 @@ in
           reverse_proxy http://${host_ip}:8384 {
             header_up Host {upstream_hostport}
           }
-        }
-
-        @code host code.home.hyshka.com
-        handle @code {
-          reverse_proxy forgejo.incus:3000
         }
 
         @incus host incus.home.hyshka.com
