@@ -30,9 +30,16 @@ jobs:
         run: nix develop .#ci -c uncomment --check --changed-lines --base ${{ forgejo.event.before }} --config .uncomment.toml .
       - name: Lint
         run: nix develop .#ci -c prek run --all-files
+      - name: Pre-build openchamber bun2nix
+        if: ${{ forgejo.event_name == 'pull_request' }}
+        run: |
+          nix build --no-link --impure --expr 'let f = builtins.getFlake (toString ./.); in f.inputs.openchamber.inputs.bun2nix.packages.x86_64-linux.default'
+          rm -rf /homeless-shelter
       - name: Evaluate
         if: ${{ forgejo.event_name == 'pull_request' }}
-        run: nix run .#eval
+        run: |
+          rm -rf /homeless-shelter
+          bash scripts/eval-units.sh
       # Fill the runner's local binary cache so the next job substitutes locally.
       - name: Seed the binary cache
         if: always()
