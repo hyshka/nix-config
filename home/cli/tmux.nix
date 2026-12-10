@@ -58,6 +58,8 @@
       set -g @resurrect-capture-pane-contents 'on'
       # session picker
       bind-key s choose-tree -s
+      # Support modified enter keys in tuis
+      set -g extended-keys on
     '';
   };
   xdg.configFile = {
