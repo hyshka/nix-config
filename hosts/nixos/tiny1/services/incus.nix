@@ -32,9 +32,9 @@
             "features.profiles" = "true"; # required
             "features.networks" = "false"; # share the default project's networks
 
-            "restricted.containers.nesting" = "allow"; # profile: security.nesting
-            "restricted.idmap.uid" = "0,274,275,997,998,1000,61654";
-            "restricted.idmap.gid" = "0,100,13000";
+            "restricted.containers.nesting" = "allow";
+            "restricted.idmap.uid" = "274,275,997,998,1000,61654";
+            "restricted.idmap.gid" = "100,13000";
             # profile: the sops age key is a host path
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/run/incus-secrets,/mnt/storage";
@@ -50,9 +50,9 @@
             "features.profiles" = "true";
             "features.networks" = "false";
 
-            "restricted.containers.nesting" = "allow";
-            "restricted.idmap.uid" = "0,999";
-            "restricted.idmap.gid" = "0,13000,999";
+            "restricted.containers.nesting" = "block";
+            "restricted.idmap.uid" = "999";
+            "restricted.idmap.gid" = "13000,999";
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/run/incus-secrets,/mnt/storage";
             "restricted.devices.proxy" = "allow";

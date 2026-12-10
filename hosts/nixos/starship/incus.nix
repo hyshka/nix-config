@@ -30,8 +30,6 @@
             "features.networks" = "false"; # share the default project's networks
 
             "restricted.containers.nesting" = "allow";
-            "restricted.idmap.uid" = "0";
-            "restricted.idmap.gid" = "0";
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/run/incus-secrets";
             "restricted.devices.proxy" = "allow";
@@ -46,9 +44,7 @@
             "features.profiles" = "true";
             "features.networks" = "false";
 
-            "restricted.containers.nesting" = "allow";
-            "restricted.idmap.uid" = "0,999";
-            "restricted.idmap.gid" = "0,999";
+            "restricted.containers.nesting" = "block";
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/run/incus-secrets";
             "restricted.devices.proxy" = "allow";
