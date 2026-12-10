@@ -83,3 +83,7 @@ details live in the linked doc.
   `security.idmap.isolated` unset fixes the base at `1000000` fleet-wide;
   `isolated` is the only drift vector and must stay unset, because the
   restricted certificate still permits it.
+- **2026-12:** Tofu validate runs on every PR: it is credentialless, and its
+  paths allowlist drifted from the evaluation graph twice (#100, #102; #103
+  duplicates #102). Apply keeps its filter so docs-only merges do not queue
+  credential-bearing no-op applies.

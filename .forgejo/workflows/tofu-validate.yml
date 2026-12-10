@@ -1,11 +1,6 @@
 name: Tofu Validate
 on:
   pull_request:
-    paths:
-      - "infra/**"
-      - "flake.nix"
-      - "flake.lock"
-      - "scripts/**"
 concurrency:
   group: tofu-validate-${{ forgejo.ref }}
   cancel-in-progress: true

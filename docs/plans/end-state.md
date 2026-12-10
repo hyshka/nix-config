@@ -456,11 +456,10 @@ gap; do not add pipeline machinery for it.
 
 ### CI triggers
 
-`tofu-apply` watches `infra/**` and `flake.lock`. Changes to shared modules,
-`overlays`, `pkgs`, or `flake.nix` can change closures without triggering it.
-`infra/config.nix` applies every overlay to every workload, so an `overlays/`
-change is already a fleet-wide closure change. Add a closure-diff trigger before
-relying on those paths.
+`tofu-apply` watches every path the tofu apps consume; its `paths` list is the
+source of truth. `infra/config.nix` applies every overlay to every workload, so
+an `overlays/` change is already a fleet-wide closure change. `tofu-validate`
+runs on every pull request; it is credentialless and cheap.
 
 ### Concurrency
 
