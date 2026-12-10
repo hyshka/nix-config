@@ -87,3 +87,7 @@ details live in the linked doc.
   paths allowlist drifted from the evaluation graph twice (#100, #102; #103
   duplicates #102). Apply keeps its filter so docs-only merges do not queue
   credential-bearing no-op applies.
+- **2026-12:** Keep `security.nesting` on `media-arr`, `silverbullet`,
+  `openchamber`, and `forgejo`: each mounts a fresh procfs in a nested
+  pid namespace, which the kernel blocks over LXC's masked `/proc`
+  without nesting's clean proc at `/dev/.lxc/proc`.
