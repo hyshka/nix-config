@@ -6,10 +6,7 @@
 
   resource.incus_instance.openchamber = {
     depends_on = [ "incus_storage_volume.openchamber-persist" ];
-    config = {
-      "raw.idmap" = "both 0 0";
-      "security.nesting" = "true";
-    };
+    config."security.nesting" = "true";
     device = [
       {
         name = "web";

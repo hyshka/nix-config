@@ -47,8 +47,8 @@
             "features.networks" = "false";
 
             "restricted.containers.nesting" = "allow";
-            "restricted.idmap.uid" = "0";
-            "restricted.idmap.gid" = "0";
+            "restricted.idmap.uid" = "0,999";
+            "restricted.idmap.gid" = "0,999";
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/run/incus-secrets";
             "restricted.devices.proxy" = "allow";
@@ -115,10 +115,6 @@
           name = "nixos-container";
           project = "lab-gpu";
           description = "Standard profile for NixOS LXC containers";
-          config = {
-            "raw.idmap" = "both 0 0";
-            "security.nesting" = "true";
-          };
           devices = {
             eth0 = {
               type = "nic";

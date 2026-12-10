@@ -5,6 +5,7 @@
 
   resource.incus_instance.silverbullet = {
     depends_on = [ "incus_storage_volume.silverbullet_data" ];
+    config."security.nesting" = "true";
     device = [
       {
         name = "space";

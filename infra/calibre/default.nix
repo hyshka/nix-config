@@ -4,7 +4,7 @@
   };
 
   resource.incus_instance.calibre = {
-    config."raw.idmap" = "both 0 0\ngid 13000 13000";
+    config."raw.idmap" = "gid 13000 13000";
     device = [
       {
         name = "books";

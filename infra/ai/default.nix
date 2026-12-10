@@ -13,7 +13,6 @@
 
   resource.incus_instance.ai = {
     depends_on = [ "incus_storage_volume.ai-persist" ];
-    config."raw.idmap" = "both 0 0";
     device = [
       {
         name = "persist";

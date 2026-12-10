@@ -5,7 +5,7 @@
 
   resource.incus_instance.pinchflat = {
     depends_on = [ "incus_storage_volume.pinchflat-persist" ];
-    config."raw.idmap" = "both 0 0\ngid 13000 13000";
+    config."raw.idmap" = "gid 13000 13000";
     device = [
       {
         name = "persist";
