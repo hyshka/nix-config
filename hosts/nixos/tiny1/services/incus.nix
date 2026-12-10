@@ -269,6 +269,10 @@
         startUid = 61654;
         count = 1;
       }
+      {
+        startUid = 999;
+        count = 1;
+      }
     ];
     subGidRanges = [
       # users group
@@ -280,6 +284,10 @@
       {
         count = 1;
         startGid = 13000;
+      }
+      {
+        count = 1;
+        startGid = 999;
       }
     ];
   };

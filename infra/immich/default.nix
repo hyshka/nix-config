@@ -8,7 +8,7 @@
     depends_on = [
       "incus_storage_volume.immich_db"
     ];
-    config."raw.idmap" = "both 0 999";
+    config."raw.idmap" = "both 999 999";
     device = [
       {
         name = "db";
