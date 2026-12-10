@@ -172,8 +172,8 @@
       RuntimeDirectoryMode = "0700";
     };
     script = ''
-      install -m 0400 ${config.sops.secrets.lxc-ai-age-key.path} /run/incus-secrets/lxc-ai-age-key
-      install -m 0400 ${config.sops.secrets.lxc-core-age-key.path} /run/incus-secrets/lxc-core-age-key
+      install -m 0400 -o 1000000 -g 1000000 ${config.sops.secrets.lxc-ai-age-key.path} /run/incus-secrets/lxc-ai-age-key
+      install -m 0400 -o 1000000 -g 1000000 ${config.sops.secrets.lxc-core-age-key.path} /run/incus-secrets/lxc-core-age-key
     '';
   };
 }
