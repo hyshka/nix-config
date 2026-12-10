@@ -17,5 +17,5 @@ extend-ignore-re = [
   "mkService \"hass\"",
   # LUKS volume and Ollama tag.
   "name = \"crypted\";",
-  "\"qwen3\\.5:2b-nothink\"",
+  "qwen3\\.5:2b-nothink",
 ]
