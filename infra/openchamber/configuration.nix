@@ -171,7 +171,7 @@ in
         ${pkgs.jq}/bin/jq -n \
           --arg token "$(cat ${config.sops.secrets.forgejo-cli-token.path})" \
           --arg host "code.home.hyshka.com" \
-          '{hosts: {($host): {type: "Application", token: $token}}, aliases: {}, default_ssh: [$host]}' \
+          '{hosts: {($host): {type: "Application", token: $token}}, aliases: {($host + ":2222"): $host}, default_ssh: [$host]}' \
           > "$keys"
         chmod 0600 "$keys"
       '')
