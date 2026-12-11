@@ -2,7 +2,7 @@
   nixosImages.ai = {
     configuration = ./configuration.nix;
     remote = "starship";
-    project = "lab-gpu";
+    project = "lab-ai";
     ports = [
       {
         port = 11434;
@@ -55,7 +55,7 @@
     remote = "starship";
     name = "ai-persist";
     pool = "default";
-    project = "lab-gpu";
+    project = "lab-ai";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };

@@ -5,7 +5,10 @@
 {
   imports = [ ../../modules/nixos/ollama-models.nix ];
 
-  environment.systemPackages = with pkgs; [ radeontop ];
+  environment.systemPackages = with pkgs; [
+    radeontop
+    rocmPackages.rocminfo
+  ];
 
   services.ollama = {
     enable = true;
