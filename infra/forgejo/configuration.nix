@@ -15,6 +15,8 @@ in
     2222
   ];
 
+  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
+
   sops.secrets = {
     forgejo-oidc-client-secret = {
       sopsFile = ./secrets/forgejo.yaml;

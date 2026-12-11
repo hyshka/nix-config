@@ -27,6 +27,14 @@ keys:
       - &paperless age165ypn02p5r77lgtyvgstu2wkzaekmlxe4ft5wzm5z3yylp6504nqzt6whh
       - &samba age1n6ct6gdxdnpq2yhdj4cem2awlal5rp7jrlm9wtelk36tt4lcgemqpr6ukt
       - &silverbullet age1tl89kyh30dh99ca9yf2meh9s4e0z8s2qr7zd72varphwr7kupc4spvkfm4
+      - &caddy age17avfqfldxcf7mdrwr5tal7pvewz3tlchzlz5cjw6w7fzrafre9ssceatjz
+      - &forgejo age1gvksvzt2ygx6hu8gcqlhu7jf3n5gmpxvcaurxre79ndqf9cympyquan7u0
+      - &forgejo-build-runner age1jchc8jlcyxlxxese0ly96fmrlyrgnta2xdfpk4dge9wvjhk8z59sryh2vd
+      - &media-arr age1ha2340w6kshydv9ynx882xfjuwv2kmmwy7f052k30hmmcc769d4s3jvea3
+      - &media-download age1zn59e6j4kax9tet3tnykynvrtqgxd4tdqsjy4kj0lefmka2lg5zq96ap0w
+      - &ntfy age1qgce5fs0jeml2e3nm8cyyss8rv0xut22wmct4p6uhnmdddgkj33qwj0cu8
+      - &openchamber age1xghnet7xm6xsd5hxpvxycxc3t5waxlf9jet69hu3zmykdz9ky3rsrrhlve
+      - &pinchflat age1jj89zna6lu7acytg2jhfjsme5fwjw0uc3u4aa2zda666ewap6chsw5l0ng
 creation_rules:
   - path_regex: hosts/nixos/starship/secrets.ya?ml$
     key_groups:
@@ -52,15 +60,80 @@ creation_rules:
           - *ashyn
         pgp:
           - *hyshka
+  - path_regex: infra/caddy/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *caddy
+          - *operator
+  - path_regex: infra/calibre/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *calibre
+          - *operator
+  - path_regex: infra/forgejo/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *forgejo
+          - *operator
   - path_regex: infra/forgejo-build-runner/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
+          - *forgejo-build-runner
           - *operator
-          - *vm-forgejo-build-runner
+  - path_regex: infra/homepage/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *homepage
+          - *operator
+  - path_regex: infra/immich/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *immich
+          - *operator
+  - path_regex: infra/immich-kiosk/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *immich-kiosk
+          - *operator
+  - path_regex: infra/media-arr/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *media-arr
+          - *operator
+  - path_regex: infra/media-download/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *media-download
+          - *operator
+  - path_regex: infra/ntfy/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *ntfy
+          - *operator
+  - path_regex: infra/openchamber/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *openchamber
+          - *operator
+  - path_regex: infra/paperless/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *paperless
+          - *operator
+  - path_regex: infra/pinchflat/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *pinchflat
+          - *operator
   - path_regex: infra/samba/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *samba
+          - *operator
+  - path_regex: infra/silverbullet/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *silverbullet
           - *operator
   - path_regex: infra/(ai|openchamber)/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:

@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   ...
 }:
 let
@@ -14,6 +15,8 @@ let
     // attrs;
 in
 {
+  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
+
   sops.secrets.environmentFile = {
     sopsFile = ./secrets/homepage.yaml;
   };

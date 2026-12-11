@@ -1,9 +1,12 @@
 {
   config,
+  lib,
   ...
 }:
 {
   nixpkgs.config.permittedInsecurePackages = [ "pinchflat-2025.9.26" ];
+
+  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
 
   sops.secrets.secretsFile = {
     sopsFile = ./secrets/pinchflat.yaml;

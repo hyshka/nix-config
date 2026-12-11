@@ -112,6 +112,8 @@
     };
   };
 
+  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
+
   sops.secrets.wireguard-privatekey = {
     sopsFile = ./secrets/media-download.yaml;
     owner = "root";

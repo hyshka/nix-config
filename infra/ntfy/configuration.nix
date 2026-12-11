@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   ...
 }:
 {
@@ -7,6 +8,8 @@
     2586
     9091
   ];
+
+  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
 
   sops.secrets."environment_file" = {
     sopsFile = ./secrets/ntfy.yaml;

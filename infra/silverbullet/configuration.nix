@@ -1,9 +1,13 @@
 {
   config,
+  lib,
   ...
 }:
 {
   networking.firewall.allowedTCPPorts = [ 3000 ];
+
+  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
+
   sops.secrets.environmentFile = {
     sopsFile = ./secrets/silverbullet.yaml;
   };

@@ -17,16 +17,6 @@
         };
       }
       {
-        name = "sops-age-key";
-        type = "disk";
-        properties = {
-          source = "/run/incus-secrets/lxc-ai-age-key";
-          path = "/var/lib/sops-nix/key.txt";
-          readonly = "true";
-          "raw.mount.options" = "uid=0,gid=0";
-        };
-      }
-      {
         name = "persist";
         type = "disk";
         properties = {
