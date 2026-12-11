@@ -2,6 +2,7 @@ keys:
   # Users
   - &users "":
       - &hyshka 24F4192528C48797E539F247DB2D93D1BFAAA6EA
+      - &operator age1fn0chq5lrt354hr9q4xexw6crz3xpqjurej2exztdntv4vltecys3psqh5
   # Hosts
   - &hosts "":
       # generate age from ssh host key
@@ -46,21 +47,18 @@ creation_rules:
   - path_regex: infra/forgejo-build-runner/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
+          - *operator
           - *vm-forgejo-build-runner
-        pgp:
-          - *hyshka
   - path_regex: infra/(ai|openchamber)/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
+          - *operator
           - *lxc-ai
-        pgp:
-          - *hyshka
   - path_regex: infra/[\w-]+/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
+          - *operator
           - *lxc-core
-        pgp:
-          - *hyshka
   - path_regex: hosts/nixos/common/secrets.ya?ml$
     key_groups:
       - age:
