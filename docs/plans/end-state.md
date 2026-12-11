@@ -180,7 +180,7 @@ credential.**
 Platform is host preseed or a dedicated platform root applied with an admin
 credential. Workload stacks contain no platform resources and hold no admin
 credential. CI uses one project-scoped certificate. That certificate is
-trusted, not a boundary. Proxy devices and lab-gpu char devices are
+trusted, not a boundary. Proxy devices and lab-ai char devices are
 trusted-certificate capabilities, constrained by static assertions and review.
 
 **E6 (should). One ingress per host, declared in Nix.**
@@ -487,7 +487,8 @@ fix-forward.
 ### Tofu state and certificates
 
 Use one tofu root and one state key for every workload. Trust one project-scoped
-certificate on both hosts, scoped to `lab-default` and `lab-gpu`. The
+certificate on both hosts, scoped to the lab projects each host preseed declares
+(`lab-default`, `lab-gpu`, `lab-ai`). The
 certificate cannot touch platform resources or another project. That scope
 limits accidents; it is not a boundary against trusted CI. VMs live in the same
 root and use the same certificate.
@@ -499,6 +500,11 @@ second operator, an untrusted CI consumer, or a measured blast radius.
 `lab-default`. That is resource isolation, not domain aesthetics. Keep it while
 a GPU workload exists. Merge it only if the device moves and the restriction
 stops buying anything.
+
+`lab-ai` carries `/dev/kfd` for ROCm. `unix-char` has no path scoping, a
+restricted disk source must be a directory, and a bound device node would still
+miss the device cgroup allow, so the char-device grant cannot be narrowed below
+a project. Keep it on one workload.
 
 ### Project restrictions
 
@@ -517,10 +523,11 @@ These limit accidental blast radius. The certificate is trusted.
   review rule: no `bind=instance`, no `unix:` listen or connect, and only the
   declared TCP/UDP ports. This is a mistake detector, not a boundary. Remove
   per-app proxies as ingress consolidates.
-- `restricted.devices.unix-char = allow` on `lab-gpu` is required for
-  `/dev/kfd`. Incus' physical GPU device passes `/dev/dri`, not `/dev/kfd`.
-  Keep the exception scoped to `lab-gpu`, and assert that the only char device
-  is `/dev/kfd`. There is no path-scoped Incus restriction.
+- `restricted.devices.unix-char = allow` on `lab-ai` is required for
+  `/dev/kfd`. Incus' physical GPU device passes `/dev/dri`, not `/dev/kfd`. A
+  `disk` bind is not an option: a restricted source must be a directory, and the
+  device cgroup denies a node mounted that way. Keep the grant on the
+  single-workload project, and assert that the only char device is `/dev/kfd`.
 - `restricted.containers.lowlevel` stays blocked. `raw.idmap` is validated
   against `restricted.idmap.uid/gid`, so per-workload media gid mapping needs
   `13000` in the allowlist. Remove host id `0` from both allowlists after the
@@ -545,9 +552,9 @@ These limit accidental blast radius. The certificate is trusted.
 merge; that is accepted.
 
 Default PR jobs are credentialless. The opt-in plan job runs PR code with the
-project certificate and state key. It can mutate `lab-default` and `lab-gpu`;
-repository access is the trust boundary. Use `-refresh=false`. The provider
-still configures a remote, so the certificate is required.
+project certificate and state key. It can mutate `lab-default`, `lab-gpu`, and
+`lab-ai`; repository access is the trust boundary. Use `-refresh=false`. The
+provider still configures a remote, so the certificate is required.
 
 CI never holds a sops key. Per-stack runner units are not required. Split
 runners when a second operator or untrusted contributor appears.
@@ -561,7 +568,7 @@ operator access.
 
 | Where | Access | Checks |
 | --- | --- | --- |
-| Apply time (tofu/Nix) | CI `validate` | Stack composition; no platform resources; stable base alias; no per-workload `incus_image`; no `var.image_files`; one key per workload; volume guards; uid pins; idmap pinned; proxy shape; lab-gpu char device; no nesting on OCI secret volumes. |
+| Apply time (tofu/Nix) | CI `validate` | Stack composition; no platform resources; stable base alias; no per-workload `incus_image`; no `var.image_files`; one key per workload; volume guards; uid pins; idmap pinned; proxy shape; lab-ai char device; no nesting on OCI secret volumes. |
 | Live | operator or admin | Per-workload key is not shared; identity volume attached only to its workload; idmap is stable and not root-to-root; live `/run/current-system` equals the toplevel derived from the flake; base alias exists; certificate negative test. |
 | Review | humans | E9. See below. |
 
@@ -619,8 +626,11 @@ The tree does not match the target yet.
   without it breaks `immich`.
 - `restricted.devices.proxy = allow` has no static assertion yet. Add the rule
   forbidding `bind=instance` and `unix:` addresses.
-- `restricted.devices.unix-char = allow` on `lab-gpu` has no assertion yet.
+- `restricted.devices.unix-char = allow` on `lab-ai` has no assertion yet.
   Assert the only char device is `/dev/kfd`.
+- Preseed merges project config and never revokes a key. A restriction removed
+  from `hosts/nixos/*/incus.nix` stays live until someone unsets it or deletes
+  the project.
 - Unpinned uid/gid for `forgejo`, `jellyfin`, `openchamber`, `pinchflat`,
   `qbittorrent`, `sabnzbd`, and `recyclarr`.
 - The single `forgejo-runner-tofu` service holds every credential. It is trusted

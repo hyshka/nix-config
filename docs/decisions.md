@@ -91,3 +91,9 @@ details live in the linked doc.
   `openchamber`, and `forgejo`: each mounts a fresh procfs in a nested
   pid namespace, which the kernel blocks over LXC's masked `/proc`
   without nesting's clean proc at `/dev/.lxc/proc`.
+- **2026-12:** Grant `unix-char` per project, not per path: `lab-ai` owns the
+  ROCm `/dev/kfd` passthrough. Incus has no path-scoped `unix-char`, a
+  restricted disk source must be a directory, and a bound device node would miss
+  the device cgroup allow, so the grant cannot be narrowed below a project.
+  Preseed merges project config and never revokes a key: removing one is an
+  out-of-band `incus project unset` or a project delete.
