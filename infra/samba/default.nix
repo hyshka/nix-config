@@ -12,8 +12,18 @@
   };
 
   resource.incus_instance.samba = {
+    depends_on = [ "incus_storage_volume.samba-persist" ];
     config."raw.idmap" = "uid 1000 1000\ngid 100 100";
     device = [
+      {
+        name = "persist";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "samba-persist";
+          path = "/persist";
+        };
+      }
       {
         name = "tcp";
         type = "proxy";
@@ -47,5 +57,13 @@
         };
       }
     ];
+  };
+
+  resource.incus_storage_volume."samba-persist" = {
+    name = "samba-persist";
+    pool = "default";
+    project = "lab-default";
+    config."security.shifted" = "true";
+    lifecycle.prevent_destroy = true;
   };
 }

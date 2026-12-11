@@ -4,8 +4,20 @@
   };
 
   resource.incus_instance.paperless = {
-    depends_on = [ "incus_storage_volume.paperless_data" ];
+    depends_on = [
+      "incus_storage_volume.paperless_data"
+      "incus_storage_volume.paperless-persist"
+    ];
     device = [
+      {
+        name = "persist";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "paperless-persist";
+          path = "/persist";
+        };
+      }
       {
         name = "data";
         type = "disk";
@@ -54,6 +66,14 @@
 
   resource.incus_storage_volume."paperless-export" = {
     name = "paperless-export";
+    pool = "default";
+    project = "lab-default";
+    config."security.shifted" = "true";
+    lifecycle.prevent_destroy = true;
+  };
+
+  resource.incus_storage_volume."paperless-persist" = {
+    name = "paperless-persist";
     pool = "default";
     project = "lab-default";
     config."security.shifted" = "true";

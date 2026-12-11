@@ -7,9 +7,19 @@
   resource.incus_instance.immich = {
     depends_on = [
       "incus_storage_volume.immich_db"
+      "incus_storage_volume.immich-persist"
     ];
     config."raw.idmap" = "both 999 999";
     device = [
+      {
+        name = "persist";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "immich-persist";
+          path = "/persist";
+        };
+      }
       {
         name = "db";
         type = "disk";
@@ -41,6 +51,14 @@
     name = "immich_db";
     pool = "default";
     project = "lab-gpu";
+    lifecycle.prevent_destroy = true;
+  };
+
+  resource.incus_storage_volume."immich-persist" = {
+    name = "immich-persist";
+    pool = "default";
+    project = "lab-gpu";
+    config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
 }

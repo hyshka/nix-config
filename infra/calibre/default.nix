@@ -4,8 +4,18 @@
   };
 
   resource.incus_instance.calibre = {
+    depends_on = [ "incus_storage_volume.calibre-persist" ];
     config."raw.idmap" = "gid 13000 13000";
     device = [
+      {
+        name = "persist";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "calibre-persist";
+          path = "/persist";
+        };
+      }
       {
         name = "books";
         type = "disk";
@@ -15,5 +25,13 @@
         };
       }
     ];
+  };
+
+  resource.incus_storage_volume."calibre-persist" = {
+    name = "calibre-persist";
+    pool = "default";
+    project = "lab-default";
+    config."security.shifted" = "true";
+    lifecycle.prevent_destroy = true;
   };
 }
