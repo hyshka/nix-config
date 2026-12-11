@@ -488,7 +488,7 @@ fix-forward.
 
 Use one tofu root and one state key for every workload. Trust one project-scoped
 certificate on both hosts, scoped to the lab projects each host preseed declares
-(`lab-default`, `lab-gpu`, `lab-ai`). The
+(`lab-default` plus `lab-gpu` on `tiny1` and `lab-ai` on `starship`). The
 certificate cannot touch platform resources or another project. That scope
 limits accidents; it is not a boundary against trusted CI. VMs live in the same
 root and use the same certificate.
@@ -499,12 +499,14 @@ second operator, an untrusted CI consumer, or a measured blast radius.
 `lab-gpu` provides the GPU device allowlist and keeps GPU attachment away from
 `lab-default`. That is resource isolation, not domain aesthetics. Keep it while
 a GPU workload exists. Merge it only if the device moves and the restriction
-stops buying anything.
+stops buying anything. Only `tiny1` preseeded it once `ai` left; an empty
+project carries grants for no workload and widens the host certificate for
+nothing.
 
-`lab-ai` carries `/dev/kfd` for ROCm. `unix-char` has no path scoping, a
-restricted disk source must be a directory, and a bound device node would still
-miss the device cgroup allow, so the char-device grant cannot be narrowed below
-a project. Keep it on one workload.
+`lab-ai` carries `/dev/kfd` for ROCm and exists only on `starship`. `unix-char`
+has no path scoping, a restricted disk source must be a directory, and a bound
+device node would still miss the device cgroup allow, so the char-device grant
+cannot be narrowed below a project. Keep it on one workload.
 
 ### Project restrictions
 

@@ -36,22 +36,6 @@
           };
         }
         {
-          name = "lab-gpu";
-          config = {
-            restricted = "true";
-            "restricted.storage-pools.access" = "default";
-            "features.images" = "true";
-            "features.profiles" = "true";
-            "features.networks" = "false";
-
-            "restricted.containers.nesting" = "block";
-            "restricted.devices.disk" = "allow";
-            "restricted.devices.disk.paths" = "/run/incus-secrets";
-            "restricted.devices.proxy" = "allow";
-            "restricted.devices.gpu" = "allow";
-          };
-        }
-        {
           name = "lab-ai";
           config = {
             restricted = "true";
@@ -104,45 +88,6 @@
               type = "disk";
               path = "/";
               pool = "default";
-            };
-          };
-        }
-        {
-          name = "default";
-          project = "lab-gpu";
-          description = "Default profile for lab-gpu workloads";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-        {
-          name = "nixos-container";
-          project = "lab-gpu";
-          description = "Standard profile for NixOS LXC containers";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-            sops-age-key = {
-              type = "disk";
-              path = "/var/lib/sops-nix/key.txt";
-              "raw.mount.options" = "uid=0,gid=0";
-              readonly = "true";
-              source = "/run/incus-secrets/lxc-ai-age-key";
             };
           };
         }

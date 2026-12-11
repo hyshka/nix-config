@@ -25,7 +25,7 @@ remotes stay in `infra/config.nix`.
 | Bridge on `starship` | `incusbr0` `10.166.156.1/24` | `hosts/nixos/starship/incus.nix` |
 | Pool `default` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |
 | Pool `storage` | `dir`, `/mnt/storage/incus`, HDD | host preseed |
-| Projects | `lab-default`, `lab-gpu`, `lab-ai` (device passthrough only) | host preseed |
+| Projects | `lab-default`; `lab-gpu` (tiny1) and `lab-ai` (starship) for device passthrough | host preseed |
 
 Workloads get DHCP addresses and are addressed as `<name>.incus`, which the
 bridge's dnsmasq resolves. A container uses that resolver by default; a host

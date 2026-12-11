@@ -26,10 +26,11 @@ A `ports` entry sets `port` and `protocol` (`tcp` by default), plus optional
 `interfaces` (default all interfaces). Incus `proxy` devices are not generated:
 define them explicitly in `resource.incus_instance.<name>.device`.
 
-A GPU passthrough sets `project = "lab-gpu"`; a char device such as `/dev/kfd`
-sets `project = "lab-ai"`, the only project that allows `unix-char`. Any
-resource written by hand (`incus_storage_volume`, ...) sets `project` itself;
-only the generated `incus_instance` inherits the workload's default.
+A device passthrough sets the project that allows it: `lab-gpu` for a GPU
+(`tiny1`), `lab-ai` for `/dev/kfd` (`starship`). The project must be preseeded
+on the workload's remote. Any resource written by hand
+(`incus_storage_volume`, ...) sets `project` itself; only the generated
+`incus_instance` inherits the workload's default.
 
 A workload that needs host-side services, such as discovery for a NATed
 container, keeps that module beside `configuration.nix` (for example

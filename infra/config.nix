@@ -230,21 +230,9 @@ in
         type = lib.mkDefault c.kind;
         image = lib.mkDefault "\${incus_image.${name}.fingerprint}";
       }
-      //
-        lib.optionalAttrs
-          (
-            c.kind == "container"
-            && (
-              c.remote == "tiny1"
-              || lib.elem c.project [
-                "lab-gpu"
-                "lab-ai"
-              ]
-            )
-          )
-          {
-            profiles = [ "nixos-container" ];
-          }
+      // lib.optionalAttrs (c.kind == "container" && (c.remote == "tiny1" || c.project == "lab-ai")) {
+        profiles = [ "nixos-container" ];
+      }
     ) config.nixosImages;
   };
 }
