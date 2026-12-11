@@ -19,6 +19,14 @@ keys:
       # not easy to find ssh host key on macos
       # age-keygen -o ~/.config/sops/age/keys.txt
       - &macpro age19p5rdffzshspj0gcqf7sls5r3klnjcjdhd6qdcuvsqap5pu2h38sqrzv6l
+  - &workloads "":
+      - &calibre age1u04ea2rxahl5kt2cevk7jrl7h05zwzchzfewq57jjlpgdel3jq7qjf4gaa
+      - &homepage age1a2lllnzack794n4gmhpel6nllkmzqd5lesruu6emsq9tc2u9uddq9ykg5e
+      - &immich age18nr0eet6gu36tp4kydgwglp8cud9gj5xfwwhexxvcvs576v8z52qdp7d95
+      - &immich-kiosk age1tvzwfxtlfwceaqjehzyp2c7nupnrkl7zjx3sawgmwn46p0zlrsdql070te
+      - &paperless age165ypn02p5r77lgtyvgstu2wkzaekmlxe4ft5wzm5z3yylp6504nqzt6whh
+      - &samba age1n6ct6gdxdnpq2yhdj4cem2awlal5rp7jrlm9wtelk36tt4lcgemqpr6ukt
+      - &silverbullet age1tl89kyh30dh99ca9yf2meh9s4e0z8s2qr7zd72varphwr7kupc4spvkfm4
 creation_rules:
   - path_regex: hosts/nixos/starship/secrets.ya?ml$
     key_groups:
@@ -49,6 +57,11 @@ creation_rules:
       - age:
           - *operator
           - *vm-forgejo-build-runner
+  - path_regex: infra/samba/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *samba
+          - *operator
   - path_regex: infra/(ai|openchamber)/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
