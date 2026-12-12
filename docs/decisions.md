@@ -107,3 +107,7 @@ details live in the linked doc.
   lands before the key exists.
 - **2026-12:** OCI workloads are plain Terranix `resource.incus_instance`
   blocks; the NixOS workload option stays NixOS-only.
+- **2026-12:** Pin every account that owns data outside the root to the uid it
+  already has. A shifted owner is the idmap base plus the uid, and a config
+  change replaces the instance and reallocates the rest. `sonarr`, `radarr`,
+  and `calibre-server` already take `config.ids.uids`; the rest are explicit.

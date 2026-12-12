@@ -378,6 +378,9 @@ in
   users.users.sonarr.extraGroups = [ "mediacenter" ];
   users.users.radarr.extraGroups = [ "mediacenter" ];
   users.users.recyclarr.extraGroups = [ "mediacenter" ];
+
+  users.users.recyclarr.uid = 997;
+
   users.users.bindery = {
     isSystemUser = true;
     uid = 999;

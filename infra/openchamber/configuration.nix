@@ -144,11 +144,12 @@ in
   # System users default to pkgs.shadow (nologin); give it a usable shell.
   users.users.openchamber = {
     isSystemUser = true;
+    uid = 998;
     group = "openchamber";
     home = "/var/lib/openchamber";
     shell = pkgs.bashInteractive;
   };
-  users.groups.openchamber = { };
+  users.groups.openchamber.gid = 998;
 
   environment.variables = uvEnv;
 

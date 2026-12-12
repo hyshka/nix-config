@@ -29,6 +29,8 @@
     ];
   };
 
+  users.users.jellyfin.uid = 999;
+
   # Add jellyfin user to video and render groups for GPU access
   users.users.jellyfin.extraGroups = [
     "video"

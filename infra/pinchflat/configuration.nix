@@ -29,6 +29,8 @@
     };
   };
 
+  users.users.pinchflat.uid = 998;
+
   # Add pinchflat user to mediacenter group
   users.users.pinchflat.extraGroups = [ "mediacenter" ];
   systemd.services.pinchflat.serviceConfig.UMask = "0002";

@@ -30,6 +30,9 @@ in
     };
   };
 
+  users.users.forgejo.uid = 999;
+  users.groups.forgejo.gid = 999;
+
   services.forgejo = {
     enable = true;
     package = pkgs.forgejo;

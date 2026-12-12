@@ -630,8 +630,10 @@ The tree does not match the target yet.
 - Preseed merges project config and never revokes a key. A restriction removed
   from `hosts/nixos/*/incus.nix` stays live until someone unsets it or deletes
   the project.
-- Unpinned uid/gid for `forgejo`, `jellyfin`, `openchamber`, `pinchflat`,
-  `qbittorrent`, `sabnzbd`, and `recyclarr`.
+- `samba` writes as host `1000999`/`1000997`, but `/mnt/storage/hyshka` is
+  `1000:100` and `/mnt/storage/tm_share` is root-owned, so both writable
+  shares return `EACCES`. This needs its own change; a uid pin cannot fix the
+  tree owner.
 - The single `forgejo-runner-tofu` service holds every credential. It is trusted
   while one operator has repository access. Split it when that changes.
 

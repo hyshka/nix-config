@@ -126,6 +126,9 @@
     gid = 13000;
   };
 
+  users.users.qbittorrent.uid = 998;
+  users.users.sabnzbd.uid = 997;
+
   sops.secrets.sabnzbd-secretsFile = {
     sopsFile = ./secrets/media-download.yaml;
     owner = "sabnzbd";
