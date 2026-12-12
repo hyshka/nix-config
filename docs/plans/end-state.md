@@ -8,7 +8,8 @@ invariant each workload must satisfy, the check that reports the gap, and the
 deliberate exemptions.
 
 The tree still differs from this target. `AGENTS.md` and `infra/README.md`
-describe the workload layout and point here.
+describe the workload layout and point here. The known gaps below list what is
+left.
 
 Revised 2026-11 after review. Activation revised 2026-11-30 to the Incus-exec
 closure push; the rejected paths and the experiment results are in
