@@ -1,7 +1,6 @@
 {
   config,
   pkgs,
-  lib,
   ...
 }:
 {
@@ -30,8 +29,6 @@
             "features.networks" = "false"; # share the default project's networks
 
             "restricted.containers.nesting" = "allow";
-            "restricted.devices.disk" = "allow";
-            "restricted.devices.disk.paths" = "/run/incus-secrets";
             "restricted.devices.proxy" = "allow";
           };
         }
@@ -45,8 +42,6 @@
             "features.networks" = "false";
 
             "restricted.containers.nesting" = "block";
-            "restricted.devices.disk" = "allow";
-            "restricted.devices.disk.paths" = "/run/incus-secrets";
             "restricted.devices.proxy" = "allow";
             "restricted.devices.gpu" = "allow";
             "restricted.devices.unix-char" = "allow";
@@ -105,13 +100,6 @@
               path = "/";
               pool = "default";
             };
-            sops-age-key = {
-              type = "disk";
-              path = "/var/lib/sops-nix/key.txt";
-              "raw.mount.options" = "uid=0,gid=0";
-              readonly = "true";
-              source = "/run/incus-secrets/lxc-ai-age-key";
-            };
           };
         }
       ];
@@ -128,28 +116,4 @@
   # Enable networking rules after initialization
   # Allowing the entire interface _should_ be safe as incus has its own firewall
   networking.firewall.trustedInterfaces = [ "incusbr0" ];
-
-  # encrypted secret keys for Incus containers
-  # provisioned in containers via bind mounts
-  sops.secrets.lxc-ai-age-key = { };
-  sops.secrets.lxc-core-age-key = { };
-
-  # Incus restricted disk source rejects sops-nix symlinks.
-  # Copy real secrets in the isolated dir.
-  systemd.services.incus-secrets = {
-    wantedBy = [ "multi-user.target" ];
-    after = lib.optional config.sops.useSystemdActivation "sops-install-secrets.service";
-    requires = lib.optional config.sops.useSystemdActivation "sops-install-secrets.service";
-    before = [ "incus.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      RuntimeDirectory = "incus-secrets";
-      RuntimeDirectoryMode = "0700";
-    };
-    script = ''
-      install -m 0400 -o 1000000 -g 1000000 ${config.sops.secrets.lxc-ai-age-key.path} /run/incus-secrets/lxc-ai-age-key
-      install -m 0400 -o 1000000 -g 1000000 ${config.sops.secrets.lxc-core-age-key.path} /run/incus-secrets/lxc-core-age-key
-    '';
-  };
 }
