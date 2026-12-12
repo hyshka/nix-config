@@ -601,24 +601,26 @@ The tree does not match the target yet.
 
 ### Security and platform
 
-- `raw.idmap = "both 0 0"` and `security.nesting = true` on the container
-  profile. Any workload shell is host root. This is Phase 0.
-- Per-instance `raw.idmap` overrides need the same treatment. `immich` uses
-  `both 0 999`, which maps namespace uid 999 to host root. Inventory every
-  override: `ai`, `openchamber`, `calibre`, `immich`, `jellyfin`, `media-arr`,
-  `media-download`, `pinchflat`, `samba`.
-- `restricted.idmap.uid` and `.gid` include host id `0`, so the root mapping can
-  be re-added after Phase 0. Remove `0`, keep lowlevel blocked, and allow
-  `13000` for the media gid.
+- Container root is not mapped to host root. The profiles carry no `raw.idmap`
+  and no `security.nesting`; the idmap base is fixed at `1000000`.
+- Per-instance `raw.idmap` maps only the durable ids: `13000` for the shared
+  media gid, the media-arr uids, and samba's `1000`/`100`. `immich` maps
+  `both 999 999`. Keep every entry inside `restricted.idmap.uid/gid`.
+- `security.nesting` is per instance, not on the profile: `forgejo`,
+  `media-arr`, `openchamber`, and `silverbullet` need it for a nested procfs.
 - `security.idmap.isolated` is still settable through the restricted
   certificate and would move the base on recreate or restore, leaving shifted
   volumes unmapped. Keep it unset; the base mechanism is in
   `docs/decisions.md`.
-- `restricted.devices.disk.paths` allows `/mnt/storage`, which contains the
-  `storage` pool at `/mnt/storage/incus`. Narrow it to the bind roots and move
-  the pool to a snapraid-covered path.
-- `restricted.devices.disk = allow` with an empty path list would allow every
-  host path. Set `managed` or `block` when no host bind remains.
+- The restricted certificate can still add `raw.idmap` inside the allowlist.
+  The allowlist and the pinned ids are the control, not the certificate.
+- `tiny1` `lab-default` and `lab-gpu` set `restricted.devices.disk = allow`
+  with `/mnt/storage`, which contains the `storage` pool at
+  `/mnt/storage/incus`. Narrow it to the bind roots and move the pool to a
+  snapraid-covered path.
+- `starship` `lab-default` and `lab-ai` use `managed`; keep them there while
+  they have no host binds. Never leave `allow` with an empty path list, which
+  allows every host path.
 - The planned narrow allowlist must include `/mnt/storage/immich`. Narrowing
   without it breaks `immich`.
 - `restricted.devices.proxy = allow` has no static assertion yet. Add the rule
