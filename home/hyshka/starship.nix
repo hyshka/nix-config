@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   pkgs,
   ...
@@ -17,6 +18,9 @@
   ];
 
   targets.genericLinux.nixGL.packages = inputs.nixGL.packages;
+
+  home.file.".config/StardewValley/Saves".source =
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/Games/Roms/ports/stardewvalley/savedata/Saves";
 
   home.packages = with pkgs; [
     discord
