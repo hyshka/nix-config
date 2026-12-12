@@ -18,12 +18,6 @@
 
   system.installer.channel.enable = lib.mkDefault config.nix.enable;
 
-  # incus config device add <container> sops-age-key disk \
-  # source=tmpfs:/run/secrets/lxc-core-age-key \
-  # path=/var/lib/sops-nix/key.txt \
-  # readonly=true
-  sops.age.keyFile = "/var/lib/sops-nix/key.txt";
-
   # incus config device add paperless persist disk source=paperless-persist path=/persist shift=true
   # Device only exists at runtime, fake it for now to build the rootfs
   fileSystems."/persist" = {
