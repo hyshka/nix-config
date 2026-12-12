@@ -78,6 +78,8 @@ in
     opencodeFunes # funes add opencode --from
     trufflehogNoFlag # funes index scan
     betterleaks
+    uncomment
+    commitizen
     sqlite # funes
     bun # funes
     uv # MCP servers
