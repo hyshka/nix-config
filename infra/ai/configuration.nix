@@ -33,6 +33,12 @@
           num_ctx = 131072;
         };
       };
+      "gemma4:12b-it-qat-256k" = {
+        from = "gemma4:12b-it-qat";
+        parameters = {
+          num_ctx = 262144;
+        };
+      };
       "mimo-v2.6:9b-64k-coding" = {
         from = "mimo-v2.6:9b";
         parameters = {
