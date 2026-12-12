@@ -29,6 +29,7 @@
             "features.networks" = "false"; # share the default project's networks
 
             "restricted.containers.nesting" = "allow";
+            "restricted.devices.disk" = "managed";
             "restricted.devices.proxy" = "allow";
           };
         }
@@ -42,6 +43,7 @@
             "features.networks" = "false";
 
             "restricted.containers.nesting" = "block";
+            "restricted.devices.disk" = "managed";
             "restricted.devices.proxy" = "allow";
             "restricted.devices.gpu" = "allow";
             "restricted.devices.unix-char" = "allow";
