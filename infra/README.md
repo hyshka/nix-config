@@ -57,6 +57,10 @@ container, keeps that module beside `configuration.nix` (for example
 - App state: `incus_storage_volume` on the `default` pool, mounted at
   `/persist` or the app's data path. Set `security.shifted = "true"` and
   `lifecycle.prevent_destroy = true`.
+- Secrets: a secret-bearing workload sets `sops.age.keyFile` to
+  `/persist/etc/sops/age.key` and has one age recipient in `.sops.yaml`. A
+  workload without app state still gets a `<name>-persist` volume for the key.
+  The operator pushes the key into the running instance; CI holds no sops key.
 - Shared media: host bind from `/mnt/storage`, because several workloads read
   the same tree. Bulk media stays on the bind for now; moving it into a volume
   is an open option, not a settled decision.
@@ -69,9 +73,9 @@ belong to the host's `virtualisation.incus.preseed`, not to OpenTofu.
 - Set `config."security.secureboot" = "false"`; the images carry an unsigned
   UKI.
 - `/persist` is an Incus filesystem volume shared over virtiofs and mounted with
-  `neededForBoot`. The sops activation phase reads the age identity before
-  Incus mounts shares, so a block volume, ext4, or an in-guest `mkfs` leaves the
-  identity unreadable at boot.
+  `neededForBoot`. The sops activation phase reads
+  `/persist/etc/sops/age.key`, so keep it a filesystem volume mounted from the
+  initrd; a block volume, ext4, or an in-guest `mkfs` leaves the key unreadable.
 - `forgejo-build-runner` keeps disposable scratch on the VM root disk under
   `/var/lib/forgejo-cache`: podman's graphroot, the Renovate cache, and the
   binary cache the job containers substitute from. tiny1's pools are `dir`, and

@@ -29,7 +29,7 @@ Most decisions are settled. Implementation has not caught up.
 | Cache | agreed: signed, zstd, GC'd, on `tiny1`; retention N closures; `tiny1` dependency accepted |
 | Snapshots | removed; migrations must be backward-compatible or fix-forward |
 | PR gate | agreed: eval only, no image build |
-| Identity bootstrap and recovery | design agreed; apps and drill not implemented |
+| Identity bootstrap and recovery | bootstrap implemented; restore drill not |
 | `nix run .#conformance` | manual done check, not a regression test |
 
 ## Open questions
@@ -272,14 +272,12 @@ closure and one `upgrade`.
 ### Delivery in NixOS containers and VMs
 
 - `sops-nix` decrypts at activation into `/run/secrets` (tmpfs).
-- The age identity is on the workload's own volume:
-  `/persist/etc/sops/age.key`, or a small identity volume for a workload
-  without `/persist`.
-- The file is mode `0400`. On `/persist` the volume is writable; only the
-  dedicated identity volume is mounted read-only.
+- The age identity lives on the workload's own `/persist` volume at
+  `/persist/etc/sops/age.key`. A workload without one gets a `<name>-persist`
+  volume first; the path is the same everywhere.
+- The file is mode `0400` on a writable volume.
 - Do not use the SSH host key: containers run no sshd, and rotating SSH must
-  not break decryption. The VM moves to the same dedicated key path; `/persist`
-  is already in its initrd.
+  not break decryption. The VM reads the same path; `/persist` is in its initrd.
 - The encrypted sops file is in the workload closure, built from git.
 
 ### Delivery in OCI
@@ -296,26 +294,24 @@ writes that volume.
 
 ### Identity bootstrap
 
-Generate the key **outside CI**, with the operator's workstation age key:
+Generate the key **outside CI**:
 
-1. `age-keygen` creates the keypair.
-2. Create the identity volume through a volume-only apply.
-   `nix run .#identity <name>` wraps the target, so the runbook never says "run
-   tofu by hand".
-3. `incus storage volume file push` the private key with mode `0400`. This is
-   the volume's storage API, not an instance file push: the volume does not
-   need to be attached, and a stopped VM works. It needs a filesystem volume,
-   not a block volume. The operator holds Incus access; CI is not involved. On
-   a shifted volume, verify that the guest can read the file. Host-side
-   `--uid/--gid` may leave the file owned by an unmapped id. If so, push into
-   the running instance through the idmap, or generate the key in-guest and
-   read only the public half.
-4. Commit only the age recipient and the re-encrypted sops files. The private
-   key never enters git, tofu state, or CI.
+1. `age-keygen` creates the keypair on the operator workstation.
+2. Attach the workload's `/persist` volume. The workloads without one get it in
+   a single prep merge: volume and device are hot-added, so no image changes.
+3. `incus file push --mode 0400` the private key into the **running** instance
+   at `/persist/etc/sops/age.key`, then verify `stat` shows `0 0 400` in the
+   guest. Do not use `incus storage volume file push`: on a shifted volume it
+   can leave the file owned by an unmapped id. The operator holds Incus access;
+   CI is not involved.
+4. Commit the age recipient, the re-encrypted sops files, and the key path in
+   one merge. The private key never enters git, tofu state, or CI, and the flip
+   must not land before the key is on the volume.
 
 The workload can then be created or rebuilt and reads the key at activation.
-There is no boot-time keygen and no two-commit onboarding. CI sees only the
-public recipient already in `.sops.yaml`.
+There is no boot-time keygen. Onboarding is one prep merge for the volume, an
+operator keygen, then one flip merge per workload. CI sees only the public
+recipient already in `.sops.yaml`.
 
 `apply` does not inspect volume contents and does not fail when the key is
 absent. The first boot may be degraded until the key is pushed. `upgrade`'s
@@ -329,15 +325,16 @@ restart the app. CI never holds a sops key in either path.
 
 ### Recovery
 
-Identity volumes are custom volumes. Restic covers the `default` pool on
-`tiny1`; it does not cover `starship` yet. The restore drill must restore one
-identity volume, decrypt that workload's sops file, and start the workload. If
-both the volume and restic are lost, re-key and re-encrypt. That is accepted.
+The persist volumes are custom volumes and hold the identity. Restic covers the
+`default` pool on `tiny1`; it does not cover `starship` yet. The restore drill
+must restore one key volume, decrypt that workload's sops file, and start the
+workload. If both the volume and restic are lost, re-key and re-encrypt. That
+is accepted.
 
 ### Trust boundary
 
 - **Application compromise** (the common case): a workload shell must not read
-  another workload's secrets. The per-workload key and identity volume limit
+  another workload's secrets. The per-workload key and its volume limit
   damage to one workload. This is what E1 buys.
 - **Host root**: trusted. It can enter a namespace, read `/run/secrets` and the
   VM's tmpfs, read every key volume, and decrypt. That is break-glass and
@@ -423,7 +420,7 @@ is the recovery path, not a transaction.
    config, devices, volumes, and idmap stay.
 2. `upgrade` copies the desired closure and switches.
 3. Probe health.
-4. Verify the data and identity volumes.
+4. Verify the data and key volumes.
 
 ### OCI
 
@@ -571,7 +568,7 @@ operator access.
 | Where | Access | Checks |
 | --- | --- | --- |
 | Apply time (tofu/Nix) | CI `validate` | Stack composition; no platform resources; stable base alias; no per-workload `incus_image`; no `var.image_files`; one key per workload; volume guards; uid pins; idmap pinned; proxy shape; lab-ai char device; no nesting on OCI secret volumes. |
-| Live | operator or admin | Per-workload key is not shared; identity volume attached only to its workload; idmap is stable and not root-to-root; live `/run/current-system` equals the toplevel derived from the flake; base alias exists; certificate negative test. |
+| Live | operator or admin | Per-workload key is not shared; key volume attached only to its workload; idmap is stable and not root-to-root; live `/run/current-system` equals the toplevel derived from the flake; base alias exists; certificate negative test. |
 | Review | humans | E9. See below. |
 
 E9 is not statically enforceable. A secret can be pasted into any Nix string,
@@ -617,8 +614,6 @@ The tree does not match the target yet.
   certificate and would move the base on recreate or restore, leaving shifted
   volumes unmapped. Keep it unset; the base mechanism is in
   `docs/decisions.md`.
-- Shared sops identities: `lxc-core`, `lxc-ai`, `vm-forgejo-build-runner`,
-  plus the host bind at `/run/incus-secrets`.
 - `restricted.devices.disk.paths` allows `/mnt/storage`, which contains the
   `storage` pool at `/mnt/storage/incus`. Narrow it to the bind roots and move
   the pool to a snapraid-covered path.
@@ -667,13 +662,8 @@ The tree does not match the target yet.
 
 ### Identity and secrets
 
-- Identity uses the SSH host key on the VM. Move to
-  `/persist/etc/sops/age.key`; containers have no sshd, so they need the
-  dedicated path too.
-- `.sops.yaml` still uses `pgp` and shared rules. Migrate to age-only
-  per-workload rules; about twenty blocks is enough to justify generating and
-  drift-checking the file.
-- `nix run .#identity` does not exist; there is no volume-only apply app.
+- `.sops.yaml` has one age rule per workload; host rules still keep PGP. About
+  twenty blocks is enough to justify generating and drift-checking the file.
 - The OCI `sops exec-file`/`exec-env` tools volume and wrapper fallback do not
   exist.
 - `openchamber` persists a Forgejo token and an SSH private key in plaintext on

@@ -97,3 +97,11 @@ details live in the linked doc.
   the device cgroup allow, so the grant cannot be narrowed below a project.
   Preseed merges project config and never revokes a key: removing one is an
   out-of-band `incus project unset` or a project delete.
+- **2026-12:** Workload identities live at `/persist/etc/sops/age.key`; a
+  workload without `/persist` gets a persist volume. The operator pushes the
+  key into the running instance, not the volume API, so the owner always maps.
+- **2026-12:** One age recipient per workload in `.sops.yaml`; the operator age
+  key replaces PGP on workload files. Host rules keep PGP.
+- **2026-12:** A key rollout is a prep merge for the volume, an operator keygen,
+  then one flip merge that sets the key path and re-encrypts. The flip never
+  lands before the key exists.

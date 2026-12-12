@@ -8,7 +8,7 @@ What has to survive disk loss, and where the copies are. Sources:
 
 | Data | Where | Copy |
 | --- | --- | --- |
-| Secrets | sops files in git; container age keys staged to `/run/incus-secrets` (tmpfs, rebuilt each boot) | git, plus the user age/PGP key off-machine |
+| Secrets | sops files in git; one age key per workload at `/persist/etc/sops/age.key` | git, plus the operator age key off-machine; restic for the key volumes |
 | Host identity | `/etc/ssh/ssh_host_ed25519_key` per host | your backup of the key itself |
 | VM identity | `/persist/etc/ssh/ssh_host_ed25519_key` on the VM volume | restic |
 | Workload state | `default` pool, `/var/lib/incus/storage-pools/default/custom/` | restic |

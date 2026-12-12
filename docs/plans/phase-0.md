@@ -79,22 +79,22 @@ paths are not reachable.
 Replace the three shared identities (`lxc-core`, `lxc-ai`,
 `vm-forgejo-build-runner`) with one age identity per workload.
 
-1. Generate the key on the operator machine with `age-keygen`. Create the
-   identity volume if it does not exist, then push the private key with
-   `incus storage volume file push` and mode `0400`. That is the volume's
-   storage API, not an instance file push: the volume does not need to be
-   mounted, and a stopped VM works. It needs a filesystem volume. Verify the
-   guest can read it; on a shifted volume, host-side ownership may land on an
-   unmapped id. Push into the running instance through the idmap if needed.
-   The operator holds Incus access; CI never sees the key.
+1. Generate the key on the operator machine with `age-keygen` and push it into
+   the **running** instance at `/persist/etc/sops/age.key` with
+   `incus file push --mode 0400`. The push goes through the idmap, so the guest
+   sees root-owned `0400`; verify with `stat`. Do not use
+   `incus storage volume file push`: on a shifted volume it can leave an owner
+   that does not map. The operator holds Incus access; CI never sees the key.
 2. Commit only the age recipient and the re-encrypted files. `sops updatekeys`
    runs locally with the operator key.
 3. Remove the `sops-age-key` disk device from the profiles and the
    `incus-secrets` service from both hosts.
 4. Remove `/run/incus-secrets` from `restricted.devices.disk.paths` and unset it
    on the live projects.
-5. Set `sops.age.keyFile = /persist/etc/sops/age.key`, or the identity volume
-   path where there is no `/persist`. Do not use the SSH host key.
+5. Set `sops.age.keyFile = /persist/etc/sops/age.key`. A workload without
+   `/persist` gets a `<name>-persist` volume first: one prep merge adds the
+   volume and device, then the key path and ciphertext flip together. Do not use
+   the SSH host key.
 6. Rotate every existing workload's sops file to its new recipient in the same
    change as the key rollout.
 
@@ -136,7 +136,7 @@ Incus certificate, no S3 key, and no state key; the plan job has no sops key.
 - Accept `restricted.devices.proxy` for now; record that a project certificate
   can bind any host port, and that the `tofu-plan` label is the gate.
 - Set `restricted.snapshots = allow` only when schema-migrating upgrades need
-  it; the live check keeps identity volumes snapshot-free. Budget one full copy
+  it; the live check keeps key volumes snapshot-free. Budget one full copy
   of the largest migrating volume on the `dir` pool.
 
 ## 6. Backups and headers
