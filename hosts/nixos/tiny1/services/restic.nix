@@ -20,6 +20,7 @@
     ];
     runCheck = true;
     paths = [
+      "/etc/ssh"
       "/mnt/storage/hyshka"
       "/mnt/storage/tm_share" # time machine samba share
       "/var/lib/nixos"

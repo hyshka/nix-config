@@ -9,7 +9,7 @@ What has to survive disk loss, and where the copies are. Sources:
 | Data | Where | Copy |
 | --- | --- | --- |
 | Secrets | sops files in git; one age key per workload at `/persist/etc/sops/age.key` | git, plus the operator age key off-machine; restic for the key volumes |
-| Host identity | `/etc/ssh/ssh_host_ed25519_key` per host | your backup of the key itself |
+| Host identity | SSH host key; `/boot/firmware/ssh/` on `scadrial`, `/etc/ssh` elsewhere | restic on `tiny1`, `starship`, `scadrial`; manual copy for `ashyn` |
 | VM identity | `/persist/etc/ssh/ssh_host_ed25519_key` on the VM volume | restic |
 | Workload state | `default` pool, `/var/lib/incus/storage-pools/default/custom/` | restic |
 | Media and shares | `/mnt/storage` (mergerfs over 4 bay enclosure) | snapraid parity, plus restic for the listed paths |
@@ -19,7 +19,8 @@ What has to survive disk loss, and where the copies are. Sources:
 
 Backblaze B2 bucket `storage-hyshka`. `tiny1` runs at 03:00 with
 `--keep-daily 7 --keep-weekly 5 --keep-monthly 12 --keep-yearly 2` and owns
-pruning; `scadrial` runs at 03:40 with no prune options. Both use `runCheck`.
+pruning; `scadrial` runs at 03:40 and `starship` at 04:20 with no prune
+options. All three use `runCheck`.
 Credentials are the sops secrets `restic_password` and `restic_environmentFile`
 on each host. `tiny1` also runs `restic check --read-data-subset=n/28` at 06:30
 on a timer that advances one bucket per UTC day, so data verification walks the
@@ -28,10 +29,12 @@ whole repository over 28 runs. It publishes `restic_data_check_success` and
 in the repository come from the `restic` exporter on `tiny1`; per-host
 `client_hostname` labels cover every backup client.
 
-`tiny1` covers `/mnt/storage/{hyshka,tm_share,immich}`, `/var/lib/nixos`,
-`/var/lib/private/seaweedfs`, and `/var/lib/incus/storage-pools/default/custom/`.
-`scadrial` covers `/etc/ssh`, `/var/lib/caddy`, `/var/lib/pocket-id`, and
-`/var/lib/private/AdGuardHome`. Thumbnails, transcodes and `.snapshots` are
+`tiny1` covers `/etc/ssh`, `/mnt/storage/{hyshka,tm_share,immich}`,
+`/var/lib/nixos`, `/var/lib/private/seaweedfs`, and
+`/var/lib/incus/storage-pools/default/custom/`.
+`scadrial` covers `/etc/ssh`, `/boot/firmware/ssh`, `/var/lib/caddy`,
+`/var/lib/pocket-id`, and `/var/lib/private/AdGuardHome`. `starship` covers
+`/etc/ssh` only, at 04:20. Thumbnails, transcodes and `.snapshots` are
 excluded. The AdGuard metrics exporter reads the AdGuard API as the web user;
 changing that password in the UI also means updating the
 `adguard_exporter_password` sops key on `scadrial`, which restarts
@@ -52,9 +55,15 @@ disk. It protects against a disk failure, not against deletion or a bad write.
 
 ## Order
 
-1. Reinstall the host and restore its SSH host key first. Without it the host
-   cannot decrypt its own sops files; with only the user key, re-encrypt via
-   `sops --config ./.sops.yaml updatekeys <file>`.
+1. Reinstall the host and restore its SSH host key first: `restic restore latest
+   --host <host> --include /etc/ssh --target /mnt/restore`, or
+   `--include /boot/firmware/ssh` on `scadrial`. The firmware partition keeps no
+   Unix modes, so `chmod 600` the restored key. Without it the host cannot
+   decrypt its own sops files; `restic_password` opens with your PGP key, not
+   the host key. With only the user key, re-encrypt via
+   `sops --config ./.sops.yaml updatekeys <file>`. Check the restored key with
+   `SOPS_AGE_SSH_PRIVATE_KEY_FILE=<key> sops decrypt --extract
+   '["restic_password"]' <secrets.yaml>`.
 2. Add the age recipients back to `.sops.yaml` if a key changed, then
    `nix run '.#apply'` to recreate instances and empty volumes.
 3. Stop the instance, restore its volume directory from restic, start it. The
@@ -76,8 +85,8 @@ disk. It protects against a disk failure, not against deletion or a bad write.
   `openchamber`, `pinchflat`, `qbittorrent`, `sabnzbd`, and `recyclarr`. Until
   they are, a volume that survives an image replacement relies on userborn's
   deterministic allocation.
-- `starship` state has no offsite copy; restic runs on `tiny1` and `scadrial`
-  only.
+- `starship` gets only `/etc/ssh` offsite; its desktop state and `ashyn`'s
+  state have no restic copy.
 - Volumes on the `storage` pool (`/mnt/storage/incus`) rely on snapraid, not
   restic.
 - No restore drill is recorded yet, so the steps above are the intended path,

@@ -29,6 +29,7 @@
     '';
     paths = [
       "/etc/ssh"
+      "/boot/firmware/ssh"
       "/var/lib/caddy"
       "/var/lib/pocket-id"
       "/var/lib/private/AdGuardHome"

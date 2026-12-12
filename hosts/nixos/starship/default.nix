@@ -21,6 +21,7 @@
     ../common/chrysalis.nix
 
     ./prometheus.nix
+    ./restic.nix
     ./docker.nix
     ./doom.nix
     ./steam.nix
