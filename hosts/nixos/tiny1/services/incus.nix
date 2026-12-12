@@ -35,7 +35,8 @@
             "restricted.idmap.uid" = "274,275,997,998,1000,61654";
             "restricted.idmap.gid" = "100,13000";
             "restricted.devices.disk" = "allow";
-            "restricted.devices.disk.paths" = "/mnt/storage";
+            "restricted.devices.disk.paths" =
+              "/mnt/storage/mediacenter,/mnt/storage/hyshka,/mnt/storage/tm_share";
             "restricted.devices.proxy" = "allow"; # instance: forgejo's ssh proxy
           };
         }
@@ -52,8 +53,7 @@
             "restricted.idmap.uid" = "999";
             "restricted.idmap.gid" = "13000,999";
             "restricted.devices.disk" = "allow";
-            "restricted.devices.disk.paths" = "/mnt/storage";
-            "restricted.devices.proxy" = "allow";
+            "restricted.devices.disk.paths" = "/mnt/storage/mediacenter,/mnt/storage/immich";
             "restricted.devices.gpu" = "allow";
           };
         }
