@@ -29,10 +29,10 @@
         "/(^|/)infra/[^/]+/default\\.nix$/"
       ],
       "matchStrings": [
-        "\"oci-github:(?<imageName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""
+        "\"oci-github:(?<depName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""
       ],
-      "depNameTemplate": "ghcr.io/{{{imageName}}}",
-      "autoReplaceStringTemplate": "\"oci-github:{{{imageName}}}{{#if newValue}}:{{{newValue}}}{{/if}}{{#if newDigest}}@{{{newDigest}}}{{/if}}\"",
+      "packageNameTemplate": "ghcr.io/{{{depName}}}",
+      "autoReplaceStringTemplate": "\"oci-github:{{{depName}}}{{#if newValue}}:{{{newValue}}}{{/if}}{{#if newDigest}}@{{{newDigest}}}{{/if}}\"",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     }
