@@ -21,6 +21,20 @@
       ],
       "datasourceTemplate": "terraform-provider",
       "registryUrlTemplate": "https://registry.opentofu.org"
+    },
+    {
+      "customType": "regex",
+      "description": "OCI image tags and digests in Incus workload modules",
+      "managerFilePatterns": [
+        "/(^|/)infra/[^/]+/default\\.nix$/"
+      ],
+      "matchStrings": [
+        "\"oci-github:(?<imageName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""
+      ],
+      "depNameTemplate": "ghcr.io/{{{imageName}}}",
+      "autoReplaceStringTemplate": "\"oci-github:{{{imageName}}}{{#if newValue}}:{{{newValue}}}{{/if}}{{#if newDigest}}@{{{newDigest}}}{{/if}}\"",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ],
   "packageRules": [

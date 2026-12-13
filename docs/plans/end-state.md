@@ -8,8 +8,7 @@ invariant each workload must satisfy, the check that reports the gap, and the
 deliberate exemptions.
 
 The tree still differs from this target. `AGENTS.md` and `infra/README.md`
-describe the workload layout and point here. [Phase 0](phase-0.md) contains the
-first fixes.
+describe the workload layout and point here.
 
 Revised 2026-11 after review. Activation revised 2026-11-30 to the Incus-exec
 closure push; the rejected paths and the experiment results are in
@@ -654,8 +653,9 @@ The tree does not match the target yet.
   `validate` job in the table above; that placement is a deviation from the CI
   contract. PR validation evaluates every host, home, and workload
   configuration.
-- OCI images are tagged, not digest-pinned. The Renovate regex manager does not
-  exist. `byparr` is the only OCI workload.
+- OCI images are tag-pinned; Renovate can add digests, but the Incus digest
+  path is untested. `byparr` is the only OCI workload and stays hand-written
+  Terranix.
 - `incus rebuild` with an OCI digest source is not tested.
 - `ai`, `openchamber`, and `ntfy` publish host ports; `starship` has no ingress.
 - `prevent_destroy` guards make `destroy` fail by design, and no decommission
@@ -681,14 +681,9 @@ The tree does not match the target yet.
   for Paperless and Immich are crash-consistent at best. Verify a restore, or
   add application dumps.
 
-### Documentation
-
-- `docs/plans/oci-migration.md` still calls secret delivery an open problem;
-  rework it after this document is final.
-
 ## Validation
 
-These are acceptance tests for the closure path, not Phase 0.
+These are acceptance tests for the closure path.
 
 1. `system.installer.channel.enable = false` on a disposable closure; expect
    `switch-to-configuration` exit 0.
@@ -731,7 +726,6 @@ These are acceptance tests for the closure path, not Phase 0.
 
 ## Related
 
-- [Phase 0](phase-0.md)
 - [Network](../network.md)
 - [Recovery](../recovery.md)
 - [Decisions](../decisions.md)

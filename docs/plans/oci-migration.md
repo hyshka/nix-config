@@ -1,7 +1,8 @@
 # OCI workload migration
 
-> **Target, not current.** This plan describes the intended end state, not the
-> behavior implemented in the tree.
+> **Target, not current.** Sections A and B are not implemented. OCI workloads
+> are plain Terranix; the OCI secret tools volume and the rotation writer are
+> still unbuilt (see [Secrets](#secrets)).
 
 Move workloads that need no NixOS system configuration to OCI application
 containers. An OCI instance pulls an upstream image and gets no init, no
@@ -17,22 +18,25 @@ when all of these hold:
 The payoff is fewer `nixosSystem` evals and squashfs builds per apply. Updates
 become image tag bumps via Renovate.
 
-`infra/byparr/default.nix` is the working example: no `nixosImages` entry, a
-hand-written `incus_instance` with `image = "oci-github:..."`.
+`infra/byparr/default.nix` is the working example: a hand-written
+`incus_instance` with `image = "oci-github:..."`.
 
 ## Shared prerequisites
 
-- [ ] Add `kind = "oci"` to `infra/config.nix`. Today it generates an
-  `incus_image` and a `nixosImages` build for every entry, so an OCI
-  workload has to bypass the generator like `byparr` does. The new branch
-  should emit the instance, optional storage volume, and no image resource.
-  It must not add the `nixos-container` profile: OCI instances want the
-  project `default` profile only (eth0 plus root disk).
-- [ ] Settle secret delivery. See "Secrets" below. Every item in this file is
-  blocked on it.
-- [ ] Keep the `<name>.incus` DNS name per workload. Caddy upstreams in
-  `infra/caddy/configuration.nix` then keep working unchanged.
-- [ ] Pin image tags explicitly and let Renovate bump them. No `latest`.
+- [x] Keep OCI workloads as plain Terranix resources. The NixOS workload option
+  stays NixOS-only; an OCI workload is a hand-written `resource.incus_instance`
+  with `image = "oci-github:..."`, as `byparr` does. OCI instances use the
+  project `default` profile only (eth0 plus root disk), and volumes stay plain
+  Terranix.
+- [x] Settle secret delivery. [E10](end-state.md#oci-secret-volumes) chooses
+  guest-decrypt with the workload's own key; OCI is secret-free by default and
+  CI never decrypts. The shared sops tools volume and the rotation writer are
+  still unbuilt, so secret-bearing moves stay blocked on that implementation.
+- [x] Keep the `<name>.incus` DNS name per workload: the instance name stays
+  `<name>`, so Caddy upstreams in `infra/caddy/configuration.nix` keep working
+  unchanged.
+- [x] Pin image tags explicitly and let Renovate bump them. The regex manager
+  in `renovate.json` also reads and writes digests. No `latest`.
 
 ## A. Lift out of NixOS first
 
@@ -118,23 +122,12 @@ guarantees the VAAPI driver set.
 
 ## Secrets
 
-Deferred to [`end-state.md`](end-state.md), which now specifies OCI
-guest-decrypt for the rare OCI workload that cannot be secret-free. Rework this
-section after that document is final.
+Settled by [E10](end-state.md#oci-secret-volumes): OCI is secret-free by
+default, and a workload that needs secrets uses guest-decrypt with its own key;
+CI never decrypts. The tools volume and rotation writer remain unbuilt.
 
-Open problem. Options and their costs are recorded here so the migration can
-start once one is picked. Incus has no secret store. Every secret arrives
-through one of three channels:
-
-1. Instance config (`environment.*`, cloud-init) — visible to anything holding
-   the project certificate, present in instance backups, and in OpenTofu state
-   when set through the provider.
-2. Files written into the instance or its volume — content stays out of state
-   when `source_path` is used, but the file must exist on the apply runner.
-3. The app fetches from a secret manager at runtime — still needs a bootstrap
-   credential through channel 1 or 2.
-
-Provider notes, verified against `lxc/incus` 1.2.1:
+Provider constraints that shape the migration, verified against `lxc/incus`
+1.2.1:
 
 - `incus_instance.file` and `incus_storage_volume.file` accept `source_path` or
   `content`. `content` lands in state verbatim. Use `source_path` only.
@@ -145,21 +138,5 @@ Provider notes, verified against `lxc/incus` 1.2.1:
 - `incus_storage_volume.file` uploads only at volume create, never on update.
 - `incus_instance.exec.environment` and `config` are recorded in state.
 
-Candidate approaches, cheapest first:
-
-- [ ] **CI injects the file.** `tofu apply`, then a workflow step decrypts
-  `infra/<name>/secrets/` with sops and runs `incus file push` into the
-  running instance. No state, no plaintext in git, no per-workload host
-  change. Costs one host deploy of `starship` to add the sops age key to the
-  `forgejo-runner-tofu` `LoadCredential` list, which is the same mechanism
-  the runner already uses for every other credential.
-- [ ] **Secret manager in the lab.** Run OpenBao or Infisical as a NixOS
-  container (sops still works there) and give each OCI app a machine
-  identity. Bootstrap each app token once through the CI push above, then
-  rotate. Reduces long-lived secrets but adds a service to run and back up.
-- [ ] **Avoid secrets in the workload.** Drop the auth-dependent features
-  (homepage widgets, kiosk API key) so the OCI move needs no secret at all.
-  Works for `homepage`; not for `ntfy`.
-- [ ] **Reject: `environment.*` in instance config.** Simple, but widens secret
-  exposure to the state bucket, instance backups, and every project-cert
-  holder.
+Rejected: `environment.*` in instance config, CI decryption, and a secret
+manager. E10 records why.
