@@ -105,10 +105,12 @@
         "KrohnkiteFocusRight" = "Alt+L";
         "KrohnkiteFocusUp" = "Alt+K";
         "KrohnkiteGrowHeight" = "Alt++";
-        "KrohnkiteGrowWidth" = "Alt+=";
+        "KrohnkitegrowWidth" = "Alt+=";
+        "KrohnkiteLayoutChooser" = "Alt+Shift+Space";
         "KrohnkiteNextLayout" = "Alt+]";
         "KrohnkitePreviousLayout" = "Alt+[";
         "KrohnkiteRotate" = "Alt+R";
+        "KrohnkiteRotatePart" = "Alt+Shift+R";
         "KrohnkiteSetMaster" = "Alt+M";
         "KrohnkiteShiftDown" = "Alt+Shift+J";
         "KrohnkiteShiftLeft" = "Alt+Shift+H";
@@ -144,13 +146,6 @@
       "plasmanotifyrc"."Notifications"."PopupTimeout" = 3000;
       "spectaclerc"."GuiConfig"."captureDelay" = 3;
       "spectaclerc"."GuiConfig"."captureMode" = 0;
-      # https://github.com/taj-ny/nix-config/blob/654491b314526e4d319aae5d2daaea09c8159bf2/home/config/_shared/programs/plasma/kwin/krohnkite.nix
-      # https://github.com/phrmendes/dotfiles/blob/0deb7f64e88c165e2a3db8bdf7491dc45209c8d6/modules/plasma.nix#L119
-      #"Script-krohnkite" = {
-      #    "enableBTreeLayout" = true;
-      #    "enableQuarterLayout" = true;
-      #    "enableStackedLayout" = true;
-      #};
     };
   };
 }
