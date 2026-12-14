@@ -11,7 +11,7 @@
     sopsFile = ./secrets/silverbullet.yaml;
   };
   sops.templates."environmentFile".content = ''
-    SB_USER = "${config.sops.placeholder.SB_USER}"
+    SB_USER=${config.sops.placeholder.SB_USER}
   '';
 
   virtualisation.oci-containers.containers.silverbullet = {
