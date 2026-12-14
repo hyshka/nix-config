@@ -75,10 +75,11 @@ priority = 5
 
 [[repos.hooks]]
 id = "betterleaks-tree"
-name = "betterleaks (tracked files)"
-entry = "betterleaks dir --redact --no-banner --config .betterleaks.toml"
+name = "betterleaks (tree)"
+entry = "betterleaks dir --redact --no-banner --config .betterleaks.toml ."
 language = "system"
-pass_filenames = true
+pass_filenames = false
+always_run = true
 priority = 6
 
 [[repos.hooks]]
