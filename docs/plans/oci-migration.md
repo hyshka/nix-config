@@ -1,8 +1,10 @@
 # OCI workload migration
 
-> **Target, not current.** Sections A and B are not implemented. OCI workloads
-> are plain Terranix. The OCI secret tools volume and the rotation writer are
-> still unbuilt. See [Secrets](#secrets).
+> **Target, not current.** Section A is partly built. `bindery` is defined as
+> an OCI instance, not yet applied. `decluttarr` and `silverbullet` still run in
+> NixOS because the OCI secret tools volume and the rotation writer are
+> unbuilt. See [Secrets](#secrets). Section B is not implemented. OCI workloads
+> are plain Terranix.
 
 Move workloads that need no NixOS system configuration to OCI application
 containers. An OCI instance pulls an upstream image and gets no init, no
@@ -46,17 +48,23 @@ adds podman, so removing it is mechanical.
 - [ ] **silverbullet** (`infra/silverbullet/`) — first secret-bearing move.
   See [SilverBullet migration](#silverbullet-migration). It is not mechanical
   and is blocked on the [E10](end-state.md#oci-secret-volumes) tools volume.
-- [ ] **bindery** (currently nested in `infra/media-arr/`)
-  - [ ] Move to `infra/bindery/`, image `ghcr.io/vavallee/bindery`.
-  - [ ] Volume for `/config`, bind `/mnt/storage/mediacenter` at `/data`.
-  - [ ] Set the service uid to `999` and the shared gid to `13000` through a
-    disk device plus `raw.idmap`. `user = "999:13000"` and `--umask=0002` are
-    podman options with no Incus equivalent. Verify the image honours a umask
-    env var. Otherwise files land group-unreadable.
-  - [ ] `BINDERY_DOWNLOAD_ALLOW_LOOPBACK` and the `localhost` Prowlarr URL
-    become `prowlarr.incus`. Host networking is gone.
-  - [ ] Remove the `podman-bindery` unit, the `bindery` user, the tmpfiles rule,
-    and the `/var/lib/bindery` persistence entry from `media-arr`.
+- [x] **bindery** (was nested in `infra/media-arr/`) — moved to
+  `infra/bindery/` as `oci-github:vavallee/bindery:v1.4.2@sha256:e47b2024...`;
+  see [Bindery migration](#bindery-migration).
+  - [x] Image `ghcr.io/vavallee/bindery`, tag and digest pinned.
+  - [x] New `bindery-config` volume for `/config`;
+    `/mnt/storage/mediacenter` stays bound at `/data`.
+  - [x] Uid `999` and gid `13000` come from `oci.uid`/`oci.gid`, the volume
+    root from `initial.uid`/`gid`/`mode`, and the mapping from `raw.idmap`.
+    `--umask=0002` has no Incus equivalent and the distroless image has no hook
+    to set one, so new files are `0644` and directories `0750`.
+  - [x] `BINDERY_DOWNLOAD_ALLOW_LOOPBACK` and host networking are gone. The
+    Prowlarr and download-client URLs are bindery database state, not Nix, so
+    the cutover re-points them at `prowlarr.incus`, `qbittorrent.incus`, and
+    `sabnzbd.incus` in the UI.
+  - [x] The `podman-bindery` unit, the `bindery` user, the tmpfiles rule, the
+    `/var/lib/bindery` persistence entry, and the `8787` firewall entry are gone
+    from `media-arr`; the Caddy upstream moved to `bindery.incus`.
 - [ ] **decluttarr** (currently nested in `infra/media-arr/`)
   - [ ] Move to `infra/decluttarr/`, image
     `ghcr.io/manimatter/decluttarr`.
@@ -565,3 +573,131 @@ rollback is a fresh migration, not a revert.
   four `/mnt/storage` roots and couples instance create to a host path.
 - **A silverbullet-only helper that decrypts on the host.** It puts plaintext
   back on the host and makes the host a secret writer.
+
+## Bindery migration
+
+> **Built, not applied.** `infra/bindery/default.nix` holds the resources; the
+> cutover below is operator work on `tiny1` because it copies existing state.
+
+Bindery was the last workload in `media-arr` that needed no NixOS system
+configuration: one upstream image, one config volume, one media bind, no
+secret. Only podman kept it there.
+
+### Decisions
+
+- **`oci.uid`/`oci.gid`, not an entrypoint.** The image is distroless with
+  `ENTRYPOINT ["/bindery"]` and `USER nonroot`, so Incus sets the process
+  identity itself: `oci.uid = 999`, `oci.gid = 13000` replace podman's
+  `--user 999:13000`. No `oci.entrypoint` is set, so the image entrypoint runs
+  unchanged.
+- **Keep `BINDERY_PUID`/`BINDERY_PGID`.** They are not user switches. The app
+  checks them against the running ids and refuses to start on a mismatch, which
+  turns a permission error on `/config` into a startup error.
+- **Chown the volume root at creation.** `initial.uid`, `initial.gid`, and
+  `initial.mode` on `bindery-config` set the root to `999:13000` and `0750`.
+  On a shifted volume the value is the on-disk id, and `raw.idmap` maps host
+  `999` to guest `999`, so the plain `999` is right. Incus applies this only
+  when it creates the volume; it never repairs an existing owner.
+- **No umask control.** `--umask=0002` was a podman option. Incus sets no umask
+  for an OCI process and a distroless image has no shell or hook to set one, so
+  the guest runs with `022`: imported files are `0644` and directories `0750`.
+  The `mediacenter` group keeps read and traverse but loses write on new files.
+  `BINDERY_DIR_MODE=inherit` is not a fix, because with `022` it makes
+  directories `0755`.
+- **Allow restart.** `boot.autorestart = "true"` replaces the podman unit's
+  `Restart=on-failure`; Incus leaves a stopped OCI container stopped otherwise.
+  The cap is ten restarts a minute.
+- **Drop loopback.** Download-client and indexer hosts are RFC1918 addresses
+  after the move, and the app's SSRF policy already permits those;
+  `BINDERY_DOWNLOAD_ALLOW_LOOPBACK` only relaxed the loopback ban that host
+  networking needed.
+
+### Cutover
+
+The raw idmap needs `999` in `lab-default`'s `restricted.idmap.uid`. Preseed
+merges and never revokes, so deploy the host change before the apply; without
+it, the instance is rejected.
+
+```bash
+# Host deploy first: allow uid 999 for the raw idmap.
+nh os switch          # or: ./deploy.sh switch tiny1
+
+# Create the volume first so the state copy lands before the first start.
+nix run .#apply -- -target=incus_storage_volume.bindery-config
+
+# Stop the old podman unit so the SQLite database is not copied mid-write.
+incus exec --project lab-default tiny1:media-arr -- \
+  systemctl stop podman-bindery
+
+# On tiny1: copy the old podman data and give it the ids the guest sees.
+pool=/var/lib/incus/storage-pools/default/custom
+sudo cp -a "$pool/lab-default_media-arr-persist/var/lib/bindery/." \
+  "$pool/lab-default_bindery-config/"
+sudo chown -R 999:13000 "$pool/lab-default_bindery-config/"
+
+# Replace media-arr and create the OCI instance.
+nix run .#apply
+```
+
+`chown` covers the case where podman's nested user namespace stored the files
+under different ids than `999:13000`; on a shifted volume with the raw idmap,
+host `999:13000` is what the guest reads as `999:13000`.
+
+The cutover also edits bindery's own database, which Nix does not own: point
+Prowlarr at `http://prowlarr.incus:9696` and any download client at
+`http://qbittorrent.incus:8080` or `http://sabnzbd.incus:8085`. A URL left on
+`localhost` fails after the move because the instance no longer shares the
+media-arr network namespace.
+
+Delete `.../lab-default_media-arr-persist/var/lib/bindery` on the host once the
+soak ends.
+
+### Verification
+
+- `incus info --project lab-default tiny1:bindery` is `RUNNING`, and
+  `incus exec --project lab-default tiny1:bindery -- /bindery healthcheck`
+  exits 0. The image has no shell, so the binary is called directly.
+- `incus info --show-log --project lab-default tiny1:bindery` shows the PUID
+  check passing and the database opening at `/config/bindery.db`.
+- `curl -s -o /dev/null -w '%{http_code}' https://bindery.home.hyshka.com/`
+  answers, and `/data/media/books` lists the existing library.
+- A new import writes a file owned by `999:13000`; its mode is `0644`, which is
+  the documented umask loss.
+- `tofu plan` is empty after apply, and `nix run .#eval`, `validate`, and
+  `lint` pass.
+
+### Rollback
+
+Revert the commit. `media-arr` returns with the `podman-bindery` unit and
+rebuilds its image; the OCI instance is destroyed by the revert. If bindery
+wrote since the cutover, stop it and copy the volume back first:
+
+```bash
+incus stop --project lab-default tiny1:bindery
+pool=/var/lib/incus/storage-pools/default/custom
+sudo cp -a "$pool/lab-default_bindery-config/." \
+  "$pool/lab-default_media-arr-persist/var/lib/bindery/"
+```
+
+The revert removes the volume from configuration too, and OpenTofu destroys a
+removed resource even when it carries `prevent_destroy`. If the volume should
+survive the rollback, run
+`tofu state rm incus_storage_volume.bindery-config` before the revert apply and
+delete it by hand once the copy is back.
+
+### Risks
+
+- **Volume root ownership is set once.** `initial.*` applies at creation only;
+  if the root lands on the wrong id, bindery cannot open `/config/bindery.db`
+  and restarts until the cap. Check `stat -c '%u %g'` on the volume directory
+  before the first start; a wrong owner needs an explicit `chown` or a volume
+  replace.
+- **Digest bump replaces the instance.** E3's ignore-after-create is still not
+  built; the end-state names replacement the OCI exception, and volumes
+  survive. The same applies to any `oci.*` change.
+- **`/data` is a host bind with no guard.** Tofu owns the device, not the tree.
+  A wrong host path or a permission change shows up as an import failure, not
+  as a plan diff.
+- **No alert or probe.** Caddy has no health check for bindery and no alert
+  mentions it, so a crash loop is a 502 nobody is paged for. `boot.autorestart`
+  stops after ten restarts in a minute.

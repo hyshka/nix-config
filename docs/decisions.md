@@ -116,3 +116,7 @@ reason. Put details in the linked doc.
   already has. A shifted owner is the idmap base plus the uid, and a config
   change replaces the instance and reallocates the rest. `sonarr`, `radarr`,
   and `calibre-server` already take `config.ids.uids`. The rest are explicit.
+- **2026-12:** An OCI workload sets its process identity with
+  `oci.uid`/`oci.gid` and its volume root with `initial.uid`/`gid`/`mode`,
+  because a distroless image has no entrypoint hook to drop privileges or set a
+  umask. New files land `0644` and directories `0750`.

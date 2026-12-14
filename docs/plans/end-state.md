@@ -610,8 +610,8 @@ The tree does not match the target yet.
 - Container root is not mapped to host root. The profiles carry no `raw.idmap`
   and no `security.nesting`. The idmap base is fixed at `1000000`.
 - Per-instance `raw.idmap` maps only the durable ids: `13000` for the shared
-  media gid and the media-arr uids. `immich` maps `both 999 999`. Keep every
-  entry inside `restricted.idmap.uid/gid`.
+  media gid, the media-arr uids, and bindery's `999`. `immich` maps
+  `both 999 999`. Keep every entry inside `restricted.idmap.uid/gid`.
 - `security.nesting` is per instance, not on the profile. `forgejo`,
   `media-arr`, `openchamber`, and `silverbullet` need it for a nested procfs.
 - `security.idmap.isolated` is still settable through the restricted
@@ -658,8 +658,8 @@ The tree does not match the target yet.
   runner, not in the `validate` job in the table above. That placement is a
   deviation from the CI contract. It evaluates every host, home, and workload
   configuration.
-- OCI images are tag-pinned. Renovate can add digests, but the Incus digest
-  path is untested. `byparr` is the only OCI workload and stays hand-written
+- OCI images are tag- and digest-pinned. The Incus digest pull is still
+  untested. `byparr` and `bindery` are the OCI workloads and stay hand-written
   Terranix.
 - `incus rebuild` with an OCI digest source is not tested.
 - `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
