@@ -29,9 +29,13 @@ whole repository over 28 runs. It publishes `restic_data_check_success` and
 in the repository come from the `restic` exporter on `tiny1`; per-host
 `client_hostname` labels cover every backup client.
 
-`tiny1` covers `/etc/ssh`, `/mnt/storage/{hyshka,tm_share,immich}`,
+`tiny1` covers `/etc/ssh`, `/mnt/storage/{hyshka,immich}`,
 `/var/lib/nixos`, `/var/lib/private/seaweedfs`, and
-`/var/lib/incus/storage-pools/default/custom/`.
+`/var/lib/incus/storage-pools/default/custom/`. The `samba-tm_share` and
+`syncthing-persist` volumes are in the custom path (`lab-default_samba-tm_share`,
+`lab-default_syncthing-persist`). The hyshka tree is owned by the syncthing
+workload's user (host `1000237`); a restic restore onto a different host needs a
+chown, or pull through Syncthing.
 `scadrial` covers `/etc/ssh`, `/boot/firmware/ssh`, `/var/lib/caddy`,
 `/var/lib/pocket-id`, and `/var/lib/private/AdGuardHome`. `starship` covers
 `/etc/ssh` only, at 04:20. Thumbnails, transcodes and `.snapshots` are
@@ -81,9 +85,6 @@ disk. It protects against a disk failure, not against deletion or a bad write.
 
 ## Known gaps
 
-- `samba` writes as host `1000999`/`1000997`, but `/mnt/storage/hyshka` is
-  `1000:100` and `/mnt/storage/tm_share` is root-owned, so both writable
-  shares return `EACCES`. Fixing that is the samba hand-off, not a uid pin.
 - `starship` gets only `/etc/ssh` offsite; its desktop state and `ashyn`'s
   state have no restic copy.
 - Volumes on the `storage` pool (`/mnt/storage/incus`) rely on snapraid, not

@@ -105,6 +105,9 @@ details live in the linked doc.
 - **2026-12:** A key rollout is a prep merge for the volume, an operator keygen,
   then one flip merge that sets the key path and re-encrypts. The flip never
   lands before the key exists.
+- **2026-12:** Syncthing runs as its own workload on the shared `hyshka` bind;
+  local uid/gid are not preserved, and Samba forces the workload's `syncthing`
+  user so both writers share one host id.
 - **2026-12:** OCI workloads are plain Terranix `resource.incus_instance`
   blocks; the NixOS workload option stays NixOS-only.
 - **2026-12:** Pin every account that owns data outside the root to the uid it

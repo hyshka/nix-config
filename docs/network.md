@@ -41,6 +41,8 @@ firewall entries; `infra/config.nix` publishes them in `_meta`, and
 own ports. `samba` also declares UDP 5353 in its firewall list;
 `infra/samba/host.nix` runs Avahi on `tiny1` so clients discover the
 host's LAN address rather than the container's NATed one. NetBIOS is disabled.
+`syncthing` publishes TCP/UDP 22000 and exposes 8384 on the bridge so
+Prometheus scrapes `syncthing.incus:8384`.
 
 ## Control plane
 

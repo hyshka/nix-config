@@ -92,7 +92,7 @@ in
 
         @syncthing host syncthing.home.hyshka.com
         handle @syncthing {
-          reverse_proxy http://${host_ip}:8384 {
+          reverse_proxy http://syncthing.incus:8384 {
             header_up Host {upstream_hostport}
           }
         }

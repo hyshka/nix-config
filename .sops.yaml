@@ -29,6 +29,7 @@ keys:
       - &ntfy age1qgce5fs0jeml2e3nm8cyyss8rv0xut22wmct4p6uhnmdddgkj33qwj0cu8
       - &openchamber age1xghnet7xm6xsd5hxpvxycxc3t5waxlf9jet69hu3zmykdz9ky3rsrrhlve
       - &pinchflat age1jj89zna6lu7acytg2jhfjsme5fwjw0uc3u4aa2zda666ewap6chsw5l0ng
+      - &syncthing age1ex5hvgpjqcyc66ve64aretmnv5vj0flmpml3nx6zxczuvgmrngmqzj8zqu
 creation_rules:
   - path_regex: hosts/nixos/starship/secrets.ya?ml$
     key_groups:
@@ -128,6 +129,11 @@ creation_rules:
     key_groups:
       - age:
           - *silverbullet
+          - *operator
+  - path_regex: infra/syncthing/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *syncthing
           - *operator
   - path_regex: hosts/nixos/common/secrets.ya?ml$
     key_groups:

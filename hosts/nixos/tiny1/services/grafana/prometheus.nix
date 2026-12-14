@@ -8,6 +8,10 @@ in
     group = "prometheus";
     mode = "0400";
   };
+  sops.secrets.syncthing_bearer_token = {
+    owner = "prometheus";
+    group = "prometheus";
+  };
 
   # https://wiki.nixos.org/wiki/Prometheus
   # https://github.com/Misterio77/nix-config/blob/692aca80fad823de5d39333a8ff10c271c1388f2/hosts/alcyone/services/prometheus.nix#L10
@@ -63,7 +67,7 @@ in
         authorization.credentials_file = config.sops.secrets.syncthing_bearer_token.path;
         static_configs = [
           {
-            targets = [ "127.0.0.1:8384" ];
+            targets = [ "syncthing.incus:8384" ];
             labels.host = "tiny1";
           }
         ];

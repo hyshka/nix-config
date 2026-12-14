@@ -12,8 +12,10 @@
   };
 
   resource.incus_instance.samba = {
-    depends_on = [ "incus_storage_volume.samba-persist" ];
-    config."raw.idmap" = "uid 1000 1000\ngid 100 100";
+    depends_on = [
+      "incus_storage_volume.samba-persist"
+      "incus_storage_volume.samba-tm_share"
+    ];
     device = [
       {
         name = "persist";
@@ -41,19 +43,12 @@
         };
       }
       {
-        name = "mediacenter";
-        type = "disk";
-        properties = {
-          source = "/mnt/storage/mediacenter";
-          path = "/mnt/storage/mediacenter";
-        };
-      }
-      {
         name = "tm_share";
         type = "disk";
         properties = {
-          source = "/mnt/storage/tm_share";
-          path = "/mnt/storage/tm_share";
+          pool = "default";
+          source = "samba-tm_share";
+          path = "/srv/tm_share";
         };
       }
     ];
@@ -61,6 +56,14 @@
 
   resource.incus_storage_volume."samba-persist" = {
     name = "samba-persist";
+    pool = "default";
+    project = "lab-default";
+    config."security.shifted" = "true";
+    lifecycle.prevent_destroy = true;
+  };
+
+  resource.incus_storage_volume."samba-tm_share" = {
+    name = "samba-tm_share";
     pool = "default";
     project = "lab-default";
     config."security.shifted" = "true";

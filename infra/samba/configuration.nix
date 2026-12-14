@@ -19,19 +19,36 @@
   };
 
   # Add users just for samba authentication
-  users.groups.samba = { };
+  users.groups.samba = {
+    gid = 998;
+  };
+  users.groups.syncthing = {
+    gid = 237;
+  };
   users.users = {
     bryan = {
       name = "bryan";
       isSystemUser = true;
       group = "samba";
+      uid = 999;
     };
     renee = {
       name = "renee";
       isSystemUser = true;
       group = "samba";
+      uid = 997;
+    };
+    syncthing = {
+      name = "syncthing";
+      isSystemUser = true;
+      group = "syncthing";
+      uid = 237;
     };
   };
+
+  systemd.tmpfiles.rules = [
+    "d /srv/tm_share 2775 renee samba - -"
+  ];
 
   # Set Samba passwords via shell script
   # If this fails for some reason, re-run the service
@@ -109,23 +126,15 @@
       hyshka = {
         path = "/mnt/storage/hyshka";
         "valid users" = "bryan";
+        "force user" = "syncthing";
         browseable = "yes";
         writeable = "yes";
         "read only" = "no";
         "guest ok" = "no";
         comment = "hyshka home folder";
       };
-      mediacenter = {
-        path = "/mnt/storage/mediacenter";
-        "valid users" = "bryan";
-        browseable = "yes";
-        writeable = "no";
-        "read only" = "yes";
-        "guest ok" = "no";
-        comment = "media center";
-      };
       tm_share = {
-        path = "/mnt/storage/tm_share";
+        path = "/srv/tm_share";
         "valid users" = "renee";
         public = "no";
         writeable = "yes";

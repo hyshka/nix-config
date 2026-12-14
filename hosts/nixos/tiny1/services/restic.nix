@@ -22,7 +22,6 @@
     paths = [
       "/etc/ssh"
       "/mnt/storage/hyshka"
-      "/mnt/storage/tm_share" # time machine samba share
       "/var/lib/nixos"
       "/var/lib/private/seaweedfs"
       "/mnt/storage/immich"

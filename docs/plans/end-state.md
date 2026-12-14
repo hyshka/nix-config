@@ -143,7 +143,7 @@ that is trusted CI, not application isolation.
 Every path that survives a root replacement is a custom volume or a declared
 host bind. `/mnt/storage` is a host bind today; whether it moves to Incus
 volumes is open. The allowed bind roots are `/mnt/storage/mediacenter`,
-`/mnt/storage/hyshka`, `/mnt/storage/tm_share`, and `/mnt/storage/immich`.
+`/mnt/storage/hyshka`, and `/mnt/storage/immich`.
 Every volume sets `lifecycle.prevent_destroy` and has a decommission change that
 removes guard and volume together. Pin uid/gid where durable data exists.
 Container root is not mapped to host root. The host-side idmap that owns shifted
@@ -511,7 +511,7 @@ These limit accidental blast radius. The certificate is trusted.
 
 - `restricted.devices.disk.paths` must list the exact bind roots
   (`/mnt/storage/mediacenter`, `/mnt/storage/hyshka`,
-  `/mnt/storage/tm_share`, `/mnt/storage/immich`), never `/mnt/storage` itself.
+  `/mnt/storage/immich`), never `/mnt/storage` itself.
   When a host has no host binds, set `restricted.devices.disk` to `managed` or
   `block`; `allow` with an empty path list allows every path. Move the `storage`
   pool to a snapraid-covered path so a project certificate cannot read it
@@ -588,6 +588,7 @@ date. Declare exemptions in the workload module, with a reason and
 | --- | --- | --- | --- |
 | `samba` | E6 | SMB uses ports 137-139 and 445; the NetBIOS ports are not HTTP | never, unless SMB is dropped |
 | `forgejo` | E6 | Git SSH on 2222 is not HTTP. Caddy's layer4 plugin could front one TCP port, but that makes ingress a dependency for git SSH; not adopted | never, unless git SSH moves behind an ingress that owns the port |
+| `syncthing` | E6 | Sync uses TCP/UDP 22000, not HTTP; the GUI/API stays on the bridge | never, unless Syncthing is dropped |
 | `caddy` | E6 | Owns 80 and 443 by definition | never |
 
 `/mnt/storage` is a platform-level E2 exception, not a per-workload exemption.
@@ -604,8 +605,8 @@ The tree does not match the target yet.
 - Container root is not mapped to host root. The profiles carry no `raw.idmap`
   and no `security.nesting`; the idmap base is fixed at `1000000`.
 - Per-instance `raw.idmap` maps only the durable ids: `13000` for the shared
-  media gid, the media-arr uids, and samba's `1000`/`100`. `immich` maps
-  `both 999 999`. Keep every entry inside `restricted.idmap.uid/gid`.
+  media gid and the media-arr uids. `immich` maps `both 999 999`. Keep every
+  entry inside `restricted.idmap.uid/gid`.
 - `security.nesting` is per instance, not on the profile: `forgejo`,
   `media-arr`, `openchamber`, and `silverbullet` need it for a nested procfs.
 - `security.idmap.isolated` is still settable through the restricted
@@ -630,10 +631,6 @@ The tree does not match the target yet.
 - Preseed merges project config and never revokes a key. A restriction removed
   from `hosts/nixos/*/incus.nix` stays live until someone unsets it or deletes
   the project.
-- `samba` writes as host `1000999`/`1000997`, but `/mnt/storage/hyshka` is
-  `1000:100` and `/mnt/storage/tm_share` is root-owned, so both writable
-  shares return `EACCES`. This needs its own change; a uid pin cannot fix the
-  tree owner.
 - The single `forgejo-runner-tofu` service holds every credential. It is trusted
   while one operator has repository access. Split it when that changes.
 
