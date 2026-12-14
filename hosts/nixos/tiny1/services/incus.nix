@@ -32,7 +32,7 @@
             "features.networks" = "false"; # share the default project's networks
 
             "restricted.containers.nesting" = "allow";
-            "restricted.idmap.uid" = "274,275,997,998,61654";
+            "restricted.idmap.uid" = "274,275,997,998,999,61654";
             "restricted.idmap.gid" = "13000";
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/mnt/storage/mediacenter,/mnt/storage/hyshka";

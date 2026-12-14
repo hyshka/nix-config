@@ -329,38 +329,6 @@ in
     RestartMaxDelaySec = "60s";
   };
 
-  networking.firewall.allowedTCPPorts = [ 8787 ];
-  systemd.tmpfiles.rules = [
-    "d /var/lib/bindery 0755 bindery mediacenter - -"
-  ];
-  virtualisation.oci-containers.containers.bindery = {
-    image = "ghcr.io/vavallee/bindery:latest";
-    user = "999:13000";
-    volumes = [
-      "/var/lib/bindery:/config"
-      "/data:/data"
-    ];
-    environment = {
-      TZ = "America/Edmonton";
-      BINDERY_PUID = "999";
-      BINDERY_PGID = "13000";
-      BINDERY_DOWNLOAD_DIR = "/data/downloads";
-      BINDERY_LIBRARY_DIR = "/data/media/books";
-      BINDERY_AUDIOBOOK_DIR = "/data/media/audiobooks";
-      # Because prowlarr is on the same host
-      BINDERY_DOWNLOAD_ALLOW_LOOPBACK = "1";
-    };
-    extraOptions = [
-      "--network=host"
-      "--umask=0002"
-    ];
-  };
-  systemd.services."podman-bindery".serviceConfig = {
-    RestartSec = "1s";
-    RestartSteps = 6;
-    RestartMaxDelaySec = "60s";
-  };
-
   sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
 
   # Set up all secrets
@@ -381,11 +349,6 @@ in
 
   users.users.recyclarr.uid = 997;
 
-  users.users.bindery = {
-    isSystemUser = true;
-    uid = 999;
-    group = "mediacenter";
-  };
   systemd.services.sonarr.serviceConfig.UMask = lib.mkForce "0002";
   systemd.services.radarr.serviceConfig.UMask = lib.mkForce "0002";
 
@@ -399,7 +362,6 @@ in
       "/var/lib/private/seerr"
       "/var/lib/recyclarr"
       "/var/lib/decluttarr"
-      "/var/lib/bindery"
     ];
   };
 }

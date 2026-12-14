@@ -9,7 +9,7 @@ let
   host_ip = "10.223.27.1";
 
   routes = {
-    bindery = "http://media-arr.incus:8787";
+    bindery = "http://bindery.incus:8787";
     code = "http://forgejo.incus:3000";
     dashboard = "http://homepage.incus:8082";
     hass = "http://haos.incus:8123";
