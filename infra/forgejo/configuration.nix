@@ -64,7 +64,10 @@ in
 
       admin.DEFAULT_EMAIL_NOTIFICATIONS = "enabled";
 
-      session.COOKIE_SECURE = true;
+      session = {
+        COOKIE_SECURE = true;
+        SESSION_LIFE_TIME = 604800;
+      };
 
       security = {
         LOGIN_REMEMBER_DAYS = 365;
