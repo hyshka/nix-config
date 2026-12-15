@@ -671,8 +671,9 @@ The tree does not match the target yet.
 
 - `.sops.yaml` has one age rule per workload. Host rules still keep PGP. About
   twenty blocks is enough to justify generating and drift-checking the file.
-- The OCI `sops exec-file` and `sops exec-env` tools volume and the wrapper
-  fallback do not exist.
+- The OCI `oci-tools-sops` tools volume exists for `lab-default`. No OCI
+  workload consumes it yet, and the wrapper fallback is not needed yet. The
+  operator writes ciphertext and restarts the instance.
 - `openchamber` persists a Forgejo token and an SSH private key in plaintext on
   `/persist`. This is application-generated state, outside E9, but it means the
   host holds plaintext at rest. Accept or remove the persistence.

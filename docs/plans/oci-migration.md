@@ -128,7 +128,9 @@ guarantees the VAAPI driver set.
 
 Settled by [E10](end-state.md#oci-secret-volumes): OCI is secret-free by
 default. A workload that needs secrets uses guest-decrypt with its own key. CI
-never decrypts. The tools volume and rotation writer remain unbuilt.
+never decrypts. The per-project tools volume is built in `infra/oci-tools/`.
+The rotation writer is the operator commands in the SilverBullet phase below.
+No workload consumes the channel yet.
 
 Provider constraints that shape the migration, verified against `lxc/incus`
 1.2.1:
@@ -149,8 +151,9 @@ manager. E10 records why.
 
 ## SilverBullet migration
 
-> **Target, not current.** Nothing below is built. The workload still runs as a
-> NixOS container with podman.
+> **Target, not current.** Phase 1, the tools volume in `infra/oci-tools/`, is
+> built. Nothing else below is built, and the workload still runs as a NixOS
+> container with podman.
 
 SilverBullet is the first secret-bearing OCI move. The NixOS image adds only
 podman, a firewall port, and sops-nix; none of that survives the move. The move
@@ -277,7 +280,8 @@ one argv element, and sops takes the whole command as one argument. Nix's
 
 1. **Tools volume, one per project.** Incus volumes are project-scoped, so
    E10's "host-level" tools volume is one volume per lab project, not one per
-   host. `lab-default` gets the first. Amend E10's wording in the cleanup merge.
+   host. `lab-default` has the first, in `infra/oci-tools/default.nix`, and
+   E10's wording now says per-project.
    - One volume, `oci-tools-sops`, with `lifecycle.prevent_destroy` like every
      other volume (E2). It holds no data and holds no secret, so a guard costs
      nothing; a replacement is an explicit change, not an accident.
@@ -291,8 +295,9 @@ one argv element, and sops takes the whole command as one argument. Nix's
      `pkgsStatic.sops` is the musl build; it is not in the binary cache today,
      so the first build compiles it. Confirm `file` says "statically linked".
    - The `apply` app adds `pkgsStatic.sops` to its runtime inputs so the store
-     path exists where `tofu apply` runs. `plan` and `validate` never read
-     `source_path`.
+     path exists where `tofu apply` runs. The `source_path` string drops its Nix
+     string context, so building `config.tf.json` does not build the binary;
+     `plan` and `validate` never read `source_path`.
    - On a nixpkgs bump the store path changes; provider 1.2.1 deletes and
      re-uploads the file on update, so no versioned volume or manual replace is
      needed. The delete-and-upload window can briefly remove `/tools/sops` from
@@ -362,6 +367,8 @@ The `.sops.yaml` rule already covers `infra/silverbullet/secrets/*.yaml`, and
 `scripts/check-sops.sh` keeps checking it.
 
 ### Phases
+
+Phase 1 is in the tree; its live gate needs `tiny1`.
 
 | Phase | Merge | Changes | Gate |
 | --- | --- | --- | --- |

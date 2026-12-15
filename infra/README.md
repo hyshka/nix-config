@@ -2,7 +2,8 @@
 
 Each workload has one directory. Terranix renders these modules into
 OpenTofu JSON. OpenTofu owns instances, volumes, devices, and ingress
-wiring. OpenTofu does not own workload artifacts.
+wiring. OpenTofu does not own workload artifacts. `infra/oci-tools/` is shared
+OCI tooling, not a workload.
 
 This file describes the current tree. See
 [`../docs/plans/end-state.md`](../docs/plans/end-state.md) for the target
