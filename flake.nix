@@ -216,15 +216,19 @@
           cmd,
           varFile ? null,
           rootImages ? false,
+          sopsTools ? false,
           description ? "Run OpenTofu ${cmd} against the Incus workload infrastructure",
         }:
         let
           app = pkgs.writeShellApplication {
             inherit name;
-            runtimeInputs = with pkgs; [
-              coreutils
-              opentofu
-            ];
+            runtimeInputs =
+              with pkgs;
+              [
+                coreutils
+                opentofu
+              ]
+              ++ lib.optional sopsTools pkgs.pkgsStatic.sops;
             text = ''
               export TOFU_CONFIG=${lib.escapeShellArg (toString terraformConfiguration)}
               export TOFU_CMD=${lib.escapeShellArg cmd}
@@ -328,6 +332,7 @@
           cmd = "apply";
           varFile = imageVarsFile;
           rootImages = true;
+          sopsTools = true;
         };
         destroy = mkTofuApp {
           pkgs = nixpkgs.legacyPackages.${system};
