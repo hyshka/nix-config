@@ -1,10 +1,10 @@
 # OCI workload migration
 
 > **Target, not current.** Section A is partly built. `bindery` is defined as
-> an OCI instance, not yet applied. `decluttarr` and `silverbullet` still run in
-> NixOS because the OCI secret tools volume and the rotation writer are
-> unbuilt. See [Secrets](#secrets). Section B is not implemented. OCI workloads
-> are plain Terranix.
+> an OCI instance, not yet applied, and the per-project secret tools volume is
+> in `infra/oci-tools/`. `decluttarr` and `silverbullet` still run in NixOS
+> until an operator pushes their keys and ciphertext. See [Secrets](#secrets).
+> Section B is not implemented. OCI workloads are plain Terranix.
 
 Move workloads that need no NixOS system configuration to OCI application
 containers. An OCI instance pulls an upstream image and gets no init, no
@@ -32,8 +32,8 @@ become image tag bumps via Renovate.
   disk. Volumes stay plain Terranix.
 - [x] Settle secret delivery. [E10](end-state.md#oci-secret-volumes) chooses
   guest-decrypt with the workload's own key. OCI is secret-free by default and
-  CI never decrypts. The shared sops tools volume and the rotation writer are
-  still unbuilt, so secret-bearing moves stay blocked on that implementation.
+  CI never decrypts. The per-project sops tools volume is in
+  `infra/oci-tools/`. Secret-bearing moves wait on the operator cutover.
 - [x] Keep the `<name>.incus` DNS name per workload. The instance name stays
   `<name>`, so Caddy upstreams in `infra/caddy/configuration.nix` keep working
   unchanged.
@@ -46,8 +46,9 @@ These already run an OCI image inside a NixOS container. The NixOS image only
 adds podman, so removing it is mechanical.
 
 - [ ] **silverbullet** (`infra/silverbullet/`) — first secret-bearing move.
-  See [SilverBullet migration](#silverbullet-migration). It is not mechanical
-  and is blocked on the [E10](end-state.md#oci-secret-volumes) tools volume.
+  See [SilverBullet migration](#silverbullet-migration). It is not mechanical:
+  the [E10](end-state.md#oci-secret-volumes) tools volume is built, but the
+  operator still has to push the key and ciphertext.
 - [x] **bindery** (was nested in `infra/media-arr/`) — moved to
   `infra/bindery/` as `oci-github:vavallee/bindery:v1.4.2@sha256:e47b2024...`;
   see [Bindery migration](#bindery-migration).
@@ -286,9 +287,10 @@ one argv element, and sops takes the whole command as one argument. Nix's
      other volume (E2). It holds no data and holds no secret, so a guard costs
      nothing; a replacement is an explicit change, not an accident.
    - One `file` block:
-     `source_path = "${inputs.nixpkgs.legacyPackages.x86_64-linux.pkgsStatic.sops}/bin/sops"`,
-     `target_path = "/sops"`, `mode = "0755"`, shifted volume. A world-executable
-     file runs even when the upload lands on an unmapped id on a shifted volume.
+     `source_path = builtins.unsafeDiscardStringContext (lib.getExe sops)`,
+     `target_path = "/sops"`, `mode = "0755"`. The volume is unshifted: guests
+     mount it read-only, and mode `0755` runs even if the upload lands on an
+     unmapped id in the guest.
    - `pkgsStatic.sops`, not `pkgs.sops`. `pkgs.sops` is dynamically linked to
      glibc (`ldd` shows `libc.so.6` and the `/nix/store/...-glibc-...` loader);
      the image is Alpine/musl and has no `/nix/store`, so it cannot execute it.

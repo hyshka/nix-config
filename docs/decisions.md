@@ -121,7 +121,7 @@ reason. Put details in the linked doc.
   because a distroless image has no entrypoint hook to drop privileges or set a
   umask. New files land `0644` and directories `0750`.
 - **2026-12:** The OCI sops tools volume is per project: `oci-tools-sops` is
-  shifted, guarded by `prevent_destroy`, and carries a world-executable static
+  unshifted, guarded by `prevent_destroy`, and carries a world-executable static
   `sops` at `/sops`; `apply` builds that binary so its store path exists. The
   operator pushes ciphertext to the workload's persist volume and restarts the
   instance; CI holds no sops key.
