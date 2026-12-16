@@ -147,9 +147,10 @@ host bind. `/mnt/storage` is a host bind today. Whether it moves to Incus
 volumes is open. The allowed bind roots are `/mnt/storage/mediacenter`,
 `/mnt/storage/hyshka`, and `/mnt/storage/immich`. Every volume sets
 `lifecycle.prevent_destroy` and has a decommission change that removes guard
-and volume together. Pin uid and gid where durable data exists. Container root
-is not mapped to host root. The host-side idmap that owns shifted volumes is
-stable across rebuild, recreate, and restore.
+and volume together. Pin uid and gid where durable data exists. Shifted volumes
+store raw container ids on disk, so guest root appears as host uid `0` and an
+app uid keeps its numeric id. Keep those ids stable across rebuild, recreate,
+and restore.
 
 ### Activation
 
@@ -304,11 +305,12 @@ Generate the key **outside CI**:
 2. Attach the workload's `/persist` volume. The workloads without one get it in
    a single prep merge. The volume and device are hot-added, so no image
    changes.
-3. `incus file push --mode 0400` the private key into the **running** instance
-   at `/persist/etc/sops/age.key`. Then verify `stat` shows `0 0 400` in the
-   guest. Do not use `incus storage volume file push`. On a shifted volume it
-   can leave the file owned by an unmapped id. The operator holds Incus access.
-   CI is not involved.
+3. `incus file push --mode 0400 --uid 0 --gid 0` the private key into the
+   **running** instance at `/persist/etc/sops/age.key`. Then verify `stat` shows
+   `0 0 400` in the guest. Push as guest root. A shifted volume stores raw
+   container ids, so host uid `0` is guest root, and the volume API with
+   `--uid 0 --gid 0` is equivalent. The operator holds Incus access. CI is not
+   involved.
 4. Commit the age recipient, the re-encrypted sops files, and the key path in
    one merge. The private key never enters git, tofu state, or CI. The flip
    must not land before the key is on the volume.

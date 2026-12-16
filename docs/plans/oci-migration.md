@@ -318,28 +318,27 @@ one argv element, and sops takes the whole command as one argument. Nix's
    remote explicitly; a bare `incus` command uses whatever remote is default.
    - edit and re-encrypt `infra/silverbullet/secrets/silverbullet.yaml`;
 
-   - push the ciphertext into the volume and restart. The running process keeps
-     the old environment until the restart, so the new password takes effect
-     only then:
+   - push the ciphertext into the running instance and restart. The running
+     process keeps the old environment until the restart, so the new password
+     takes effect only then:
 
      ```bash
-     incus storage volume file push --project lab-default \
-       --uid 1000000 --gid 1000000 --mode 0640 \
-       infra/silverbullet/secrets/silverbullet.yaml tiny1:default \
-       silverbullet-persist/etc/sops/silverbullet.yaml
+     incus file push --project lab-default --mode 0640 --uid 0 --gid 0 \
+       infra/silverbullet/secrets/silverbullet.yaml \
+       tiny1:silverbullet/persist/etc/sops/silverbullet.yaml
      incus restart --project lab-default tiny1:silverbullet
      ```
 
-   - `--uid 1000000` is the fleet idmap base (the Incus module's
-     `1000000:1000000000` root subuid/subgid window; `security.idmap.isolated`
-     unset). The volume API writes the host uid raw, so 1000000 is guest root.
-     Phase 0 reads the host owner of the key, which is a guest-root file; if it
-     is not 1000000, use the value it reports, do not guess.
+   - `--uid 0 --gid 0` makes the file guest root. Current Incus stores a
+     shifted volume unshifted on disk with raw container ids, so guest root
+     appears as host uid `0`, not the idmap base. The volume API takes the same
+     `--uid 0 --gid 0`. Phase 0 expects the key on the host to be `0 400`; if it
+     differs, use the value it reports, do not guess.
 4. **Restore.** If the persist volume is restored from restic, re-push the
    current ciphertext from git before starting, and check ownership
    (`stat -c '%u %a'` on the volume root and on the key). A restored volume can
-   carry the previous password and can lose the shifted owner; fix both before
-   start. The key itself restores with the volume.
+   carry the previous password and can lose ownership; fix both before start.
+   The key itself restores with the volume.
 
 Read-only is intent, not a boundary; with nesting off the guest cannot remount
 it. The key stays `0400` and is read by sops as guest root before the entrypoint
@@ -414,9 +413,10 @@ stat -c '%u %a' \
   /var/lib/incus/storage-pools/default/custom/lab-default_silverbullet-persist/etc/sops/age.key
 ```
 
-The last stat is the check that decides the rotation uid: guest root appears on
-the host as the idmap base, so the key should be `1000000 400`. If it differs,
-stop and fix the rotation command before using it. If the key is absent or not
+The last stat is the check that decides the rotation uid: a shifted volume is
+stored unshifted on disk with raw container ids, so guest root appears as host
+uid `0` and the key should be `0 400`. If it differs, stop and fix the rotation
+command before using it. If the key is absent or not
 `0 0 400` inside the guest, stop and run the end-state identity bootstrap. If
 the digest pull fails, the host's Incus is older than OCI digest support. If the
 CLI has no `oci-github` remote, add it once
@@ -545,11 +545,11 @@ rollback is a fresh migration, not a revert.
   file when the store path changes. A running instance that restarts inside that
   window has no `/tools/sops`. Restart the instance after an apply that changes
   the sops path, and keep the old path in the store until then.
-- **Host-side push ownership.** A host-side push to a shifted volume writes the
-  uid raw. The ciphertext is `0640` with the idmap base as uid; phase 0 records
-  the host owner of the key and the rotation stops if it differs. A key push
-  through the volume API at `0400` would be unreadable; the key path stays the
-  instance push.
+- **Host-side push ownership.** Current Incus stores a shifted volume with raw
+  container ids, so guest root is host uid `0`. Push ciphertext as
+  `--uid 0 --gid 0` through the instance or the volume API; phase 0 records the
+  host owner of the key and stops if it is not `0 400`. A wrong uid leaves sops
+  unable to read the file.
 - **Space editors get code execution.** The image runs `CONTAINER_BOOT.md` from
   `/data` as bash on start, and SilverBullet's scripts run in the container.
   The per-workload key and the read-only secret mount are what limit the
@@ -607,7 +607,7 @@ secret. Only podman kept it there.
   turns a permission error on `/config` into a startup error.
 - **Chown the volume root at creation.** `initial.uid`, `initial.gid`, and
   `initial.mode` on `bindery-config` set the root to `999:13000` and `0750`.
-  On a shifted volume the value is the on-disk id, and `raw.idmap` maps host
+  A shifted volume stores raw container ids on disk, and `raw.idmap` maps host
   `999` to guest `999`, so the plain `999` is right. Incus applies this only
   when it creates the volume; it never repairs an existing owner.
 - **Group write through a host default ACL.** Incus sets no umask for an OCI
@@ -660,8 +660,8 @@ nix run .#apply
 ```
 
 `chown` covers the case where podman's nested user namespace stored the files
-under different ids than `999:13000`; on a shifted volume with the raw idmap,
-host `999:13000` is what the guest reads as `999:13000`.
+under different ids than `999:13000`; shifted volumes store raw container ids,
+and with the raw idmap host `999:13000` is what the guest reads as `999:13000`.
 
 The cutover also edits bindery's own database, which Nix does not own: point
 the Prowlarr connection at `http://media-arr.incus:9696` and download clients at
@@ -699,13 +699,11 @@ incus stop --project lab-default tiny1:bindery
 pool=/var/lib/incus/storage-pools/default/custom
 sudo cp -a "$pool/lab-default_bindery-config/." \
   "$pool/lab-default_media-arr-persist/var/lib/bindery/"
-sudo chown -R 1000999:13000 \
-  "$pool/lab-default_media-arr-persist/var/lib/bindery/"
 ```
 
-The reverted `media-arr` has no uid `999` raw idmap, so guest uid `999` maps to
-host `1000999`; the `chown` makes the copied files readable to the podman
-`bindery` user. Group `13000` is raw-mapped by `media-arr` and stays unchanged.
+Both `bindery-config` and `media-arr-persist` are shifted volumes storing raw
+container ids, so the copied `999:13000` files already keep the ids the reverted
+podman `bindery` user expects. Do not chown them to the idmap base.
 
 The revert removes the volume from configuration too, and OpenTofu destroys a
 removed resource even when it carries `prevent_destroy`. If the volume should

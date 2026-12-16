@@ -113,9 +113,10 @@ reason. Put details in the linked doc.
 - **2026-12:** OCI workloads are plain Terranix `resource.incus_instance`
   blocks. The NixOS workload option stays NixOS-only.
 - **2026-12:** Pin every account that owns data outside the root to the uid it
-  already has. A shifted owner is the idmap base plus the uid, and a config
-  change replaces the instance and reallocates the rest. `sonarr`, `radarr`,
-  and `calibre-server` already take `config.ids.uids`. The rest are explicit.
+  already has. A shifted volume stores raw container ids on disk, so guest root
+  is host uid `0` and an app uid is its numeric id. A config change replaces the
+  instance and reallocates any unpinned id. `sonarr`, `radarr`, and
+  `calibre-server` already take `config.ids.uids`. The rest are explicit.
 - **2026-12:** An OCI workload sets its process identity with
   `oci.uid`/`oci.gid` and its volume root with `initial.uid`/`gid`/`mode`,
   because a distroless image has no entrypoint hook to drop privileges or set a
