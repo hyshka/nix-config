@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ inputs, lib, ... }:
 let
   sops = inputs.nixpkgs.legacyPackages.x86_64-linux.pkgsStatic.sops;
 in
@@ -7,11 +7,10 @@ in
     name = "oci-tools-sops";
     pool = "default";
     project = "lab-default";
-    config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
     file = [
       {
-        source_path = builtins.unsafeDiscardStringContext "${sops}/bin/sops";
+        source_path = builtins.unsafeDiscardStringContext (lib.getExe sops);
         target_path = "/sops";
         mode = "0755";
       }
