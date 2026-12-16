@@ -3,16 +3,16 @@
 > **Target, not current.** This plan describes the intended end state, not the
 > behavior implemented in the tree.
 
-This document defines the target for Incus workloads: what "done" means, the
-invariant each workload must satisfy, the check that reports the gap, and the
-deliberate exemptions.
+This document defines the target for Incus workloads. It covers what "done"
+means, the invariant each workload must satisfy, the check that reports the
+gap, and the deliberate exemptions.
 
 The tree still differs from this target. `AGENTS.md` and `infra/README.md`
 describe the workload layout and point here. The known gaps below list what is
 left.
 
 Revised 2026-11 after review. Activation revised 2026-11-30 to the Incus-exec
-closure push; the rejected paths and the experiment results are in
+closure push. The rejected paths and the experiment results are in
 [Activation models](activation-models.md).
 
 ## Status
@@ -49,7 +49,7 @@ Decide these before starting the related migration.
 
 ## Threat model
 
-The primary threat is application compromise: a shell or process inside one
+The primary threat is application compromise. A shell or process inside one
 workload must not read another workload's secrets or data.
 
 Host root is trusted. It can enter namespaces, read key volumes, and decrypt.
@@ -61,27 +61,28 @@ boundary against CI. A project certificate can attach any volume in its
 projects. E1 protects against a workload shell, not against the certificate.
 
 The guest has a Nix **store client** (`nix`, `nix-store`, `nix-env`). It imports
-and activates a closure; it does not evaluate or build the flake. CI remains the
-only builder. `incus exec` runs as guest root; the project certificate can
+and activates a closure. It does not evaluate or build the flake. CI remains
+the only builder. `incus exec` runs as guest root. The project certificate can
 already attach volumes and rebuild in its projects, so this does not widen the
-project scope, but it is a powerful action.
+project scope. It is still a powerful action.
 
 ## Basis
 
-The activation comparison measured, on a `btrfs` scratch host with a 270.8 MiB
+The activation comparison measured on a `btrfs` scratch host with a 270.8 MiB
 image and a trivial probe workload:
 
-- **Update:** image 4.192 s downtime (stop, rebuild, start) versus closure
-  0.191 s copy plus 1.455 s switch for 12 paths / 41,064 B compressed.
-- **Service gap:** closure 0.273–1.059 s where measured; the image path is a
+- **Update:** image 4.192 s downtime from stop, rebuild, and start. Closure:
+  0.191 s copy plus 1.455 s switch for 12 paths and 41,064 B compressed.
+- **Service gap:** closure 0.273–1.059 s where measured. The image path is a
   full stop.
-- **Recovery:** image 1.443 s warm on `btrfs`; closure 7.204 s with a NAR,
-  ~4.4 s estimated with a cache.
-- **Storage:** `dir` (15 of 17 workloads) has no optimized image volume and
-  unpacks the full image on every rebuild, ~12 s/GiB; `btrfs`/`zfs` clone a
-  per-pool image volume, but prewarm is `incus init` + `delete`, a workaround.
-- **Artifact:** the image path imports and unpacks ~1 GiB per workload per
-  revision; the closure path sends a per-path delta. The closure path is
+- **Recovery:** image 1.443 s warm on `btrfs`. Closure 7.204 s with a NAR, or
+  about 4.4 s estimated with a cache.
+- **Storage:** `dir` covers 15 of 17 workloads. It has no optimized image
+  volume and unpacks the full image on every rebuild, about 12 s/GiB. `btrfs`
+  and `zfs` clone a per-pool image volume, but prewarm is `incus init` plus
+  `delete`, a workaround.
+- **Artifact:** the image path imports and unpacks about 1 GiB per workload
+  per revision. The closure path sends a per-path delta. The closure path is
   storage-independent.
 
 The image path is faster at recovery on a CoW pool. The closure path is faster
@@ -96,13 +97,14 @@ compute**. Do not split it by mutable versus immutable.
 - OpenTofu (`tofu`) owns long-lived resources: instances, custom volumes,
   devices, ingress wiring, and the base image alias.
 - The root is mutable and regenerable: a generic base plus a content-addressed
-  closure. `/nix` is not durable; a reset re-pushes the closure.
+  closure. `/nix` is not durable. A reset re-pushes the closure.
 - Secrets are ciphertext in the closure built from git. `sops-nix` decrypts
   payloads into the guest's tmpfs. The age private key is plaintext at rest on
-  its own volume; that is accepted.
-- One verb, `upgrade`, changes the running system: copy the closure, set the
-  system profile, `switch-to-configuration switch`, probe. Apply provisions.
-  Publish builds closures. Reset is `incus rebuild <base-alias>` plus `upgrade`.
+  its own volume. That is accepted.
+- One verb, `upgrade`, changes the running system. It copies the closure, sets
+  the system profile, runs `switch-to-configuration switch`, and probes. Apply
+  provisions. Publish builds closures. Reset is `incus rebuild <base-alias>`
+  plus `upgrade`.
 - Platform preseed is a separate deploy. Workload apply must not depend on a
   new host profile.
 - OCI images are pinned by digest and updated by Renovate. OCI is a separate
@@ -110,7 +112,7 @@ compute**. Do not split it by mutable versus immutable.
 
 This fleet is stateful, with one instance per service and no spare capacity.
 The model is **in-place switch with an accepted service gap**. It makes no
-zero-downtime claim. `switch-to-configuration` restarts changed units; it is
+zero-downtime claim. `switch-to-configuration` restarts changed units. It is
 not a transaction. The health probe plus the previous generation is the
 recovery path.
 
@@ -133,21 +135,21 @@ recovery path.
 
 **E1 (must). Per-workload identity, no shared key.**
 Every secret-bearing workload has its own age identity on its own volume. No
-other workload shell can read it. No key is shared between workloads, and no
+other workload shell can read it. No key is shared between workloads. No
 shared key is bind-mounted from the host. `sops-nix` decrypts payloads into the
-guest's tmpfs. The private key is plaintext at rest on the workload volume;
-this is accepted. The project certificate can attach volumes in its projects;
-that is trusted CI, not application isolation.
+guest's tmpfs. The private key is plaintext at rest on the workload volume.
+This is accepted. The project certificate can attach volumes in its projects.
+That is trusted CI, not application isolation.
 
 **E2 (must). Durable state is declared, never implicit.**
 Every path that survives a root replacement is a custom volume or a declared
-host bind. `/mnt/storage` is a host bind today; whether it moves to Incus
+host bind. `/mnt/storage` is a host bind today. Whether it moves to Incus
 volumes is open. The allowed bind roots are `/mnt/storage/mediacenter`,
-`/mnt/storage/hyshka`, and `/mnt/storage/immich`.
-Every volume sets `lifecycle.prevent_destroy` and has a decommission change that
-removes guard and volume together. Pin uid/gid where durable data exists.
-Container root is not mapped to host root. The host-side idmap that owns shifted
-volumes is stable across rebuild, recreate, and restore.
+`/mnt/storage/hyshka`, and `/mnt/storage/immich`. Every volume sets
+`lifecycle.prevent_destroy` and has a decommission change that removes guard
+and volume together. Pin uid and gid where durable data exists. Container root
+is not mapped to host root. The host-side idmap that owns shifted volumes is
+stable across rebuild, recreate, and restore.
 
 ### Activation
 
@@ -155,23 +157,23 @@ volumes is stable across rebuild, recreate, and restore.
 A base rebuild or a closure switch never touches tofu. Name, devices, volumes,
 network identity, and the idmap survive. The instance references a stable base
 alias, never a fingerprint. Tofu declares no NixOS artifact revision, so a
-workload change produces an empty plan. `/nix` is not durable: it is rebuilt
+workload change produces an empty plan. `/nix` is not durable. It is rebuilt
 from the closure. Durable state is only what E2 declares. OCI instances carry a
-pinned digest and ignore it after create. No provider provisioners, no
-boot-time key generation, and no state edits during an update.
+pinned digest and ignore it after create. There are no provider provisioners,
+no boot-time key generation, and no state edits during an update.
 
 **E4 (must). One activation verb, explicit activation.**
 `nix run .#upgrade <name>` is the only path that changes the running system. It
 copies the closure, sets `/nix/var/nix/profiles/system`, runs
 `switch-to-configuration switch`, and probes a declared health signal. Run it
-deliberately, one workload at a time, leaf workloads before ingress. Rollback
-selects the previous generation by resolved toplevel path and is supported only
-for schema-compatible changes. Reset is `incus rebuild <base-alias>` plus
-`upgrade`, not a second activation verb. There are no Incus snapshots. A
-workload that changes schema must stay backward-compatible for one release, or
-fix forward under the migration policy. Secrets rotate through a new closure.
-OCI ciphertext rotates on its volume. No converge path (`nixos-rebuild`,
-`autoUpgrade`, comin) exists.
+deliberately, one workload at a time, with leaf workloads before ingress.
+Rollback selects the previous generation by resolved toplevel path. Rollback is
+supported only for schema-compatible changes. Reset is
+`incus rebuild <base-alias>` plus `upgrade`, not a second activation verb.
+There are no Incus snapshots. A workload that changes schema must stay
+backward-compatible for one release or fix forward under the migration policy.
+Secrets rotate through a new closure. OCI ciphertext rotates on its volume. No
+converge path exists. That includes `nixos-rebuild`, `autoUpgrade`, and comin.
 
 ### Foundation and topology
 
@@ -181,19 +183,19 @@ Platform is host preseed or a dedicated platform root applied with an admin
 credential. Workload stacks contain no platform resources and hold no admin
 credential. CI uses one project-scoped certificate. That certificate is
 trusted, not a boundary. Proxy devices and lab-ai char devices are
-trusted-certificate capabilities, constrained by static assertions and review.
+trusted-certificate capabilities. Static assertions and review constrain them.
 
 **E6 (should). One ingress per host, declared in Nix.**
 Declare routes in the Caddy workload's Nix config, not during activation. A
-route change rebuilds Caddy and restarts it; that is accepted and low
+route change rebuilds Caddy and restarts it. That is accepted and low
 frequency. Put workload metadata in a plain attrset that Caddy can import
-without the workload closure, so a workload change does not change Caddy's closure.
-Do not commit a second generated manifest. Caddy on each host reaches workloads
-over the local bridge. HTTP workloads publish no host ports; non-HTTP protocols
-are declared exceptions. Health checks are observability; they do not drain a
-single upstream and do not trigger rollback. `upgrade` owns the probe that
-decides rollback. `starship` needs an ingress workload. The same wildcard name
-covers both hosts; each Caddy issues and stores its own certificate.
+without the workload closure. Then a workload change does not change Caddy's
+closure. Do not commit a second generated manifest. Caddy on each host reaches
+workloads over the local bridge. HTTP workloads publish no host ports. Non-HTTP
+protocols are declared exceptions. Health checks are observability. They do not
+drain a single upstream and do not trigger rollback. `upgrade` owns the probe
+that decides rollback. `starship` needs an ingress workload. The same wildcard
+name covers both hosts. Each Caddy issues and stores its own certificate.
 
 **E7 (should). One credential set until there is a reason to split.**
 Use one tofu root, one state key, one runner unit, and one restricted
@@ -204,13 +206,13 @@ certificate trusted on both hosts. Full details and split triggers are in
 
 **E8 (must). Publish owns workload closures; tofu declares none.**
 Publish builds `incusConfigurations.<name>.config.system.build.toplevel`, copies
-it to the signed cache, and records the toplevel and git revision. Tofu declares
-no per-workload `incus_image`, no `var.image_files`, and no NixOS artifact
-revision. Apply builds nothing and stays cheap; it never builds or realizes a
-closure. The generic base image is a platform artifact, published before
-instance create; tofu references its stable alias. OCI images stay in the
-upstream registry, pinned by digest. They are not built or published by this
-pipeline. The digest is workload metadata; tofu ignores it after creation.
+it to the signed cache, and records the toplevel and git revision. Tofu
+declares no per-workload `incus_image`, no `var.image_files`, and no NixOS
+artifact revision. Apply builds nothing and stays cheap. It never builds or
+realizes a closure. The generic base image is a platform artifact, published
+before instance create. Tofu references its stable alias. OCI images stay in
+the upstream registry, pinned by digest. They are not built or published by
+this pipeline. The digest is workload metadata. Tofu ignores it after creation.
 
 ### Secrets in artifacts
 
@@ -226,25 +228,26 @@ outside this invariant.
 **E10 (must, only where used). OCI guest-decrypt, no CI decryption.**
 An OCI app that needs secrets gets ciphertext and its own private key on a
 volume, mounted read-only. Prefer a pinned static `sops` binary on a host-level
-read-only tools volume and `sops exec-file` or `sops exec-env`, with the argv in
-the `oci.entrypoint` string, for example
+read-only tools volume with `sops exec-file` or `sops exec-env`. Put the argv
+in the `oci.entrypoint` string, for example
 `/tools/sops exec-file --filename /run/app.conf /secrets/app.yaml /usr/bin/app`.
 Use a custom wrapper only when `sops exec-file` or `sops exec-env` cannot
 express the secret layout. A pinned derived image is the fallback only when the
-argv cannot be declared; that is a full image artifact per app and tag, so
-avoid it. One secret format: sops, the same as NixOS, so there is one decryptor.
-Bootstrap order is volume apply, key push, then instance create or rebuild. The
-secret volume is attached to one instance; the tools volume is shared read-only
-and holds no secrets. Per-instance idmap, no snapshots, no sops payload
-plaintext at rest, no CI decryption, no token bootstrap. Host LUKS is optional.
-Use this only when the app cannot run as a NixOS container; otherwise it stays
-NixOS and uses sops-nix.
+argv cannot be declared. That fallback is a full image artifact per app and
+tag, so avoid it. Use one secret format: sops, the same as NixOS, so there is
+one decryptor. Bootstrap order is volume apply, key push, then instance create
+or rebuild. The secret volume is attached to one instance. The tools volume is
+shared read-only and holds no secrets. Use per-instance idmap, no snapshots, no
+sops payload plaintext at rest, no CI decryption, and no token bootstrap. Host
+LUKS is optional. Use this only when the app cannot run as a NixOS container.
+Otherwise it stays NixOS and uses sops-nix.
 
 `readonly=true` is integrity, not confidentiality. With
-`security.nesting = true` the guest has CAP_SYS_ADMIN in its namespace, so
+`security.nesting = true` the guest has `CAP_SYS_ADMIN` in its namespace, so
 read-only is intent, not a boundary. OCI instances that mount a secret volume
-set nesting off. NixOS workloads with nested runtimes are separate; their
-nested containers must receive secrets as files, not podman environment values.
+set nesting off. NixOS workloads with nested runtimes are separate. Their
+nested containers must receive secrets as files, not podman environment
+values.
 
 ## Secret model
 
@@ -252,43 +255,44 @@ nested containers must receive secrets as files, not podman environment values.
 
 Three options were considered:
 
-- **Shared sops key in-guest** (today). One key decrypts every workload that
-  can reach another's ciphertext. Rejected as the target, kept only as debt.
-- **Plaintext secret volume materialized by CI** (earlier draft). Rejected. It
-  puts plaintext on the host, makes LUKS a boot dependency, moves decryption
-  into CI, and adds a sync step, manifest, renderer, hash markers, and a
-  stop-window on every rotation. It also needs a second writer for OCI.
-- **One sops recipient per workload, decrypt in-guest** (chosen). Ciphertext is
+- **Shared sops key in-guest, current state.** One key decrypts every workload
+  that can reach another's ciphertext. Rejected as the target and kept only as
+  debt.
+- **Plaintext secret volume materialized by CI, an earlier draft.** Rejected.
+  It puts plaintext on the host, makes LUKS a boot dependency, and moves
+  decryption into CI. It adds a sync step, manifest, renderer, hash markers,
+  and a stop-window on every rotation. It also needs a second writer for OCI.
+- **One sops recipient per workload, decrypt in-guest.** Chosen. Ciphertext is
   in the workload closure built from git. The private key lives on the
   workload's own volume. `sops-nix` keeps templates, permissions, and binary
-  payloads. CI never decrypts. Rotation is a new closure and an `upgrade`, which
-  the fleet already does.
+  payloads. CI never decrypts. Rotation is a new closure and an `upgrade`. The
+  fleet already does this.
 
-The chosen model costs a one-time identity bootstrap per workload and makes
-NixOS secret rotation ride the publish pipeline. A NixOS secret-only change
-touches no tofu plan because tofu never sees the ciphertext; it changes one
-closure and one `upgrade`.
+The chosen model costs a one-time identity bootstrap per workload. It also
+makes NixOS secret rotation ride the publish pipeline. A NixOS secret-only
+change touches no tofu plan because tofu never sees the ciphertext. It changes
+one closure and one `upgrade`.
 
 ### Delivery in NixOS containers and VMs
 
-- `sops-nix` decrypts at activation into `/run/secrets` (tmpfs).
+- `sops-nix` decrypts at activation into `/run/secrets`, which is tmpfs.
 - The age identity lives on the workload's own `/persist` volume at
   `/persist/etc/sops/age.key`. A workload without one gets a `<name>-persist`
-  volume first; the path is the same everywhere.
+  volume first. The path is the same everywhere.
 - The file is mode `0400` on a writable volume.
-- Do not use the SSH host key: containers run no sshd, and rotating SSH must
-  not break decryption. The VM reads the same path; `/persist` is in its initrd.
+- Do not use the SSH host key. Containers run no sshd, and rotating SSH must not
+  break decryption. The VM reads the same path. `/persist` is in its initrd.
 - The encrypted sops file is in the workload closure, built from git.
 
 ### Delivery in OCI
 
 OCI has no sops agent, so it is **secret-free by default**. An OCI app that
 needs secrets follows E10. Generate and push the key locally, exactly as for
-NixOS; CI never sees it. Because `oci.entrypoint` replaces the image entrypoint
+NixOS. CI never sees it. Because `oci.entrypoint` replaces the image entrypoint
 and command, the entrypoint string carries the decryptor and the original argv.
 `byparr` holds no secrets and is the current example.
 
-OCI rotation is not a closure rebuild: update the ciphertext on the secret
+OCI rotation is not a closure rebuild. Update the ciphertext on the secret
 volume, then restart the app. The open question is whether CI or the operator
 writes that volume.
 
@@ -298,14 +302,15 @@ Generate the key **outside CI**:
 
 1. `age-keygen` creates the keypair on the operator workstation.
 2. Attach the workload's `/persist` volume. The workloads without one get it in
-   a single prep merge: volume and device are hot-added, so no image changes.
+   a single prep merge. The volume and device are hot-added, so no image
+   changes.
 3. `incus file push --mode 0400` the private key into the **running** instance
-   at `/persist/etc/sops/age.key`, then verify `stat` shows `0 0 400` in the
-   guest. Do not use `incus storage volume file push`: on a shifted volume it
-   can leave the file owned by an unmapped id. The operator holds Incus access;
+   at `/persist/etc/sops/age.key`. Then verify `stat` shows `0 0 400` in the
+   guest. Do not use `incus storage volume file push`. On a shifted volume it
+   can leave the file owned by an unmapped id. The operator holds Incus access.
    CI is not involved.
 4. Commit the age recipient, the re-encrypted sops files, and the key path in
-   one merge. The private key never enters git, tofu state, or CI, and the flip
+   one merge. The private key never enters git, tofu state, or CI. The flip
    must not land before the key is on the volume.
 
 The workload can then be created or rebuilt and reads the key at activation.
@@ -326,23 +331,23 @@ restart the app. CI never holds a sops key in either path.
 ### Recovery
 
 The persist volumes are custom volumes and hold the identity. Restic covers the
-`default` pool on `tiny1`; it does not cover `starship` yet. The restore drill
+`default` pool on `tiny1`. It does not cover `starship` yet. The restore drill
 must restore one key volume, decrypt that workload's sops file, and start the
 workload. If both the volume and restic are lost, re-key and re-encrypt. That
 is accepted.
 
 ### Trust boundary
 
-- **Application compromise** (the common case): a workload shell must not read
-  another workload's secrets. The per-workload key and its volume limit
-  damage to one workload. This is what E1 buys.
-- **Host root**: trusted. It can enter a namespace, read `/run/secrets` and the
+- **Application compromise**, the common case. A workload shell must not read
+  another workload's secrets. The per-workload key and its volume limit damage
+  to one workload. This is what E1 buys.
+- **Host root.** Trusted. It can enter a namespace, read `/run/secrets` and the
   VM's tmpfs, read every key volume, and decrypt. That is break-glass and
   recovery. The claim is "no sops payload plaintext at rest on the host", not
   "no plaintext on the host".
-- **CI**: trusted. The project certificate can mutate its projects. Repository
+- **CI.** Trusted. The project certificate can mutate its projects. Repository
   access is the trust boundary.
-- **Disk theft**: low priority. The host SSH key is plaintext on the root disk
+- **Disk theft.** Low priority. The host SSH key is plaintext on the root disk
   and decrypts host sops files. Per-workload keys on volumes add no exposure
   beyond that.
 
@@ -352,12 +357,12 @@ key is used locally for `identity` and rotation commits.
 ### Disk encryption (optional)
 
 LUKS is optional and out of scope for the secret model. If you adopt it, scope
-it to the pool that holds identity and application volumes; do not assume
+it to the pool that holds identity and application volumes. Do not assume
 `/var/lib/incus` is the only data path. Back up the header with
 `cryptsetup luksHeaderBackup`. Use PCR 7 or a signed TPM policy. PCR 11 is not
-measured on `tiny1` (systemd-boot) and changes every generation on `starship`
-(lanzaboote), so it cannot be the unattended-boot policy. No unattended boot
-dependency on a recovery key.
+measured on `tiny1` with systemd-boot. It changes every generation on `starship`
+with lanzaboote, so it cannot be the unattended-boot policy. Do not make
+unattended boot depend on a recovery key.
 
 ## Activation and artifacts
 
@@ -368,7 +373,7 @@ contains a shell, the Nix store client (`nix`, `nix-store`, `nix-env`) at a
 fixed path outside `/run/current-system`, the Incus integration, and no
 workload. The store client is a GC root, so a switch that replaces the system
 profile does not remove the tool needed for the next import. No sshd, no
-`nixos-rebuild`, no switch binary. The base is updated rarely; a base update is
+`nixos-rebuild`, no switch binary. The base is updated rarely. A base update is
 a platform event: rebuild the base, re-push closures, switch, probe.
 
 ### Closure output
@@ -381,8 +386,8 @@ content-addressed, so `conformance` can compare it exactly.
 Publish builds the toplevel from the flake, copies the closure to the signed
 cache, skips unchanged closures, and records the toplevel and git revision. The
 cache is read-only to guests. Retention is N closures plus the previous
-generation in the guest; the exact N and GC policy are open. No per-workload
-images, no aliases, no `user.artifact.rev`.
+generation in the guest. The exact N and GC policy are open. Publish creates no
+per-workload images, no aliases, and no `user.artifact.rev`.
 
 ### Transport and activation
 
@@ -397,26 +402,26 @@ images, no aliases, no `user.artifact.rev`.
    generation by resolved toplevel path and switch, or re-push it if it is
    gone.
 
-`switch-to-configuration` does not set the profile; step 4 is explicit. It is
+`switch-to-configuration` does not set the profile. Step 4 is explicit. It is
 not a transaction. A failed switch can leave the running system mixed and the
 profile pointing at the new generation. The probe plus the previous generation
 is the recovery path, not a transaction.
 
 ### Failure behavior
 
-- **Import fails:** the old system runs; retry or fix the artifact.
+- **Import fails:** the old system runs. Retry or fix the artifact.
 - **Switch fails part-way:** the running system may be mixed. Re-run the switch,
   or select the previous generation and switch.
-- **Health fails:** select the previous generation and switch; re-push if it is
+- **Health fails:** select the previous generation and switch. Re-push if it is
   gone. Do not roll back data automatically.
-- **Base rebuild:** `/nix` and generations are gone; re-push the desired closure
+- **Base rebuild:** `/nix` and generations are gone. Re-push the desired closure
   and switch. Volumes survive.
-- **Cache unavailable:** no new activation; the running system stays. Rebuild
+- **Cache unavailable:** no new activation. The running system stays. Rebuild
   from the recorded git revision.
 
 ### Recovery
 
-1. `incus rebuild <base-alias> <name>` restores the generic base; instance
+1. `incus rebuild <base-alias> <name>` restores the generic base. Instance
    config, devices, volumes, and idmap stay.
 2. `upgrade` copies the desired closure and switches.
 3. Probe health.
@@ -425,13 +430,13 @@ is the recovery path, not a transaction.
 ### OCI
 
 Pin OCI images by digest and let Renovate bump the digest. Use a Renovate regex
-manager with the Docker datasource and `currentDigest`; a tag is optional. Do
+manager with the Docker datasource and `currentDigest`. A tag is optional. Do
 not use `latest` or a mutable tag.
 
 `upgrade` uses the same rebuild verb when `incus rebuild` accepts an OCI digest
 source. If it does not, import the digest into the project image store and
-rebuild from the fingerprint, or accept tofu replacement as the documented OCI
-exception. Test this before migrating OCI workloads.
+rebuild from the fingerprint. Alternatively accept tofu replacement as the
+documented OCI exception. Test this before migrating OCI workloads.
 
 ### Activation on main
 
@@ -443,38 +448,38 @@ probe stops that tier and rolls back that workload if the change is
 schema-compatible. Re-running resumes. There is no wave state store.
 
 Every merge to `main` that changes a closure activates the fleet after publish.
-`flake.lock` PRs are hand-merged; the merge is the fleet rollout gate. `hold`
+`flake.lock` PRs are hand-merged. The merge is the fleet rollout gate. `hold`
 is the per-workload escape hatch for a maintenance window.
 
 `forgejo` currently runs on `tiny1`. Upgrading it can drop runner log
 visibility while the job continues. The target moves Forgejo to the `scadrial`
 control plane to remove that self-dependency. Until then, accept the visibility
-gap; do not add pipeline machinery for it.
+gap. Do not add pipeline machinery for it.
 
 ### CI triggers
 
-`tofu-apply` watches every path the tofu apps consume; its `paths` list is the
+`tofu-apply` watches every path the tofu apps consume. Its `paths` list is the
 source of truth. `infra/config.nix` applies every overlay to every workload, so
 an `overlays/` change is already a fleet-wide closure change. `tofu-validate`
-runs on every pull request; it is credentialless and cheap.
+runs on every pull request. It is credentialless and cheap.
 
 ### Concurrency
 
 One concurrency group covers CI apply, publish, and upgrade. It does not cover
 an operator running `nix run .#upgrade` locally. Single-operator discipline is
-the control; do not claim the CI group prevents local races.
+the control. Do not claim the CI group prevents local races.
 
 ### Retention and disk budget
 
 N closures per project in the cache plus the previous generation in each guest.
 The base image is retained. Publish records the closure size. The budget is the
 cache retention times the sum of closure sizes, plus the base images. Check
-free space before a full cache population; a full cache fails activation.
+free space before a full cache population. A full cache fails activation.
 
 ### Migrations
 
 There are no Incus snapshots. A schema-changing workload must stay
-backward-compatible for one release, or follow the chosen migration policy in
+backward-compatible for one release or follow the chosen migration policy in
 [Open questions](#open-questions). Rollback to the previous generation is
 supported only when the old schema is still readable. Everything else is
 fix-forward.
@@ -484,10 +489,10 @@ fix-forward.
 ### Tofu state and certificates
 
 Use one tofu root and one state key for every workload. Trust one project-scoped
-certificate on both hosts, scoped to the lab projects each host preseed declares
-(`lab-default` plus `lab-gpu` on `tiny1` and `lab-ai` on `starship`). The
-certificate cannot touch platform resources or another project. That scope
-limits accidents; it is not a boundary against trusted CI. VMs live in the same
+certificate on both hosts. Scope it to the lab projects each host preseed
+declares: `lab-default` plus `lab-gpu` on `tiny1` and `lab-ai` on `starship`.
+The certificate cannot touch platform resources or another project. That scope
+limits accidents. It is not a boundary against trusted CI. VMs live in the same
 root and use the same certificate.
 
 Split into per-stack roots, keys, and runners only when one of these appears: a
@@ -496,36 +501,36 @@ second operator, an untrusted CI consumer, or a measured blast radius.
 `lab-gpu` provides the GPU device allowlist and keeps GPU attachment away from
 `lab-default`. That is resource isolation, not domain aesthetics. Keep it while
 a GPU workload exists. Merge it only if the device moves and the restriction
-stops buying anything. Only `tiny1` preseeded it once `ai` left; an empty
+stops buying anything. Only `tiny1` preseeded it once `ai` left. An empty
 project carries grants for no workload and widens the host certificate for
 nothing.
 
 `lab-ai` carries `/dev/kfd` for ROCm and exists only on `starship`. `unix-char`
 has no path scoping, a restricted disk source must be a directory, and a bound
-device node would still miss the device cgroup allow, so the char-device grant
-cannot be narrowed below a project. Keep it on one workload.
+device node would still miss the device cgroup allow. The char-device grant
+therefore cannot be narrowed below a project. Keep it on one workload.
 
 ### Project restrictions
 
 These limit accidental blast radius. The certificate is trusted.
 
-- `restricted.devices.disk.paths` must list the exact bind roots
-  (`/mnt/storage/mediacenter`, `/mnt/storage/hyshka`,
-  `/mnt/storage/immich`), never `/mnt/storage` itself.
-  When a host has no host binds, set `restricted.devices.disk` to `managed` or
-  `block`; `allow` with an empty path list allows every path. Move the `storage`
-  pool to a snapraid-covered path so a project certificate cannot read it
-  through a media bind.
+- `restricted.devices.disk.paths` must list the exact bind roots:
+  `/mnt/storage/mediacenter`, `/mnt/storage/hyshka`, and
+  `/mnt/storage/immich`. Never list `/mnt/storage` itself. When a host has no
+  host binds, set `restricted.devices.disk` to `managed` or `block`. `allow`
+  with an empty path list allows every path. Move the `storage` pool to a
+  snapraid-covered path so a project certificate cannot read it through a media
+  bind.
 - `restricted.devices.proxy = allow` lets a project certificate create proxy
-  devices. Keep it: samba, forgejo SSH, ntfy, and ingress need proxy devices,
+  devices. Keep it. samba, forgejo SSH, ntfy, and ingress need proxy devices,
   and workload networking stays in the instance config. Add a Nix assertion and
-  review rule: no `bind=instance`, no `unix:` listen or connect, and only the
-  declared TCP/UDP ports. This is a mistake detector, not a boundary. Remove
-  per-app proxies as ingress consolidates.
+  review rule. Forbid `bind=instance` and `unix:` listen or connect, and allow
+  only the declared TCP and UDP ports. This is a mistake detector, not a
+  boundary. Remove per-app proxies as ingress consolidates.
 - `restricted.devices.unix-char = allow` on `lab-ai` is required for
   `/dev/kfd`. Incus' physical GPU device passes `/dev/dri`, not `/dev/kfd`. A
-  `disk` bind is not an option: a restricted source must be a directory, and the
-  device cgroup denies a node mounted that way. Keep the grant on the
+  `disk` bind is not an option. A restricted source must be a directory, and
+  the device cgroup denies a node mounted that way. Keep the grant on the
   single-workload project, and assert that the only char device is `/dev/kfd`.
 - `restricted.containers.lowlevel` stays blocked. `raw.idmap` is validated
   against `restricted.idmap.uid/gid`, so per-workload media gid mapping needs
@@ -548,11 +553,11 @@ These limit accidental blast radius. The certificate is trusted.
 
 `validate` runs `tofu validate` and evaluates workload configurations with
 `nix eval`. It does not build closures. A build failure lands on main after
-merge; that is accepted.
+merge. That is accepted.
 
 Default PR jobs are credentialless. The opt-in plan job runs PR code with the
 project certificate and state key. It can mutate `lab-default`, `lab-gpu`, and
-`lab-ai`; repository access is the trust boundary. Use `-refresh=false`. The
+`lab-ai`. Repository access is the trust boundary. Use `-refresh=false`. The
 provider still configures a remote, so the certificate is required.
 
 CI never holds a sops key. Per-stack runner units are not required. Split
@@ -560,10 +565,10 @@ runners when a second operator or untrusted contributor appears.
 
 ## Conformance checks
 
-`validate` on PRs is the only automated gate. `nix run .#conformance` is a manual
-done check, not a regression test. Static rules that can fail before mutation
-are Nix assertions and tofu `precondition` blocks. Everything else needs
-operator access.
+`validate` on PRs is the only automated gate. `nix run .#conformance` is a
+manual done check, not a regression test. Static rules that can fail before
+mutation are Nix assertions and tofu `precondition` blocks. Everything else
+needs operator access.
 
 | Where | Access | Checks |
 | --- | --- | --- |
@@ -573,7 +578,7 @@ operator access.
 
 E9 is not statically enforceable. A secret can be pasted into any Nix string,
 `file.content`, or `environment.*`. The static pass and code review are mistake
-detectors; no tool here proves the absence of plaintext.
+detectors. No tool here proves the absence of plaintext.
 
 The live check reads the certificate trust list and inspects across projects.
 Run it with operator or admin access, not the CI certificate.
@@ -592,9 +597,9 @@ date. Declare exemptions in the workload module, with a reason and
 | `caddy` | E6 | Owns 80 and 443 by definition | never |
 
 `/mnt/storage` is a platform-level E2 exception, not a per-workload exemption.
-`scadrial` services and host platform resources are out of scope. Nested runtimes
-inside a workload are in scope as part of it; their secrets must be files, not
-podman environment values.
+`scadrial` services and host platform resources are out of scope. Nested
+runtimes inside a workload are in scope as part of it. Their secrets must be
+files, not podman environment values.
 
 ## Known gaps
 
@@ -603,15 +608,15 @@ The tree does not match the target yet.
 ### Security and platform
 
 - Container root is not mapped to host root. The profiles carry no `raw.idmap`
-  and no `security.nesting`; the idmap base is fixed at `1000000`.
+  and no `security.nesting`. The idmap base is fixed at `1000000`.
 - Per-instance `raw.idmap` maps only the durable ids: `13000` for the shared
   media gid and the media-arr uids. `immich` maps `both 999 999`. Keep every
   entry inside `restricted.idmap.uid/gid`.
-- `security.nesting` is per instance, not on the profile: `forgejo`,
+- `security.nesting` is per instance, not on the profile. `forgejo`,
   `media-arr`, `openchamber`, and `silverbullet` need it for a nested procfs.
 - `security.idmap.isolated` is still settable through the restricted
-  certificate and would move the base on recreate or restore, leaving shifted
-  volumes unmapped. Keep it unset; the base mechanism is in
+  certificate. It would move the base on recreate or restore, leaving shifted
+  volumes unmapped. Keep it unset. The base mechanism is in
   `docs/decisions.md`.
 - The restricted certificate can still add `raw.idmap` inside the allowlist.
   The allowlist and the pinned ids are the control, not the certificate.
@@ -619,7 +624,7 @@ The tree does not match the target yet.
   with `/mnt/storage`, which contains the `storage` pool at
   `/mnt/storage/incus`. Narrow it to the bind roots and move the pool to a
   snapraid-covered path.
-- `starship` `lab-default` and `lab-ai` use `managed`; keep them there while
+- `starship` `lab-default` and `lab-ai` use `managed`. Keep them there while
   they have no host binds. Never leave `allow` with an empty path list, which
   allows every host path.
 - The planned narrow allowlist must include `/mnt/storage/immich`. Narrowing
@@ -637,9 +642,9 @@ The tree does not match the target yet.
 ### Artifacts and activation
 
 - Per-workload `incus_image` resources, `var.image_files`, and image GC roots
-  are still in tofu and the flake; apply still builds images. Publish builds
-  closures, not yet implemented. `incusConfigurations` now exists for the eval
-  gate.
+  are still in tofu and the flake. Apply still builds images. Publish builds
+  closures and is not yet implemented. `incusConfigurations` now exists for the
+  eval gate.
 - `incus_instance.image` still references the image fingerprint, so an image
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.
@@ -650,24 +655,24 @@ The tree does not match the target yet.
 - The cache, signing key, retention, and GC do not exist.
 - The LXC and VM base images do not exist.
 - The PR `nix eval` gate runs as a step in the `lint` job, not in the
-  `validate` job in the table above; that placement is a deviation from the CI
+  `validate` job in the table above. That placement is a deviation from the CI
   contract. PR validation evaluates every host, home, and workload
   configuration.
-- OCI images are tag-pinned; Renovate can add digests, but the Incus digest
+- OCI images are tag-pinned. Renovate can add digests, but the Incus digest
   path is untested. `byparr` is the only OCI workload and stays hand-written
   Terranix.
 - `incus rebuild` with an OCI digest source is not tested.
-- `ai`, `openchamber`, and `ntfy` publish host ports; `starship` has no ingress.
-- `prevent_destroy` guards make `destroy` fail by design, and no decommission
-  app exists.
+- `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
+- `prevent_destroy` guards make `destroy` fail by design. No decommission app
+  exists.
 - `forgejo` still runs on `tiny1`. Moving it to `scadrial` is the target.
 
 ### Identity and secrets
 
-- `.sops.yaml` has one age rule per workload; host rules still keep PGP. About
+- `.sops.yaml` has one age rule per workload. Host rules still keep PGP. About
   twenty blocks is enough to justify generating and drift-checking the file.
-- The OCI `sops exec-file`/`exec-env` tools volume and wrapper fallback do not
-  exist.
+- The OCI `sops exec-file` and `sops exec-env` tools volume and the wrapper
+  fallback do not exist.
 - `openchamber` persists a Forgejo token and an SSH private key in plaintext on
   `/persist`. This is application-generated state, outside E9, but it means the
   host holds plaintext at rest. Accept or remove the persistence.
@@ -685,15 +690,15 @@ The tree does not match the target yet.
 
 These are acceptance tests for the closure path.
 
-1. `system.installer.channel.enable = false` on a disposable closure; expect
+1. `system.installer.channel.enable = false` on a disposable closure. Expect
    `switch-to-configuration` exit 0.
-2. VM base: qcow2 base, copy a closure, switch, reboot; expect the new
+2. VM base: qcow2 base, copy a closure, switch, reboot. Expect the new
    toplevel.
-3. Cache: `file://` with `?compression=zstd`, signed, GC'd on `tiny1`;
-   `nix copy` from both hosts.
-4. Tofu: base alias plus `ignore_changes`; no per-workload `incus_image`; a
+3. Cache: `file://` with `?compression=zstd`, signed, and GC'd on `tiny1`.
+   Run `nix copy` from both hosts.
+4. Tofu: base alias plus `ignore_changes`, no per-workload `incus_image`. A
    closure change produces an empty plan.
-5. PR gate: `nix eval`/`validate` without building a closure.
+5. PR gate: `nix eval` and `validate` without building a closure.
 6. `conformance`: `/run/current-system` equals the expected toplevel.
 7. Recovery and rollback drills on one leaf, then one stateful service.
 
@@ -702,8 +707,8 @@ These are acceptance tests for the closure path.
 - CAPN, Kubernetes, Nomad, or Colmena for roughly twenty single-instance
   services.
 - `bootc` or ostree inside LXC.
-- A second activation path (`nixos-rebuild`, `nixos autoUpgrade`, comin, or
-  any converge loop) beside `upgrade`.
+- A second activation path beside `upgrade`, such as `nixos-rebuild`,
+  `nixos autoUpgrade`, comin, or any converge loop.
 - Incus snapshots or a snapshot manager.
 - Per-workload images.
 - Host nftables DNAT or host Caddy for workload ports. Proxy devices stay in

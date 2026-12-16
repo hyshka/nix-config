@@ -1,116 +1,118 @@
 # Decisions
 
-One line per settled choice, newest last. Record the choice and the reason;
-details live in the linked doc.
+One entry per settled choice, newest last. Record the choice and the
+reason. Put details in the linked doc.
 
-- **2025-01:** Use cosmere worlds for baremetal host names.
+- **2025-01:** Use Cosmere worlds for baremetal host names.
   <https://stormlightarchive.fandom.com/wiki/Cosmere#Worlds>
-- **2026-10:** Platform resources (networks, pools, profiles, restricted
-  projects) live in host `virtualisation.incus.preseed`; OpenTofu never manages
-  them.
-- **2026-10:** Split workloads into restricted Incus projects by domain
-  (`lab-default`, `lab-gpu`); the certificate is scoped to limit accidents.
-- **2026-10:** CI applies on merge to `main` with a project-scoped certificate;
-  no manual apply.
-- **2026-10:** Address workloads as `<name>.incus` over DHCP; avoid static
+- **2026-10:** Platform resources live in host `virtualisation.incus.preseed`.
+  These are networks, pools, profiles, and restricted projects. OpenTofu never
+  manages them.
+- **2026-10:** Split workloads into the restricted Incus projects `lab-default`
+  and `lab-gpu` by domain. The certificate is scoped to limit accidents.
+- **2026-10:** CI applies on merge to `main` with a project-scoped certificate.
+  Do not apply manually.
+- **2026-10:** Address workloads as `<name>.incus` over DHCP. Avoid static
   addresses.
-- **2026-11:** Identity comes from config, not persisted runtime state;
-  perlless/userborn, pin uid/gid only where durable data exists.
-- **2026-11:** Workload state lives in Incus volumes; use `/persist` when a
+- **2026-11:** Identity comes from config, not from persisted runtime state.
+  Use perlless and userborn. Pin uid and gid only where durable data exists.
+- **2026-11:** Workload state lives in Incus volumes. Use `/persist` when a
   workload has several state directories.
 - **2026-11:** `scadrial` runs the mainline kernel and hosts the control plane
-  outside the CI root; it runs no Incus or home-manager.
-- **2026-11:** OpenTofu state is on the `tiny1` SeaweedFS service, not inside a
-  workload or the CI root, which the root can replace.
+  outside the CI root. It runs no Incus or home-manager.
+- **2026-11:** OpenTofu state is on the `tiny1` SeaweedFS service. It is not
+  inside a workload or the CI root, which the root can replace.
 - **2026-11:** `scadrial` issues per-host certificates with the Cloudflare DNS
-  challenge; the public zone points only at tailnet addresses.
-- **2026-11:** The `hyshka.com` zone stays hand-edited in Cloudflare; the
+  challenge. The public zone points only at tailnet addresses.
+- **2026-11:** The `hyshka.com` zone stays hand-edited in Cloudflare. The
   control plane must not depend on what CI can change.
-- **2026-11:** `pkgs/caddy-cloudflare` pins Caddy and its plugin tree; following
+- **2026-11:** `pkgs/caddy-cloudflare` pins Caddy and its plugin tree. Following
   nixpkgs broke on every Caddy bump.
-- **2026-11:** Flake inputs update through the weekly workflow, not Renovate,
-  because Renovate cannot attach compare links for branch-tracked inputs.
-- **2026-11:** Lint and validate read GitHub anonymously; a token is worse than
+- **2026-11:** Flake inputs update through the weekly workflow, not Renovate.
+  Renovate cannot attach compare links for branch-tracked inputs.
+- **2026-11:** Lint and validate read GitHub anonymously. A token is worse than
   none for these jobs.
 - **2026-11:** The workload target, invariants, and exemptions live in
-  `docs/plans/end-state.md`; state every new workload against it.
-- **2026-11:** Default PR jobs are credentialless; `tofu-plan` is the opt-in
+  `docs/plans/end-state.md`. State every new workload against it.
+- **2026-11:** Default PR jobs are credentialless. `tofu-plan` is the opt-in
   trust decision.
-- **2026-11:** Remove `raw.idmap = "both 0 0"`; until it is gone a workload
+- **2026-11:** Remove `raw.idmap = "both 0 0"`. Until it is gone, a workload
   shell is host root.
 - **2026-11:** NixOS secrets are sops-in-guest with one age identity per
-  workload on its own volume; CI holds no key.
-- **2026-11:** OCI secrets use guest-decrypt with the workload's own key; no CI
-  decryption and no per-app image build.
-- **2026-11:** Identity keys are generated outside CI; only the public recipient
-  is committed.
-- **2026-11:** LUKS is optional disk-theft defense, not a dependency of secret
-  delivery.
-- **2026-11:** One tofu root, one state key, and one restricted certificate
-  trusted on both hosts; split only for a second operator or untrusted CI.
-- **2026-11:** Activation is CD: a merge publishes and `upgrade` activates,
-  with `hold` per workload; a `flake.lock` merge is the rollout gate.
-- **2026-11:** Trust is stated by adversary: per-workload keys defend against
-  application compromise; host root and CI are trusted; the guarantee is no
+  workload on its own volume. CI holds no key.
+- **2026-11:** OCI secrets use guest-decrypt with the workload's own key. There
+  is no CI decryption and no per-app image build.
+- **2026-11:** Generate identity keys outside CI. Commit only the public
+  recipient.
+- **2026-11:** LUKS is an optional disk-theft defense, not a dependency of
+  secret delivery.
+- **2026-11:** Use one tofu root, one state key, and one restricted certificate
+  trusted on both hosts. Split only for a second operator or untrusted CI.
+- **2026-11:** Activation is CD. A merge publishes and `upgrade` activates, with
+  `hold` per workload. A `flake.lock` merge is the rollout gate.
+- **2026-11:** State trust by adversary. Per-workload keys defend against
+  application compromise. Host root and CI are trusted. The guarantee is no
   plaintext at rest.
-- **2026-11:** No Incus snapshots; schema changes are backward-compatible for
-  one release or fix-forward.
-- **2026-11:** `conformance` is a manual live check, not a PR gate; E9 is a
+- **2026-11:** Do not use Incus snapshots. Make schema changes
+  backward-compatible for one release or fix forward.
+- **2026-11:** `conformance` is a manual live check, not a PR gate. E9 is a
   review mistake detector, not a proof.
-- **2026-11:** Caddy stays a Nix configuration; a route change rebuilds and
+- **2026-11:** Caddy stays a Nix configuration. A route change rebuilds and
   restarts it.
-- **2026-11:** Workload identity lives at `/persist/etc/sops/age.key`, not the
-  SSH host key.
-- **2026-11:** Adopt the Incus-exec closure push for LXC and the VM: CI builds
-  the closure, publish caches it, `upgrade` switches in place. The root is
-  mutable and regenerable; `/nix` is not durable. See `docs/plans/end-state.md`.
-- **2026-11:** Reject per-workload images: `dir` has no optimized image volume,
-  the full image is unpacked every rebuild, and the fingerprint coupling
+- **2026-11:** Workload identity lives at `/persist/etc/sops/age.key`, not in
+  the SSH host key.
+- **2026-11:** Adopt the Incus-exec closure push for LXC and the VM. CI builds
+  the closure, publish caches it, and `upgrade` switches in place. The root is
+  mutable and regenerable. `/nix` is not durable. See
+  `docs/plans/end-state.md`.
+- **2026-11:** Reject per-workload images. `dir` has no optimized image volume,
+  the full image is unpacked on every rebuild, and the fingerprint coupling
   replaces the fleet. See `docs/plans/activation-models.md`.
-- **2026-12:** `scadrial` exports SD-card health only; its mainline kernel has no
-  `vcio`, so `vcgencmd get_throttled` cannot work there and throttling is not
-  tracked.
-- **2026-12:** Reject the srvos input; its server profile conflicts with the
+- **2026-12:** `scadrial` exports SD-card health only. Its mainline kernel has
+  no `vcio`, so `vcgencmd get_throttled` cannot work there and throttling is
+  not tracked.
+- **2026-12:** Reject the srvos input. Its server profile conflicts with the
   fleet and its useful defaults are a few local lines.
-- **2026-12:** Headless appliances run UTC; desktops keep `America/Edmonton`.
+- **2026-12:** Headless appliances run UTC. Desktops keep `America/Edmonton`.
 - **2026-12:** Hosts use userborn like the guests.
-- **2026-12:** The comment gate skips `.forgejo/workflows/**`: Renovate rewrites
-  the pinned-action version comments, which the diff gate would reject.
+- **2026-12:** The comment gate skips `.forgejo/workflows/**`. Renovate
+  rewrites the pinned-action version comments, which the diff gate would
+  reject.
 - **2026-12:** The Incus idmap base is a host property from
-  `users.users.root.subUidRanges`: a restricted project
-  refuses `security.idmap.base` and `security.idmap.size` at profile and
-  instance level. One `1000000:1000000000` window with
-  `security.idmap.isolated` unset fixes the base at `1000000` fleet-wide;
-  `isolated` is the only drift vector and must stay unset, because the
-  restricted certificate still permits it.
-- **2026-12:** Tofu validate runs on every PR: it is credentialless, and its
-  paths allowlist drifted from the evaluation graph twice (#100, #102; #103
-  duplicates #102). Apply keeps its filter so docs-only merges do not queue
+  `users.users.root.subUidRanges`. A restricted project refuses
+  `security.idmap.base` and `security.idmap.size` at profile and instance
+  level. One `1000000:1000000000` window with `security.idmap.isolated` unset
+  fixes the base at `1000000` fleet-wide. `isolated` is the only drift vector
+  and must stay unset, because the restricted certificate still permits it.
+- **2026-12:** Tofu validate runs on every PR. It is credentialless, and its
+  paths allowlist drifted from the evaluation graph twice (#100, #102). #103
+  duplicates #102. Apply keeps its filter so docs-only merges do not queue
   credential-bearing no-op applies.
 - **2026-12:** Keep `security.nesting` on `media-arr`, `silverbullet`,
-  `openchamber`, and `forgejo`: each mounts a fresh procfs in a nested
-  pid namespace, which the kernel blocks over LXC's masked `/proc`
-  without nesting's clean proc at `/dev/.lxc/proc`.
-- **2026-12:** Grant `unix-char` per project, not per path: `lab-ai` owns the
+  `openchamber`, and `forgejo`. Each mounts a fresh procfs in a nested pid
+  namespace, which the kernel blocks over LXC's masked `/proc` without
+  nesting's clean proc at `/dev/.lxc/proc`.
+- **2026-12:** Grant `unix-char` per project, not per path. `lab-ai` owns the
   ROCm `/dev/kfd` passthrough. Incus has no path-scoped `unix-char`, a
-  restricted disk source must be a directory, and a bound device node would miss
-  the device cgroup allow, so the grant cannot be narrowed below a project.
-  Preseed merges project config and never revokes a key: removing one is an
-  out-of-band `incus project unset` or a project delete.
-- **2026-12:** Workload identities live at `/persist/etc/sops/age.key`; a
+  restricted disk source must be a directory, and a bound device node would
+  miss the device cgroup allow, so the grant cannot be narrowed below a
+  project. Preseed merges project config and never revokes a key. Removing one
+  is an out-of-band `incus project unset` or a project delete.
+- **2026-12:** Workload identities live at `/persist/etc/sops/age.key`. A
   workload without `/persist` gets a persist volume. The operator pushes the
-  key into the running instance, not the volume API, so the owner always maps.
-- **2026-12:** One age recipient per workload in `.sops.yaml`; the operator age
+  key into the running instance, not through the volume API, so the owner
+  always maps.
+- **2026-12:** One age recipient per workload in `.sops.yaml`. The operator age
   key replaces PGP on workload files. Host rules keep PGP.
-- **2026-12:** A key rollout is a prep merge for the volume, an operator keygen,
-  then one flip merge that sets the key path and re-encrypts. The flip never
-  lands before the key exists.
-- **2026-12:** Syncthing runs as its own workload on the shared `hyshka` bind;
-  local uid/gid are not preserved, and Samba forces the workload's `syncthing`
+- **2026-12:** A key rollout is a prep merge for the volume, an operator
+  keygen, then one flip merge that sets the key path and re-encrypts. The flip
+  never lands before the key exists.
+- **2026-12:** Syncthing runs as its own workload on the shared `hyshka` bind.
+  Local uid and gid are not preserved. Samba forces the workload's `syncthing`
   user so both writers share one host id.
 - **2026-12:** OCI workloads are plain Terranix `resource.incus_instance`
-  blocks; the NixOS workload option stays NixOS-only.
+  blocks. The NixOS workload option stays NixOS-only.
 - **2026-12:** Pin every account that owns data outside the root to the uid it
   already has. A shifted owner is the idmap base plus the uid, and a config
   change replaces the instance and reallocates the rest. `sonarr`, `radarr`,
-  and `calibre-server` already take `config.ids.uids`; the rest are explicit.
+  and `calibre-server` already take `config.ids.uids`. The rest are explicit.
