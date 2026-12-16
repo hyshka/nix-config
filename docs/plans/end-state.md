@@ -227,9 +227,9 @@ outside this invariant.
 
 **E10 (must, only where used). OCI guest-decrypt, no CI decryption.**
 An OCI app that needs secrets gets ciphertext and its own private key on a
-volume, mounted read-only. Prefer a pinned static `sops` binary on a host-level
-read-only tools volume with `sops exec-file` or `sops exec-env`. Put the argv
-in the `oci.entrypoint` string, for example
+volume, mounted read-only. Prefer a pinned static `sops` binary on a
+per-(remote, project) read-only tools volume and `sops exec-file` or
+`sops exec-env`. Put the argv in the `oci.entrypoint` string, for example
 `/tools/sops exec-file --filename /run/app.conf /secrets/app.yaml /usr/bin/app`.
 Use a custom wrapper only when `sops exec-file` or `sops exec-env` cannot
 express the secret layout. A pinned derived image is the fallback only when the
@@ -642,9 +642,9 @@ The tree does not match the target yet.
 ### Artifacts and activation
 
 - Per-workload `incus_image` resources, `var.image_files`, and image GC roots
-  are still in tofu and the flake. Apply still builds images. Publish builds
-  closures and is not yet implemented. `incusConfigurations` now exists for the
-  eval gate.
+  are still in tofu and the flake. Apply still builds images and the static
+  `sops` tools binary. Publish builds closures and is not yet implemented.
+  `incusConfigurations` now exists for the eval gate.
 - `incus_instance.image` still references the image fingerprint, so an image
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.
@@ -671,8 +671,8 @@ The tree does not match the target yet.
 
 - `.sops.yaml` has one age rule per workload. Host rules still keep PGP. About
   twenty blocks is enough to justify generating and drift-checking the file.
-- The OCI `oci-tools-sops` tools volume exists for `lab-default`. No OCI
-  workload consumes it yet, and the wrapper fallback is not needed yet. The
+- The OCI `oci-tools-sops` tools volume exists for `tiny1`/`lab-default`. No
+  OCI workload consumes it yet, and the wrapper fallback is not needed yet. The
   operator writes ciphertext and restarts the instance.
 - `openchamber` persists a Forgejo token and an SSH private key in plaintext on
   `/persist`. This is application-generated state, outside E9, but it means the

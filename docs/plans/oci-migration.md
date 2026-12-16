@@ -57,12 +57,12 @@ adds podman, so removing it is mechanical.
     `/mnt/storage/mediacenter` stays bound at `/data`.
   - [x] Uid `999` and gid `13000` come from `oci.uid`/`oci.gid`, the volume
     root from `initial.uid`/`gid`/`mode`, and the mapping from `raw.idmap`.
-    `--umask=0002` has no Incus equivalent and the distroless image has no hook
-    to set one, so new files are `0644` and directories `0750`.
+    `BINDERY_DIR_MODE=inherit` with a host default ACL keeps new files `0664`
+    and directories `2775` despite the fixed `022` umask.
   - [x] `BINDERY_DOWNLOAD_ALLOW_LOOPBACK` and host networking are gone. The
     Prowlarr and download-client URLs are bindery database state, not Nix, so
-    the cutover re-points them at `prowlarr.incus`, `qbittorrent.incus`, and
-    `sabnzbd.incus` in the UI.
+    the cutover re-points the Prowlarr connection at `media-arr.incus:9696` and
+    the download clients at `media-download.incus:8080` and `:8085` in the UI.
   - [x] The `podman-bindery` unit, the `bindery` user, the tmpfiles rule, the
     `/var/lib/bindery` persistence entry, and the `8787` firewall entry are gone
     from `media-arr`; the Caddy upstream moved to `bindery.incus`.
@@ -101,8 +101,8 @@ adds podman, so removing it is mechanical.
 - [ ] **pinchflat** (`infra/pinchflat/`)
   - [ ] Upstream image, volume for `/config`, bind
     `/mnt/storage/mediacenter/media/youtube` at `/downloads`.
-  - [ ] Needs gid `13000` write access plus `umask 0002`. Same idmap friction as
-    bindery.
+  - [ ] Needs gid `13000` write access and group-writable files; use the same
+    default ACL and `inherit` directory mode as bindery.
   - [ ] Secret: one env file.
 
 ## Not candidates
@@ -279,27 +279,32 @@ one argv element, and sops takes the whole command as one argument. Nix's
 
 ### The E10 minimum
 
-1. **Tools volume, one per project.** Incus volumes are project-scoped, so
-   E10's "host-level" tools volume is one volume per lab project, not one per
-   host. `lab-default` has the first, in `infra/oci-tools/default.nix`, and
-   E10's wording now says per-project.
-   - One volume, `oci-tools-sops`, with `lifecycle.prevent_destroy` like every
-     other volume (E2). It holds no data and holds no secret, so a guard costs
-     nothing; a replacement is an explicit change, not an accident.
-   - One `file` block:
-     `source_path = builtins.unsafeDiscardStringContext (lib.getExe sops)`,
-     `target_path = "/sops"`, `mode = "0755"`. The volume is unshifted: guests
-     mount it read-only, and mode `0755` runs even if the upload lands on an
-     unmapped id in the guest.
+1. **Tools volume, one per (remote, project).** Incus volumes are scoped to a
+   project on one remote, so E10's "host-level" tools volume is one volume per
+   (remote, project). `tiny1`/`lab-default` has the first, `oci-tools-sops` in
+   `infra/oci-tools/default.nix`. Resource addresses are global, so a second
+   host needs its own address and name, for example `oci-tools-sops-starship`;
+   E10's wording now says per project.
+   - One volume, `oci-tools-sops`, with `remote = "tiny1"`,
+     `lifecycle.prevent_destroy` like every other volume (E2). It holds no data
+     and holds no secret, so a guard costs nothing; a replacement is an explicit
+     change, not an accident.
+   - One `file` block: `source_path = lib.getExe sops`, `target_path = "/sops"`,
+     `mode = "0755"`, on a `security.shifted` volume. An unshifted custom volume
+     is tied to the attaching container's idmap, and Incus refuses a second
+     container whose idmap differs (bindery has `raw.idmap`; silverbullet does
+     not). A shifted volume uses idmapped mounts, and mode `0755` still runs if
+     the upload lands on an unmapped id.
    - `pkgsStatic.sops`, not `pkgs.sops`. `pkgs.sops` is dynamically linked to
      glibc (`ldd` shows `libc.so.6` and the `/nix/store/...-glibc-...` loader);
      the image is Alpine/musl and has no `/nix/store`, so it cannot execute it.
      `pkgsStatic.sops` is the musl build; it is not in the binary cache today,
      so the first build compiles it. Confirm `file` says "statically linked".
-   - The `apply` app adds `pkgsStatic.sops` to its runtime inputs so the store
-     path exists where `tofu apply` runs. The `source_path` string drops its Nix
-     string context, so building `config.tf.json` does not build the binary;
-     `plan` and `validate` never read `source_path`.
+   - `pkgsStatic.sops` is a normal dependency of `config.tf.json` through
+     `source_path`, so building the tofu config or running any tofu app builds
+     it and the store path exists for direct `tofu apply` too. `plan`,
+     `validate`, and `apply` all pay that build until publish owns artifacts
+     (E8).
    - On a nixpkgs bump the store path changes; provider 1.2.1 deletes and
      re-uploads the file on update, so no versioned volume or manual replace is
      needed. The delete-and-upload window can briefly remove `/tools/sops` from
@@ -375,7 +380,7 @@ Phase 1 is in the tree; its live gate needs `tiny1`.
 | Phase | Merge | Changes | Gate |
 | --- | --- | --- | --- |
 | 0 | none | preflight | digest pull, static sops, key and owner |
-| 1 | tooling | `oci-tools-sops` volume, `apply` input | sops runs in the Alpine image |
+| 1 | tooling | `oci-tools-sops` volume | sops runs in the Alpine image |
 | 2 | none | ciphertext push | the guest key decrypts the volume copy |
 | 3 | flip | OCI instance; keep `configuration.nix` | auth and data intact |
 | 4 | cleanup | old source and secret, docs, probe | one release later |
@@ -419,9 +424,8 @@ CLI has no `oci-github` remote, add it once
 (`incus remote add oci-github https://ghcr.io --protocol=oci`).
 
 **Phase 1, tooling merge.** Add the `oci-tools-sops` volume with
-`lifecycle.prevent_destroy`, its `pkgsStatic.sops` file block, and the `apply`
-runtime input. No secret and no instance change. After apply, prove the binary
-runs in this image:
+`lifecycle.prevent_destroy` and its `pkgsStatic.sops` file block. No secret and
+no instance change. After apply, prove the binary runs in this image:
 
 ```bash
 incus launch --ephemeral --project lab-default \
@@ -476,9 +480,9 @@ to the new one; data and key stay.
 - add a probe and alert for `http://silverbullet.incus:3000/.instance` (Alloy
   has no blackbox probe today) or record the gap;
 - update the docs: the end-state gap list (tools volume exists, first
-  digest-pinned OCI workload), E10's "host-level" wording (per project), and
-  `docs/decisions.md` (silverbullet no longer needs nesting; operator writes OCI
-  rotation);
+  digest-pinned OCI workload), E10's "host-level" wording (per remote and
+  project), and `docs/decisions.md` (silverbullet no longer needs nesting;
+  operator writes OCI rotation);
 - tick this section.
 
 ### Verification
@@ -561,10 +565,10 @@ rollback is a fresh migration, not a revert.
   `tofu apply -replace=incus_instance.silverbullet` (or `incus rebuild` if the
   digest-source question settles). The NixOS base and closure path do not apply
   to this instance.
-- **Recorded deviations.** The tools volume is per project, not "host-level";
-  E10 needs the wording fix. A digest bump replaces the instance; E3's
-  ignore-after-create is not built, and the end-state names replacement the OCI
-  exception. There is no Nix assertion yet for "no nesting on an OCI secret
+- **Recorded deviations.** The tools volume is per (remote, project), not
+  "host-level"; E10's wording now matches. A digest bump replaces the instance;
+  E3's ignore-after-create is not built, and the end-state names replacement the
+  OCI exception. There is no Nix assertion yet for "no nesting on an OCI secret
   volume"; the plan sets nesting off by construction, and phase 4 records the
   missing check.
 
@@ -607,12 +611,15 @@ secret. Only podman kept it there.
   On a shifted volume the value is the on-disk id, and `raw.idmap` maps host
   `999` to guest `999`, so the plain `999` is right. Incus applies this only
   when it creates the volume; it never repairs an existing owner.
-- **No umask control.** `--umask=0002` was a podman option. Incus sets no umask
-  for an OCI process and a distroless image has no shell or hook to set one, so
-  the guest runs with `022`: imported files are `0644` and directories `0750`.
-  The `mediacenter` group keeps read and traverse but loses write on new files.
-  `BINDERY_DIR_MODE=inherit` is not a fix, because with `022` it makes
-  directories `0755`.
+- **Group write through a host default ACL.** Incus sets no umask for an OCI
+  process and the distroless image has no shell or hook to set one.
+  `BINDERY_DIR_MODE=inherit` makes bindery ask for `0777` on new directories
+  without calling `chmod`; files are created with `0666`. The host sets a
+  default ACL on the library roots in
+  `hosts/nixos/tiny1/services/media.nix` granting the owning `mediacenter`
+  group `rwx` and others `r-x`, so new directories land `2775` and files `0664`
+  even under `022`, matching the old `--umask=0002`. Existing subdirectories
+  get the same default ACL once in the cutover.
 - **Allow restart.** `boot.autorestart = "true"` replaces the podman unit's
   `Restart=on-failure`; Incus leaves a stopped OCI container stopped otherwise.
   The cap is ten restarts a minute.
@@ -628,8 +635,13 @@ merges and never revokes, so deploy the host change before the apply; without
 it, the instance is rejected.
 
 ```bash
-# Host deploy first: allow uid 999 for the raw idmap.
+# Host deploy first: allow uid 999 and set the root default ACLs.
 nh os switch          # or: ./deploy.sh switch tiny1
+
+# Extend the default ACL to existing library subdirectories once.
+sudo setfacl -R -d -m u::rwx,g::rwx,o::rx,m::rwx \
+  /mnt/storage/mediacenter/media/books \
+  /mnt/storage/mediacenter/media/audiobooks
 
 # Create the volume first so the state copy lands before the first start.
 nix run .#apply -- -target=incus_storage_volume.bindery-config
@@ -653,10 +665,10 @@ under different ids than `999:13000`; on a shifted volume with the raw idmap,
 host `999:13000` is what the guest reads as `999:13000`.
 
 The cutover also edits bindery's own database, which Nix does not own: point
-Prowlarr at `http://prowlarr.incus:9696` and any download client at
-`http://qbittorrent.incus:8080` or `http://sabnzbd.incus:8085`. A URL left on
-`localhost` fails after the move because the instance no longer shares the
-media-arr network namespace.
+the Prowlarr connection at `http://media-arr.incus:9696` and download clients at
+`http://media-download.incus:8080` or `http://media-download.incus:8085`. A URL
+left on `localhost` fails after the move because the instance no longer shares
+the media-arr network namespace.
 
 Delete `.../lab-default_media-arr-persist/var/lib/bindery` on the host once the
 soak ends.
@@ -670,8 +682,10 @@ soak ends.
   check passing and the database opening at `/config/bindery.db`.
 - `curl -s -o /dev/null -w '%{http_code}' https://bindery.home.hyshka.com/`
   answers, and `/data/media/books` lists the existing library.
-- A new import writes a file owned by `999:13000`; its mode is `0644`, which is
-  the documented umask loss.
+- A new import writes a file owned by `999:13000` with mode `0664` inside a
+  `2775` directory, keeping group write; an end-to-end import reaches Prowlarr
+  and the download client and the file appears in the library and to the media
+  apps.
 - `tofu plan` is empty after apply, and `nix run .#eval`, `validate`, and
   `lint` pass.
 
@@ -686,7 +700,13 @@ incus stop --project lab-default tiny1:bindery
 pool=/var/lib/incus/storage-pools/default/custom
 sudo cp -a "$pool/lab-default_bindery-config/." \
   "$pool/lab-default_media-arr-persist/var/lib/bindery/"
+sudo chown -R 1000999:13000 \
+  "$pool/lab-default_media-arr-persist/var/lib/bindery/"
 ```
+
+The reverted `media-arr` has no uid `999` raw idmap, so guest uid `999` maps to
+host `1000999`; the `chown` makes the copied files readable to the podman
+`bindery` user. Group `13000` is raw-mapped by `media-arr` and stays unchanged.
 
 The revert removes the volume from configuration too, and OpenTofu destroys a
 removed resource even when it carries `prevent_destroy`. If the volume should

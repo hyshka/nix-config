@@ -119,9 +119,11 @@ reason. Put details in the linked doc.
 - **2026-12:** An OCI workload sets its process identity with
   `oci.uid`/`oci.gid` and its volume root with `initial.uid`/`gid`/`mode`,
   because a distroless image has no entrypoint hook to drop privileges or set a
-  umask. New files land `0644` and directories `0750`.
-- **2026-12:** The OCI sops tools volume is per project: `oci-tools-sops` is
-  unshifted, guarded by `prevent_destroy`, and carries a world-executable static
-  `sops` at `/sops`; `apply` builds that binary so its store path exists. The
-  operator pushes ciphertext to the workload's persist volume and restarts the
-  instance; CI holds no sops key.
+  umask. New files land `0644` and directories `0750`; `bindery` pairs
+  `BINDERY_DIR_MODE=inherit` with a host default ACL to keep group write.
+- **2026-12:** The OCI sops tools volume is per (remote, project):
+  `oci-tools-sops` is `tiny1`/`lab-default`, shifted (so workloads with and
+  without `raw.idmap` can share it), guarded by `prevent_destroy`, and carries a
+  world-executable static `sops` at `/sops`; `pkgsStatic.sops` is a normal Nix
+  dependency of the tofu config. The operator pushes ciphertext to the
+  workload's persist volume and restarts the instance; CI holds no sops key.

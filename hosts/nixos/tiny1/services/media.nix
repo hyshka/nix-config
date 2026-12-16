@@ -8,5 +8,7 @@
     "d /mnt/storage/mediacenter/media/books 2775 1000 13000 - -"
     "d /mnt/storage/mediacenter/media/audiobooks 2775 1000 13000 - -"
     "d /mnt/storage/mediacenter/downloads 2775 1000 13000 - -"
+    "a /mnt/storage/mediacenter/media/books - - - - d:u::rwx,d:g::rwx,d:o::rx,d:m::rwx"
+    "a /mnt/storage/mediacenter/media/audiobooks - - - - d:u::rwx,d:g::rwx,d:o::rx,d:m::rwx"
   ];
 }

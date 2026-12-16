@@ -7,10 +7,12 @@ in
     name = "oci-tools-sops";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
+    config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
     file = [
       {
-        source_path = builtins.unsafeDiscardStringContext (lib.getExe sops);
+        source_path = lib.getExe sops;
         target_path = "/sops";
         mode = "0755";
       }

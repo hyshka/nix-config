@@ -7,6 +7,7 @@ let
     BINDERY_DOWNLOAD_DIR = "/data/downloads";
     BINDERY_LIBRARY_DIR = "/data/media/books";
     BINDERY_AUDIOBOOK_DIR = "/data/media/audiobooks";
+    BINDERY_DIR_MODE = "inherit";
   };
 in
 {
