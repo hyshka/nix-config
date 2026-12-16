@@ -11,7 +11,7 @@ jobs:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - uses: https://github.com/cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32
+      - uses: https://github.com/cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       - name: Pre-build the CI shell
         run: nix build --no-link .#devShells.x86_64-linux.ci
       - name: Commit messages
