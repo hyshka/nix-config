@@ -9,10 +9,12 @@
   sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
   sops.secrets = {
     syncthing_key = {
+      sopsFile = ./secrets/syncthing.yaml;
       owner = config.services.syncthing.user;
       group = config.services.syncthing.group;
     };
     syncthing_cert = {
+      sopsFile = ./secrets/syncthing.yaml;
       owner = config.services.syncthing.user;
       group = config.services.syncthing.group;
     };
