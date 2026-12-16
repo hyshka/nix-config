@@ -121,7 +121,7 @@ reason. Put details in the linked doc.
   because a distroless image has no entrypoint hook to drop privileges or set a
   umask. New files land `0644` and directories `0750`; `bindery` pairs
   `BINDERY_DIR_MODE=inherit` with a host default ACL to keep group write.
-- **2026-12:** The OCI sops tools volume is per (remote, project):
+- **2026-12:** The OCI sops tools volume is per project on each host:
   `oci-tools-sops` is `tiny1`/`lab-default`, shifted (so workloads with and
   without `raw.idmap` can share it), guarded by `prevent_destroy`, and carries a
   world-executable static `sops` at `/sops`; `pkgsStatic.sops` is a normal Nix

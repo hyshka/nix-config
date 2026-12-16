@@ -279,12 +279,11 @@ one argv element, and sops takes the whole command as one argument. Nix's
 
 ### The E10 minimum
 
-1. **Tools volume, one per (remote, project).** Incus volumes are scoped to a
-   project on one remote, so E10's "host-level" tools volume is one volume per
-   (remote, project). `tiny1`/`lab-default` has the first, `oci-tools-sops` in
-   `infra/oci-tools/default.nix`. Resource addresses are global, so a second
-   host needs its own address and name, for example `oci-tools-sops-starship`;
-   E10's wording now says per project.
+1. **Tools volume, one per project on each host.** Incus volumes live in one
+   project on one host, so `tiny1`/`lab-default` has the first, `oci-tools-sops`
+   in `infra/oci-tools/default.nix`, pinned with `remote = "tiny1"`. A second
+   host or project adds another block; Terraform addresses are global, so
+   suffix its key when the volume keeps the same name.
    - One volume, `oci-tools-sops`, with `remote = "tiny1"`,
      `lifecycle.prevent_destroy` like every other volume (E2). It holds no data
      and holds no secret, so a guard costs nothing; a replacement is an explicit
@@ -480,8 +479,8 @@ to the new one; data and key stay.
 - add a probe and alert for `http://silverbullet.incus:3000/.instance` (Alloy
   has no blackbox probe today) or record the gap;
 - update the docs: the end-state gap list (tools volume exists, first
-  digest-pinned OCI workload), E10's "host-level" wording (per remote and
-  project), and `docs/decisions.md` (silverbullet no longer needs nesting;
+  digest-pinned OCI workload), E10's "host-level" wording (one per project on
+  each host), and `docs/decisions.md` (silverbullet no longer needs nesting;
   operator writes OCI rotation);
 - tick this section.
 
@@ -565,7 +564,7 @@ rollback is a fresh migration, not a revert.
   `tofu apply -replace=incus_instance.silverbullet` (or `incus rebuild` if the
   digest-source question settles). The NixOS base and closure path do not apply
   to this instance.
-- **Recorded deviations.** The tools volume is per (remote, project), not
+- **Recorded deviations.** The tools volume is per project on each host, not
   "host-level"; E10's wording now matches. A digest bump replaces the instance;
   E3's ignore-after-create is not built, and the end-state names replacement the
   OCI exception. There is no Nix assertion yet for "no nesting on an OCI secret

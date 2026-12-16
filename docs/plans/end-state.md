@@ -228,7 +228,7 @@ outside this invariant.
 **E10 (must, only where used). OCI guest-decrypt, no CI decryption.**
 An OCI app that needs secrets gets ciphertext and its own private key on a
 volume, mounted read-only. Prefer a pinned static `sops` binary on a
-per-(remote, project) read-only tools volume and `sops exec-file` or
+per-project read-only tools volume on each host and `sops exec-file` or
 `sops exec-env`. Put the argv in the `oci.entrypoint` string, for example
 `/tools/sops exec-file --filename /run/app.conf /secrets/app.yaml /usr/bin/app`.
 Use a custom wrapper only when `sops exec-file` or `sops exec-env` cannot
