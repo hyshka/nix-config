@@ -82,6 +82,7 @@ in
     commitizen
     sqlite # funes
     bun # funes
+    nodejs
     uv # MCP servers
     python3 # system interpreter for uv
     mcp-grafana # MCP servers
