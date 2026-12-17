@@ -5,6 +5,9 @@
   ],
   "timezone": "Etc/UTC",
   "semanticCommits": "enabled",
+  "digest": {
+    "commitMessageTopic": "{{{replace '^https?://[^/]+/' '' depName}}} digest"
+  },
   "labels": [
     "dependencies",
     "automated"
