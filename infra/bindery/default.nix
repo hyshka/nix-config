@@ -1,15 +1,3 @@
-{ lib, ... }:
-let
-  environment = {
-    TZ = "America/Edmonton";
-    BINDERY_PUID = "999";
-    BINDERY_PGID = "13000";
-    BINDERY_DOWNLOAD_DIR = "/data/downloads";
-    BINDERY_LIBRARY_DIR = "/data/media/books";
-    BINDERY_AUDIOBOOK_DIR = "/data/media/audiobooks";
-    BINDERY_DIR_MODE = "inherit";
-  };
-in
 {
   resource.incus_instance.bindery = {
     name = "bindery";
@@ -23,8 +11,14 @@ in
       "oci.uid" = "999";
       "oci.gid" = "13000";
       "boot.autorestart" = "true";
-    }
-    // lib.mapAttrs' (name: value: lib.nameValuePair "environment.${name}" value) environment;
+      "environment.TZ" = "America/Edmonton";
+      "environment.BINDERY_PUID" = "999";
+      "environment.BINDERY_PGID" = "13000";
+      "environment.BINDERY_DOWNLOAD_DIR" = "/data/downloads";
+      "environment.BINDERY_LIBRARY_DIR" = "/data/media/books";
+      "environment.BINDERY_AUDIOBOOK_DIR" = "/data/media/audiobooks";
+      "environment.BINDERY_DIR_MODE" = "inherit";
+    };
     device = [
       {
         name = "config";
