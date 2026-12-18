@@ -22,6 +22,7 @@ keys:
       - &samba age1n6ct6gdxdnpq2yhdj4cem2awlal5rp7jrlm9wtelk36tt4lcgemqpr6ukt
       - &silverbullet age1tl89kyh30dh99ca9yf2meh9s4e0z8s2qr7zd72varphwr7kupc4spvkfm4
       - &caddy age17avfqfldxcf7mdrwr5tal7pvewz3tlchzlz5cjw6w7fzrafre9ssceatjz
+      - &decluttarr age1lwjaelaspxmyjrgqmwqt9q2l5jpfl0llld87j3h20f9zsu6x6d8qm4nsyc
       - &forgejo age1gvksvzt2ygx6hu8gcqlhu7jf3n5gmpxvcaurxre79ndqf9cympyquan7u0
       - &forgejo-build-runner age1jchc8jlcyxlxxese0ly96fmrlyrgnta2xdfpk4dge9wvjhk8z59sryh2vd
       - &media-arr age1ha2340w6kshydv9ynx882xfjuwv2kmmwy7f052k30hmmcc769d4s3jvea3
@@ -64,6 +65,11 @@ creation_rules:
     key_groups:
       - age:
           - *calibre
+          - *operator
+  - path_regex: infra/decluttarr/secrets/.*\.(ya?ml|sqlite|db)$
+    key_groups:
+      - age:
+          - *decluttarr
           - *operator
   - path_regex: infra/forgejo/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
