@@ -88,10 +88,11 @@ host's `virtualisation.incus.preseed`, not to OpenTofu.
   initrd. A block volume, ext4, or an in-guest `mkfs` leaves the key
   unreadable.
 - `forgejo-build-runner` keeps disposable scratch on the VM root disk under
-  `/var/lib/forgejo-cache`. That scratch holds podman's graphroot, the
-  Renovate cache, and the binary cache that job containers substitute
-  from. tiny1's pools are `dir`, and virtiofs is slow for many small
-  files. `/persist` stays on virtiofs and is backup-worthy.
+  `/var/lib/forgejo-cache`. That scratch holds podman's graphroot and the
+  Renovate cache. The VM runs only container jobs; Nix jobs such as lint and
+  tofu validate run on Starship's trusted host runner. tiny1's pools are `dir`,
+  and virtiofs is slow for many small files. `/persist` stays on virtiofs and
+  is backup-worthy.
 
 ## Tofu state
 

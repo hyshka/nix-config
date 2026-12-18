@@ -11,7 +11,7 @@ jobs:
     name: Update flake inputs
     # ref_name is "main" for both push and schedule runs.
     if: forgejo.ref_name == 'main'
-    runs-on: nixos
+    runs-on: trusted
     timeout-minutes: 60
     env:
       FORGEJO_API_TOKEN: ${{ secrets.RENOVATE_TOKEN }}

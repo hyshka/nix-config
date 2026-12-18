@@ -41,7 +41,7 @@ jobs:
     # Only a main-branch run applies. A pull request or a dispatch on another
     # branch plans, and the run step forces plan mode for those.
     if: forgejo.event_name == 'workflow_dispatch' || (forgejo.event_name == 'push' && forgejo.ref == 'refs/heads/main') || (forgejo.event_name == 'pull_request' && contains(forgejo.event.pull_request.labels.*.name, 'tofu-plan'))
-    runs-on: nixos
+    runs-on: trusted
     env:
       GC_INITIAL_HEAP_SIZE: 4G
     steps:

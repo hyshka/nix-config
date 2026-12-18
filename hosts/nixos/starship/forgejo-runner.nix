@@ -15,7 +15,6 @@
   services.forgejo-runner.instances.tofu = {
     enable = true;
 
-    # Host backend: the trusted apply/drift jobs run directly on this machine.
     hostPackages = with pkgs; [
       # upstream nix module defaults
       bash
@@ -25,7 +24,6 @@
       gnused
       nodejs
       wget
-      # used by the apply/drift workflows
       cacert
       nix
     ];
@@ -33,7 +31,7 @@
     settings = {
       # Only the host label. No `:docker` label, so the module does not add the
       # podman supplementary group.
-      runner.labels = [ "nixos:host" ];
+      runner.labels = [ "trusted:host" ];
 
       server.connections.default = {
         url = "https://code.home.hyshka.com/";
