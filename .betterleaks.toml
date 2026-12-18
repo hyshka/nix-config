@@ -4,6 +4,9 @@ useDefault = true
 [allowlist]
 description = "Nix placeholders and sops path references."
 regexTarget = "match"
+paths = [
+  '''(^|/)\.envrc\.local$''',
+]
 regexes = [
   '''(?i)PASSWORD=password''',
   '''PASSWD = config\.sops\.secrets\.[\w.-]+\.path''',
