@@ -109,5 +109,5 @@
     };
   };
 
-  environment.persistence."/persist".directories = [ "/var/lib/synthing" ];
+  environment.persistence."/persist".directories = [ "/var/lib/syncthing" ];
 }
