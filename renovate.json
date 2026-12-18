@@ -38,6 +38,20 @@
       "autoReplaceStringTemplate": "\"oci-github:{{{depName}}}{{#if newValue}}:{{{newValue}}}{{/if}}{{#if newDigest}}@{{{newDigest}}}{{/if}}\"",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "OCI image tags and digests in NixOS workload modules",
+      "managerFilePatterns": [
+        "/(^|/)infra/[^/]+/configuration\\.nix$/"
+      ],
+      "matchStrings": [
+        "\"ghcr\\.io/(?<depName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""
+      ],
+      "packageNameTemplate": "ghcr.io/{{{depName}}}",
+      "autoReplaceStringTemplate": "\"ghcr.io/{{{depName}}}{{#if newValue}}:{{{newValue}}}{{/if}}{{#if newDigest}}@{{{newDigest}}}{{/if}}\"",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ],
   "packageRules": [
