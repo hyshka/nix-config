@@ -25,7 +25,6 @@
       "/var/lib/nixos"
       "/var/lib/private/seaweedfs"
       "/mnt/storage/immich"
-      "/mnt/storage/silverbullet"
       # Persisted container data
       "/var/lib/incus/storage-pools/default/custom/"
     ];

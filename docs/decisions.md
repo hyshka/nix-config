@@ -88,10 +88,10 @@ reason. Put details in the linked doc.
   paths allowlist drifted from the evaluation graph twice (#100, #102). #103
   duplicates #102. Apply keeps its filter so docs-only merges do not queue
   credential-bearing no-op applies.
-- **2026-12:** Keep `security.nesting` on `media-arr`, `silverbullet`,
-  `openchamber`, and `forgejo`. Each mounts a fresh procfs in a nested pid
-  namespace, which the kernel blocks over LXC's masked `/proc` without
-  nesting's clean proc at `/dev/.lxc/proc`.
+- **2026-12:** Keep `security.nesting` on `media-arr`, `openchamber`, and
+  `forgejo`. Each mounts a fresh procfs in a nested pid namespace, which the
+  kernel blocks over LXC's masked `/proc` without nesting's clean proc at
+  `/dev/.lxc/proc`. `silverbullet` moved to OCI with nesting off.
 - **2026-12:** Grant `unix-char` per project, not per path. `lab-ai` owns the
   ROCm `/dev/kfd` passthrough. Incus has no path-scoped `unix-char`, a
   restricted disk source must be a directory, and a bound device node would
@@ -100,8 +100,10 @@ reason. Put details in the linked doc.
   is an out-of-band `incus project unset` or a project delete.
 - **2026-12:** Workload identities live at `/persist/etc/sops/age.key`. A
   workload without `/persist` gets a persist volume. The operator pushes the
-  key into the running instance, not through the volume API, so the owner
-  always maps.
+  key into a running instance or directly into a custom volume with
+  `--uid 0 --gid 0`; both delivery paths keep guest root mapped to raw id 0 on
+  shifted volumes. Volume-only pushes use the volume root path
+  (`/etc/sops/age.key`), while the guest sees `/persist/etc/sops/age.key`.
 - **2026-12:** One age recipient per workload in `.sops.yaml`. The operator age
   key replaces PGP on workload files. Host rules keep PGP.
 - **2026-12:** A key rollout is a prep merge for the volume, an operator
@@ -128,3 +130,6 @@ reason. Put details in the linked doc.
   world-executable static `sops` at `/sops`; `pkgsStatic.sops` is a normal Nix
   dependency of the tofu config. The operator pushes ciphertext to the
   workload's persist volume and restarts the instance; CI holds no sops key.
+  `silverbullet` and `decluttarr` use this channel with their own age
+  identities and keep their ciphertext in `infra/*/secrets/*.yaml` as the
+  rotation source.
