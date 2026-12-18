@@ -31,7 +31,10 @@
     settings = {
       # Only the host label. No `:docker` label, so the module does not add the
       # podman supplementary group.
-      runner.labels = [ "trusted:host" ];
+      runner = {
+        capacity = 2;
+        labels = [ "trusted:host" ];
+      };
 
       server.connections.default = {
         url = "https://code.home.hyshka.com/";
