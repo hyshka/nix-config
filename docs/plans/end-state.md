@@ -654,9 +654,9 @@ The tree does not match the target yet.
 - The uniform `healthcheck` module does not exist.
 - The cache, signing key, retention, and GC do not exist.
 - The LXC and VM base images do not exist.
-- The PR `nix eval` gate runs as a step in the `lint` job, not in the
-  `validate` job in the table above. That placement is a deviation from the CI
-  contract. PR validation evaluates every host, home, and workload
+- The `nix eval` gate runs as its own `Eval` workflow on the trusted NixOS
+  runner, not in the `validate` job in the table above. That placement is a
+  deviation from the CI contract. It evaluates every host, home, and workload
   configuration.
 - OCI images are tag-pinned. Renovate can add digests, but the Incus digest
   path is untested. `byparr` is the only OCI workload and stays hand-written
