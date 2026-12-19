@@ -276,6 +276,7 @@
           packages = with nixpkgs.legacyPackages.${system}; [
             git
             gnugrep
+            jq
             opentofu
             prek
             sops
@@ -389,6 +390,7 @@
                 findutils
                 git
                 gnugrep
+                jq
                 nix
                 prek
                 sops

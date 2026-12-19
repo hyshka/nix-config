@@ -26,27 +26,37 @@ recipients() {
 		sort -u
 }
 
-# Every secret a host declares must have a key in that host's sops file.
 # toFile materialises the evaluated content, so the shell can read it even when
 # the source path is not in the store; the single quotes are Nix interpolation.
 # shellcheck disable=SC2016
-secret_rows_text=$(nix eval --raw .#nixosConfigurations --apply '
-		hosts: builtins.concatStringsSep "\n" (builtins.concatMap (h:
-			let c = hosts.${h}.config;
+check_secret_keys() {
+	local target=$1 label=$2
+	local rows_text row owner name key file
+	local json_file=$work_dir/secret.json
+	local -a rows
+	rows_text=$(nix eval --raw ".#$target" --apply '
+		units: builtins.concatStringsSep "\n" (builtins.concatMap (u:
+			let c = units.${u}.config;
 			in map (n:
 				let s = c.sops.secrets.${n};
-				in if s.key == "" || (s.format != "yaml" && s.format != "json") then "" else "${h}\t${n}\t${s.key}\t${toString (builtins.toFile (builtins.baseNameOf (toString s.sopsFile)) (builtins.readFile s.sopsFile))}"
+				in if s.key == "" || (s.format != "yaml" && s.format != "json") then "" else "${u}\t${n}\t${s.key}\t${toString (builtins.toFile (builtins.baseNameOf (toString s.sopsFile)) (builtins.readFile s.sopsFile))}"
 			) (builtins.attrNames c.sops.secrets)
-		) (builtins.attrNames hosts))') ||
-	fail "could not evaluate host secrets"
-mapfile -t secret_rows <<<"$secret_rows_text"
-for row in "${secret_rows[@]}"; do
-	[ -n "$row" ] || continue
-	IFS=$'\t' read -r host name key file <<<"$row"
-	[ -f "$file" ] || fail "host '$host' secret '$name': $file is not readable"
-	KEY=$key yq -e 'has(env(KEY))' "$file" >/dev/null 2>&1 ||
-		fail "host '$host' declares sops secret '$name' (key '$key') but $file lacks it"
-done
+		) (builtins.attrNames units))') ||
+		fail "could not evaluate $label secrets"
+	mapfile -t rows <<<"$rows_text"
+	for row in "${rows[@]}"; do
+		[ -n "$row" ] || continue
+		IFS=$'\t' read -r owner name key file <<<"$row"
+		[ -f "$file" ] || fail "$label '$owner' secret '$name': $file is not readable"
+		yq -o=json "$file" >"$json_file" 2>/dev/null ||
+			fail "$label '$owner' secret '$name': $file is not readable as YAML or JSON"
+		jq -e --arg key "$key" 'getpath($key | split("/")) | type == "string"' "$json_file" >/dev/null 2>&1 ||
+			fail "$label '$owner' declares sops secret '$name' (key '$key') but $file lacks it"
+	done
+}
+
+check_secret_keys nixosConfigurations host
+check_secret_keys incusConfigurations workload
 
 mapfile -t secret_files < <(
 	find hosts/nixos -maxdepth 2 -name 'secrets.yaml' -type f
@@ -63,16 +73,13 @@ for file in "${secret_files[@]}"; do
 done
 
 for file in "${secret_files[@]}"; do
-	case "$file" in
-	*.yaml | *.yml) ;;
-	*) continue ;;
-	esac
-
 	if ! want=$(recipients "$file"); then
 		fail "$file matches no creation rule"
 	fi
 	[ -n "$want" ] || fail "$file matches no creation rule"
-	got=$(yq -r '.sops.age[].recipient' "$file" | sort -u)
+	if ! got=$(yq -r '.sops.age[].recipient' "$file" | sort -u); then
+		fail "$file has unreadable sops metadata"
+	fi
 	if ! diff -u <(printf '%s\n' "$want") <(printf '%s\n' "$got") >/dev/null; then
 		{
 			echo "sops check: $file does not match its creation rule"
