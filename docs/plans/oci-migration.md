@@ -113,7 +113,7 @@ Keep these as NixOS containers. Each fails the criteria for a specific reason.
 | `caddy` | Plugin build with a pinned hash, ACME state, env secret |
 | `ai` | ROCm device, `rocmOverrideGfx`, `ollama-rocm` build |
 | `openchamber` | Needs `nix` and a login shell for agent builds |
-| `forgejo-build-runner` | Virtual machine for podman nesting |
+| `forgejo-docker-runner` | Virtual machine for podman nesting |
 
 `jellyfin` also stays. The GPU device works in OCI, but the NixOS image is what
 guarantees the VAAPI driver set.

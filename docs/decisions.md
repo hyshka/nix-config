@@ -134,7 +134,7 @@ reason. Put details in the linked doc.
   identities and keep their ciphertext in `infra/*/secrets/*.yaml` as the
   rotation source.
 - **2026-12:** Nix jobs run on the trusted Starship host runner, not in
-  `forgejo-build-runner` containers. Nix cannot sandbox inside unprivileged job
+  `forgejo-docker-runner` containers. Nix cannot sandbox inside unprivileged job
   containers; root builders create `/homeless-shelter`, and per-job stores make
   container cleanup slow enough to wedge Podman. The VM keeps only container
   jobs and no binary cache. `forgejo-cache-gc` is removed because its unbounded

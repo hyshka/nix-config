@@ -29,8 +29,8 @@ in
   # directly so podman never talks to systemd over the system bus.
   virtualisation.containers.containersConf.settings.engine.cgroup_manager = "cgroupfs";
 
-  sops.defaultSopsFile = ./secrets/forgejo-build-runner.yaml;
-  sops.secrets.forgejo-build-runner-token = { };
+  sops.defaultSopsFile = ./secrets/forgejo-docker-runner.yaml;
+  sops.secrets.forgejo-docker-runner-token = { };
 
   services.forgejo-runner.instances.docker = {
     enable = true;
@@ -64,7 +64,7 @@ in
       };
     };
 
-    secrets.server.connections.default.token_url = config.sops.secrets.forgejo-build-runner-token.path;
+    secrets.server.connections.default.token_url = config.sops.secrets.forgejo-docker-runner-token.path;
   };
 
   environment.persistence."/persist" = {
