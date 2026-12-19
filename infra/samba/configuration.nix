@@ -57,7 +57,7 @@
   # incus exec samba -- smbpasswd -a bryan
   systemd.services.update-samba-passwords = {
     script = ''
-      set -euxo pipefail
+      set -euo pipefail
 
       # Wait for samba to be ready
       while ! ${pkgs.samba}/bin/pdbedit -L >/dev/null 2>&1; do
