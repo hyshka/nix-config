@@ -69,7 +69,7 @@ in
 
   environment.persistence."/persist" = {
     directories = [
-      "/var/lib/forgejo-runner"
+      "/var/lib/private/forgejo-runner"
     ];
   };
 }
