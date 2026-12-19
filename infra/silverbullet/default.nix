@@ -3,7 +3,7 @@
     name = "silverbullet";
     project = "lab-default";
     remote = "tiny1";
-    image = "oci-github:silverbulletmd/silverbullet:2.11.0@sha256:535efe0a5d97587593edd88dfd7b2523f7c3a11482aa5c75887cce64f741acfc";
+    image = "oci-github:silverbulletmd/silverbullet:2.12.1@sha256:370a3bf2daa37b7dbba62183085c57d5d43862189ea127e0765646d230561d9d";
     config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
     config."oci.entrypoint" =
       "/tools/sops exec-env /persist/etc/sops/silverbullet.yaml "
