@@ -4,7 +4,7 @@
     project = "lab-default";
     remote = "tiny1";
     type = "container";
-    image = "oci-github:vavallee/bindery:v1.56.0@sha256:fd8c42389fc2f3d00da8773adacc3589e8987962983f266cb9a50a363c92f1ad";
+    image = "oci-github:vavallee/bindery:v1.57.0@sha256:6f07142bec247e27bcbfb764e3f10068f13ba80a879791e3119550e062fd247a";
     depends_on = [ "incus_storage_volume.bindery-config" ];
     config = {
       "raw.idmap" = "uid 999 999\ngid 13000 13000";
