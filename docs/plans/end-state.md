@@ -614,23 +614,18 @@ The tree does not match the target yet.
 - Per-instance `raw.idmap` maps only the durable ids: `13000` for the shared
   media gid, the media-arr uids, and bindery's `999`. `immich` maps
   `both 999 999`. Keep every entry inside `restricted.idmap.uid/gid`.
-- `security.nesting` is per instance, not on the profile. `forgejo`,
-  `media-arr`, and `openchamber` need it for a nested procfs.
 - `security.idmap.isolated` is still settable through the restricted
   certificate. It would move the base on recreate or restore, leaving shifted
   volumes unmapped. Keep it unset. The base mechanism is in
   `docs/decisions.md`.
 - The restricted certificate can still add `raw.idmap` inside the allowlist.
   The allowlist and the pinned ids are the control, not the certificate.
-- `tiny1` `lab-default` and `lab-gpu` set `restricted.devices.disk = allow`
-  with `/mnt/storage`, which contains the `storage` pool at
-  `/mnt/storage/incus`. Narrow it to the bind roots and move the pool to a
-  snapraid-covered path.
 - `starship` `lab-default` and `lab-ai` use `managed`. Keep them there while
   they have no host binds. Never leave `allow` with an empty path list, which
   allows every host path.
-- The planned narrow allowlist must include `/mnt/storage/immich`. Narrowing
-  without it breaks `immich`.
+- The `tiny1` `storage` pool is still at `/mnt/storage/incus`. Move it to a
+  snapraid-covered path so a project certificate cannot read it through a
+  media bind.
 - `restricted.devices.proxy = allow` has no static assertion yet. Add the rule
   forbidding `bind=instance` and `unix:` addresses.
 - `restricted.devices.unix-char = allow` on `lab-ai` has no assertion yet.
@@ -650,9 +645,6 @@ The tree does not match the target yet.
 - `incus_instance.image` still references the image fingerprint, so an image
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.
-- `system.installer.channel.enable` is unset, so `nix-channel-init.service`
-  fails and every `switch-to-configuration` exits 4. Set it to `false` before
-  gating on the exit code.
 - The uniform `healthcheck` module does not exist.
 - The cache, signing key, retention, and GC do not exist.
 - The LXC and VM base images do not exist.
