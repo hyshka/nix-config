@@ -629,8 +629,6 @@ The tree does not match the target yet.
   media bind.
 - `restricted.devices.proxy = allow` has no static assertion yet. Add the rule
   forbidding `bind=instance` and `unix:` addresses.
-- `restricted.devices.unix-char = allow` on `lab-ai` has no assertion yet.
-  Assert the only char device is `/dev/kfd`.
 - Preseed merges project config and never revokes a key. A restriction removed
   from `hosts/nixos/*/incus.nix` stays live until someone unsets it or deletes
   the project.

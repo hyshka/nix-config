@@ -42,6 +42,71 @@ let
       specialArgs = { inherit inputs; };
     };
 
+  unixCharViolations =
+    let
+      propertiesOf =
+        device:
+        let
+          raw = device.properties or null;
+        in
+        if builtins.isAttrs raw then raw else { };
+
+      checkDevice =
+        instanceName: device:
+        let
+          properties = propertiesOf device;
+          effectiveSource = properties.source or properties.path or null;
+          effectivePath = properties.path or properties.source or null;
+          allowed =
+            effectiveSource == "/dev/kfd"
+            && effectivePath == "/dev/kfd"
+            && !(properties ? major)
+            && !(properties ? minor);
+          deviceName = device.name or "<unnamed>";
+        in
+        lib.optional (!allowed)
+          "lab-ai instance ${instanceName} unix-char device ${deviceName} must be /dev/kfd (source=${builtins.toJSON effectiveSource}, path=${builtins.toJSON effectivePath})";
+
+      checkInstance =
+        instanceName: instance:
+        let
+          devices = instance.device or null;
+          deviceList = if builtins.isList devices then devices else [ ];
+        in
+        lib.concatMap (
+          device:
+          if builtins.isAttrs device && (device.type or null) == "unix-char" then
+            checkDevice instanceName device
+          else
+            [ ]
+        ) deviceList;
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (
+        instanceName: instance:
+        if builtins.isAttrs instance && (instance.project or null) == "lab-ai" then
+          checkInstance instanceName instance
+        else
+          [ ]
+      ) (config.resource.incus_instance or { })
+    );
+
+  unixCharAssertions = map (message: {
+    assertion = false;
+    inherit message;
+  }) unixCharViolations;
+
+  checkedMeta =
+    if unixCharViolations == [ ] then
+      {
+        incusUnits = units;
+        inherit exposedPorts;
+      }
+    else
+      throw (
+        "\nFailed assertions:\n" + lib.concatMapStringsSep "\n" (message: "- ${message}") unixCharViolations
+      );
+
   exposedPorts = lib.foldlAttrs (
     acc: _name: c:
     lib.foldl' (
@@ -152,8 +217,9 @@ in
   };
 
   config = {
-    _meta.incusUnits = units;
-    _meta.exposedPorts = exposedPorts;
+    _meta = checkedMeta;
+
+    assertions = unixCharAssertions;
 
     variable.image_files = {
       type = "map(object({ data_path = string, metadata_path = string }))";
