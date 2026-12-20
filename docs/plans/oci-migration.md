@@ -49,13 +49,35 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
   its app database state re-pointed at `*.incus` names.
 - SilverBullet mounts `/data` instead of `/space`, copies the image entrypoint
   in `oci.entrypoint`, turns nesting off, and relies on `boot.autorestart`.
-- Decluttarr compares the config volume file block by `source_path`, not bytes;
-  do not edit the volume copy expecting a plan diff.
+- Declared config files use the store-path volume pattern below; runtime state
+  stays on a separate volume.
 - Each secret-bearing workload has its own age identity and ciphertext; no
   nesting on an OCI secret volume; operator writes rotation; CI holds no sops
   key.
 - There is no blackbox probe or alert for `silverbullet` or `decluttarr` yet;
   this is a recorded gap in `end-state.md`.
+
+## Declared config
+
+Non-secret config is tracked in git under `infra/<name>/` and rendered into the
+Nix store with `writeText`. A `<name>-config` volume carries each file with a
+`file` block whose `source_path` is the store path. A changed file produces a
+new store path, so OpenTofu plans a re-upload; provider 1.2.1 deletes and
+re-uploads the volume file. Never put file bytes in `file.content`; the `file`
+block must use `source_path` only. Change detection compares the path string,
+not bytes, so editing the volume copy in place is not a plan diff.
+
+A config-only change updates the volume file but does not replace the
+instance; restart the instance so the app rereads it. Runtime state, caches,
+databases, and anything the app writes live on `<name>-persist`, never on
+`<name>-config`.
+
+Where a workload has no runtime state, its existing `<name>-persist` volume
+remains the read-only secret volume, as with `decluttarr`. Where it has runtime
+state on `<name>-persist`, give secrets their own read-only `<name>-secrets`
+volume for the age key and ciphertext. In both cases the secret volume is
+mounted at `/persist`, so `/persist/etc/sops/age.key` and the ciphertext path
+stay uniform.
 
 ## Secrets
 
@@ -81,22 +103,41 @@ on its volume and ciphertext in `infra/<name>/secrets/`. CI never decrypts.
 
 ## Candidates
 
-Not migrated yet; each needs one decision.
+Not migrated yet. Each is one issue: a pinned upstream image, declared config
+from git on `<name>-config`, runtime state on `<name>-persist`, secrets
+through guest-decrypt, and removal of the NixOS workload.
 
-- **immich-kiosk** (`infra/immich-kiosk/`) — upstream image; convert module
-  settings to config file/env vars (`networking.firewall` drops because Caddy
-  fronts it); secret: one read-only scoped Immich API key.
-- **homepage** (`infra/homepage/`) — upstream image with YAML config volume;
-  keep `HOMEPAGE_VAR_*` widget keys server-side, not in git YAML; optional
-  simplification: drop keyed widgets (Grafana, Immich, Jellyfin, *arr) and keep
-  `siteMonitor` links to make it secret-free.
-- **ntfy** (`infra/ntfy/`) — upstream image with `server.yml` volume plus cache
-  volume; secret: auth user file and tokens (env file is the whole auth
-  database today).
-- **pinchflat** (`infra/pinchflat/`) — upstream image with `/config` volume;
-  bind `/mnt/storage/mediacenter/media/youtube` at `/downloads`; needs gid
-  `13000` write and group-writable files, same default ACL + `inherit` dir mode
-  as bindery; secret: one env file.
+- **immich-kiosk** (`infra/immich-kiosk/`) — upstream image; move the module
+  `settings` into a declared config file under `infra/immich-kiosk/` rendered
+  through `writeText`; `immich-kiosk-persist` stays the read-only secret volume
+  with the scoped Immich API key; `oci.entrypoint` runs `/tools/sops exec-env`
+  and exports the key; `networking.firewall` drops because Caddy fronts it.
+- **homepage** (`infra/homepage/`) — upstream image; track the YAML config
+  (`settings`, `bookmarks`, `services`, `widgets`) in git and carry it on
+  `homepage-config`; keep `HOMEPAGE_VAR_*` widget keys out of git YAML and in
+  the sops env ciphertext, decrypted by `sops exec-env`; keep keyed widgets
+  rather than dropping them; `homepage-persist` stays the read-only secret
+  volume.
+- **ntfy** (`infra/ntfy/`) — upstream image; declared `server.yml` on
+  `ntfy-config`; cache and auth state on writable `ntfy-persist`, keeping the
+  existing cache data in the volume; add read-only `ntfy-secrets` for the age
+  key and ciphertext because `ntfy-persist` becomes runtime state; secret
+  auth user/tokens stay in the sops env file decrypted by `sops exec-env`;
+  keep the metrics listener reachable for Prometheus.
+- **pinchflat** (`infra/pinchflat/`) — upstream image; non-secret config from
+  git on `pinchflat-config` (or declared env vars); app database/state on
+  `pinchflat-persist`; bind `/mnt/storage/mediacenter/media/youtube` at
+  `/downloads`; needs gid `13000` write and group-writable files, same default
+  ACL plus `inherit` dir mode and `umask 0002` as bindery; read-only
+  `pinchflat-secrets` for the age key and ciphertext; one sops env file through
+  `sops exec-env`.
+
+Shared follow-ups:
+
+- Add a blackbox/lifecycle probe and alert for OCI secret-bearing workloads;
+  today a decrypt or startup failure is visible only through Incus/Caddy logs.
+- Test whether `incus rebuild` accepts an OCI digest source so digest bumps can
+  stop replacing the instance.
 
 ## Not candidates
 
