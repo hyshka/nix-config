@@ -15,3 +15,5 @@ jobs:
       - name: Pre-build the CI shell
         run: nix build --no-link .#devShells.x86_64-linux.ci
       - run: nix develop .#ci -c nix run .#validate
+      - name: Evaluate units
+        run: nix develop .#ci -c nix run .#eval

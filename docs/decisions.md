@@ -84,10 +84,10 @@ reason. Put details in the linked doc.
   level. One `1000000:1000000000` window with `security.idmap.isolated` unset
   fixes the base at `1000000` fleet-wide. `isolated` is the only drift vector
   and must stay unset, because the restricted certificate still permits it.
-- **2026-12:** Tofu validate runs on every PR. It is credentialless, and its
-  paths allowlist drifted from the evaluation graph twice (#100, #102). #103
-  duplicates #102. Apply keeps its filter so docs-only merges do not queue
-  credential-bearing no-op applies.
+- **2026-12:** PR validate runs `tofu validate` and `nix eval`. It is
+  credentialless, and its paths allowlist drifted from the evaluation graph
+  twice (#100, #102). #103 duplicates #102. Apply keeps its filter so docs-only
+  merges do not queue credential-bearing no-op applies.
 - **2026-12:** Keep `security.nesting` on `media-arr`, `openchamber`, and
   `forgejo`. Each mounts a fresh procfs in a nested pid namespace, which the
   kernel blocks over LXC's masked `/proc` without nesting's clean proc at

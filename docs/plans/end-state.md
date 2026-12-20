@@ -463,7 +463,8 @@ gap. Do not add pipeline machinery for it.
 `tofu-apply` watches every path the tofu apps consume. Its `paths` list is the
 source of truth. `infra/config.nix` applies every overlay to every workload, so
 an `overlays/` change is already a fleet-wide closure change. `tofu-validate`
-runs on every pull request. It is credentialless and cheap.
+runs `tofu validate` and `nix eval` on every pull request. It is credentialless
+and cheap.
 
 ### Concurrency
 
@@ -648,10 +649,6 @@ The tree does not match the target yet.
 - The uniform `healthcheck` module does not exist.
 - The cache, signing key, retention, and GC do not exist.
 - The LXC and VM base images do not exist.
-- The `nix eval` gate runs as its own `Eval` workflow on the trusted NixOS
-  runner, not in the `validate` job in the table above. That placement is a
-  deviation from the CI contract. It evaluates every host, home, and workload
-  configuration.
 - OCI images are tag- and digest-pinned. Incus digest pulls are proven on
   `byparr`, `silverbullet`, and `decluttarr`; those and `bindery` are the OCI
   workloads and stay hand-written Terranix.
