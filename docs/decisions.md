@@ -133,6 +133,10 @@ reason. Put details in the linked doc.
   `silverbullet`, `decluttarr`, and `homepage` use this channel with their own
   age identities and keep their ciphertext in `infra/*/secrets/*.yaml` as the
   rotation source.
+- **2026-12:** Restic on `starship` covers all custom volumes as well as
+  `/etc/ssh`, excluding Ollama model blobs that the workload re-pulls at boot.
+  The `ai` and `openchamber` volumes hold workload age keys and app state and
+  need an offsite copy. `tiny1` still owns pruning.
 - **2026-12:** Nix jobs run on the trusted Starship host runner, not in
   `forgejo-docker-runner` containers. Nix cannot sandbox inside unprivileged job
   containers; root builders create `/homeless-shelter`, and per-job stores make

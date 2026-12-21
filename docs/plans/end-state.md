@@ -44,7 +44,6 @@ Decide these before starting the related migration.
 | Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
 | Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the rollback promise. | Stateful migrations |
 | Who writes rotated OCI ciphertext to the secret volume: CI or the operator? | OCI ciphertext lives on a volume. | OCI secrets |
-| Add restic for `starship` volumes (`ai`, `openchamber`), or accept loss? | Restic covers `tiny1` and `scadrial` only. | Recovery |
 
 ## Threat model
 
@@ -334,10 +333,10 @@ restart the app. CI never holds a sops key in either path.
 ### Recovery
 
 The persist volumes are custom volumes and hold the identity. Restic covers the
-`default` pool on `tiny1`. It does not cover `starship` yet. The restore drill
-must restore one key volume, decrypt that workload's sops file, and start the
-workload. If both the volume and restic are lost, re-key and re-encrypt. That
-is accepted.
+`default` pool on `tiny1` and the `ai` and `openchamber` volumes on `starship`.
+The restore drill must restore one key volume, decrypt that workload's sops
+file, and start the workload. If both the volume and restic are lost, re-key and
+re-encrypt. That is accepted.
 
 ### Trust boundary
 
@@ -687,8 +686,8 @@ The tree does not match the target yet.
 ### Recovery and backups
 
 - `docs/recovery.md` has no recorded restore drill.
-- Restic covers `tiny1` and `scadrial`, not `starship`. `ai` and `openchamber`
-  state has no offsite copy.
+- Restic covers `tiny1`, `scadrial`, and the `starship` persist volumes. The
+  `starship` desktop state and `ashyn`'s state have no offsite copy.
 - Restic reads live volume directories. Forgejo SQLite and the Postgres volumes
   for Paperless and Immich are crash-consistent at best. Verify a restore, or
   add application dumps.

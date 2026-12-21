@@ -41,8 +41,14 @@ restore onto a different host needs a `chown`, or pull through Syncthing.
 
 `scadrial` covers `/etc/ssh`, `/boot/firmware/ssh`, `/var/lib/caddy`,
 `/var/lib/pocket-id`, and `/var/lib/private/AdGuardHome`. `starship` covers
-`/etc/ssh` only, at 04:20. Thumbnails, transcodes, and `.snapshots` are
-excluded.
+`/etc/ssh` and `/var/lib/incus/storage-pools/default/custom/`, which holds the
+`ai` and `openchamber` persist volumes. Ollama models at
+`lab-ai_ai-persist/var/lib/private/ollama/models` are excluded because Ollama
+pulls them at boot. Thumbnails, transcodes, and `.snapshots` are excluded.
+
+`starship` also runs a monthly restore test on the 15th at 04:40. It restores
+the custom volumes and publishes `restic_restore_*` metrics through its node
+exporter to `tiny1`. The test fails when the restore has no files.
 
 The AdGuard metrics exporter reads the AdGuard API as the web user. Changing
 that password in the UI also means updating the `adguard_exporter_password`
@@ -90,8 +96,7 @@ write. `snapraid fix` rebuilds missing data. `snapraid sync` refreshes parity.
 
 ## Known gaps
 
-- `starship` gets only `/etc/ssh` offsite. Its desktop state and `ashyn`'s
-  state have no restic copy.
+- `starship` desktop state and `ashyn`'s state have no restic copy.
 - Volumes on the `storage` pool at `/mnt/storage/incus` rely on snapraid, not
   restic.
 - No restore drill is recorded yet. The steps above are the intended path, not
