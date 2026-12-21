@@ -229,7 +229,9 @@ outside this invariant.
 An OCI app that needs secrets gets ciphertext and its own private key on a
 volume, mounted read-only. Prefer a pinned static `sops` binary on a
 per-project read-only tools volume on each host and `sops exec-file` or
-`sops exec-env`. Put the argv in the `oci.entrypoint` string, for example
+`sops exec-env`. The tools volume also carries static busybox `sh` for
+shell-less images; mount it where `/bin/sh` resolves, `/usr/bin` when `/bin`
+symlinks there. Put the argv in the `oci.entrypoint` string, for example
 `/tools/sops exec-file --filename /run/app.conf /secrets/app.yaml /usr/bin/app`.
 Use a custom wrapper only when `sops exec-file` or `sops exec-env` cannot
 express the secret layout. A pinned derived image is the fallback only when the
@@ -304,12 +306,12 @@ Generate the key **outside CI**:
 2. Attach the workload's `/persist` volume. The workloads without one get it in
    a single prep merge. The volume and device are hot-added, so no image
    changes.
-3. `incus file push --mode 0400 --uid 0 --gid 0` the private key into the
-   **running** instance at `/persist/etc/sops/age.key`. Then verify `stat` shows
-   `0 0 400` in the guest. Push as guest root. A shifted volume stores raw
-   container ids, so host uid `0` is guest root, and the volume API with
-   `--uid 0 --gid 0` is equivalent. The operator holds Incus access. CI is not
-   involved.
+3. `incus file push --mode 0400 --uid <oci.uid> --gid <oci.gid>` the private
+   key into the **running** instance at `/persist/etc/sops/age.key`. Then verify
+   `stat` shows the workload's process identity and `400` in the guest; root
+   workloads use `0 0 400`, `immich-kiosk` uses `65532 65532 400`. A shifted
+   volume stores raw container ids, so the volume API takes the same ids. The
+   operator holds Incus access. CI is not involved.
 4. Commit the age recipient, the re-encrypted sops files, and the key path in
    one merge. The private key never enters git, tofu state, or CI. The flip
    must not land before the key is on the volume.
@@ -670,9 +672,11 @@ The tree does not match the target yet.
 - `.sops.yaml` has one age rule per workload. Host rules still keep PGP. About
   twenty blocks is enough to justify generating and drift-checking the file.
 - The OCI `oci-tools-sops` tools volume exists for `tiny1`/`lab-default`.
-  `silverbullet`, `decluttarr`, `immich-kios`, and `homepage` consume it through
-  `/tools/sops exec-env`; the wrapper fallback is not needed yet. The operator
-  writes ciphertext and restarts the instance.
+  `silverbullet`, `decluttarr`, `immich-kiosk`, and `homepage` consume it
+  through `/tools/sops exec-env`; the volume also carries static busybox `/sh`,
+  which `immich-kiosk` exposes at `/usr/bin` because its distroless image lacks
+  a shell (`/bin -> usr/bin`). The wrapper fallback is not needed yet. The
+  operator writes ciphertext and restarts the instance.
 - No blackbox probe or alert covers `silverbullet`, `decluttarr`,
   `immich-kiosk`, or `homepage`; a decrypt or startup failure is visible only
   through Incus/Caddy logs until a lifecycle probe exists.

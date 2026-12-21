@@ -45,13 +45,17 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
   the git YAML keyed widgets and values live in flat sops env ciphertext;
   `configuration.nix` removed; Caddy route unchanged.
 - **immich-kiosk** (`infra/immich-kiosk/`) — pinned 0.48.1 digest;
-  `immich-kiosk-config` at `/config` with `/config.yaml` from git via
-  `writeText` and `source_path`; `immich-kiosk-persist` at `/persist` ro and
-  `oci-tools-sops` at `/tools` ro; `oci.entrypoint` runs
+  `oci.uid`/`oci.gid` `65532` (distroless nonroot); `immich-kiosk-config` at
+  `/config` with `/config.yaml` from git via `writeText` and `source_path`;
+  `immich-kiosk-persist` at `/persist` ro and `oci-tools-sops` at `/tools` ro
+  plus `/usr/bin` ro (the image symlinks `/bin -> usr/bin`; the tools volume's
+  static busybox `/sh` supplies the `/bin/sh` that `sops exec-env` needs);
+  `oci.entrypoint` runs
   `/tools/sops exec-env /persist/etc/sops/immich-kiosk.yaml /kiosk`;
-  `SOPS_AGE_KEY_FILE`; `KIOSK_IMMICH_API_KEY` in the sops env ciphertext;
-  `TZ=America/Edmonton`; `boot.autorestart`; no nesting or host port;
-  `configuration.nix` removed; Caddy unchanged.
+  `SOPS_AGE_KEY_FILE`; `KIOSK_IMMICH_API_KEY` in the sops env ciphertext; the
+  age key and ciphertext are pushed as `65532:65532` mode `0400`; `TZ=America/Edmonton`;
+  `boot.autorestart`; no nesting or host port; `configuration.nix` removed;
+  Caddy unchanged.
 
 ## Key decisions
 
@@ -113,11 +117,15 @@ default. A workload that needs secrets uses guest-decrypt with its own age key
 on its volume and ciphertext in `infra/<name>/secrets/`. CI never decrypts.
 
 - Per-project, per-host tools volume `oci-tools-sops` (`tiny1`/`lab-default`)
-  is shifted, guarded, and carries static `pkgsStatic.sops` at `/sops`.
+  is shifted, guarded, and carries static `pkgsStatic.sops` at `/sops` and
+  static busybox at `/sh`.
 - The workload entrypoint runs `/tools/sops exec-env` or `exec-file`; the
-  secret volume is mounted read-only and nesting stays off.
+  secret volume is mounted read-only and nesting stays off. `sops` runs its
+  command through `/bin/sh -c`; a distroless image mounts the tools volume at
+  `/usr/bin` when `/bin` symlinks there.
 - The operator rotates: edit repo ciphertext, push it to the workload volume
-  with `--uid 0 --gid 0` and mode `0400`/`0640`, then restart the instance.
+  with `--uid`/`--gid` matching the workload's `oci.uid`/`oci.gid` and mode
+  `0400`/`0640`, then restart the instance.
   Volume-only push paths are relative to the volume root
   (`/etc/sops/...`); the guest sees `/persist/etc/sops/...`.
 - Provider constraints: use `file.source_path` only, never `content` in state;

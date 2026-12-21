@@ -14,6 +14,8 @@ in
     image = "oci-github:damongolding/immich-kiosk:0.48.1@sha256:1ab6dde5900d73a71e5385f1d9b970d77dd3e96015d0a22ddd078b4b292122a1";
     config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
     config."environment.TZ" = "America/Edmonton";
+    config."oci.uid" = "65532";
+    config."oci.gid" = "65532";
     config."oci.entrypoint" = "/tools/sops exec-env /persist/etc/sops/immich-kiosk.yaml /kiosk";
     config."boot.autorestart" = "true";
     depends_on = [
@@ -48,6 +50,16 @@ in
           pool = "default";
           source = "oci-tools-sops";
           path = "/tools";
+          readonly = "true";
+        };
+      }
+      {
+        name = "bin";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "oci-tools-sops";
+          path = "/usr/bin";
           readonly = "true";
         };
       }

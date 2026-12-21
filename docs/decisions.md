@@ -139,3 +139,11 @@ reason. Put details in the linked doc.
   container cleanup slow enough to wedge Podman. The VM keeps only container
   jobs and no binary cache. `forgejo-cache-gc` is removed because its unbounded
   `podman ps` held the storage lock until reboot.
+- **2026-12:** OCI secret files match the workload's process identity: push
+  `age.key` and ciphertext with `--uid`/`--gid` equal to `oci.uid`/`oci.gid` and
+  mode `0400`. Root workloads use `0:0`; distroless nonroot `immich-kiosk` uses
+  `65532:65532`.
+- **2026-12:** `oci-tools-sops` carries static busybox as `/sh`. `sops exec-env`
+  executes its command through `/bin/sh -c`, which distroless images lack.
+  `immich-kiosk` mounts the tools volume at `/usr/bin` because its `/bin`
+  symlinks there.
