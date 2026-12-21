@@ -205,10 +205,72 @@ let
     ) (config.resource.incus_instance or { })
   );
 
+  routeViolations =
+    let
+      instanceNames = builtins.attrNames (config.resource.incus_instance or { });
+
+      orphaned = lib.concatMap (
+        name:
+        lib.optional (
+          !builtins.elem name instanceNames
+        ) "workloadRoutes.${name} does not match any resource.incus_instance"
+      ) (builtins.attrNames config.workloadRoutes);
+
+      inlineLabels = {
+        tiny1 = [
+          "hass"
+          "grafana"
+          "syncthing"
+          "incus"
+        ];
+      };
+
+      entries =
+        lib.concatLists (
+          lib.mapAttrsToList (
+            name: workload:
+            lib.mapAttrsToList (label: _route: {
+              inherit label;
+              inherit (workload) remote;
+              source = "workload ${name}";
+            }) workload.routes
+          ) workloadMetadata
+        )
+        ++ lib.concatLists (
+          lib.mapAttrsToList (
+            remote: labels:
+            map (label: {
+              inherit remote label;
+              source = "inline Caddy";
+            }) labels
+          ) inlineLabels
+        );
+
+      duplicates =
+        lib.mapAttrsToList
+          (
+            _key: group:
+            let
+              first = builtins.head group;
+            in
+            "duplicate Caddy route label '${first.label}' on remote '${first.remote}': ${
+              lib.concatStringsSep ", " (map (entry: entry.source) group)
+            }"
+          )
+          (
+            lib.filterAttrs (_key: group: builtins.length group > 1) (
+              lib.groupBy (entry: "${entry.remote}/${entry.label}") entries
+            )
+          );
+    in
+    orphaned ++ duplicates;
+
+  allViolations = unixCharViolations ++ proxyViolations ++ routeViolations;
+
   unitAssertions = map (message: {
     assertion = false;
     inherit message;
-  }) (unixCharViolations ++ proxyViolations);
+  }) allViolations;
 
   checkedMeta = lib.asserts.checkAssertWarn unitAssertions [ ] {
     incusUnits = units;

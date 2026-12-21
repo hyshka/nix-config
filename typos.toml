@@ -15,6 +15,7 @@ extend-ignore-re = [
   "(?m)^\\s*(writeable|browseable)\\s*=",
   "@hass host hass\\.home\\.hyshka\\.com",
   "handle @hass",
+  "(?m)^\\s*\"hass\"$",
   "mkService \"hass\"",
   # LUKS volume and Ollama tag.
   "name = \"crypted\";",
