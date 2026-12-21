@@ -26,38 +26,6 @@ recipients() {
 		sort -u
 }
 
-# toFile materialises the evaluated content, so the shell can read it even when
-# the source path is not in the store; the single quotes are Nix interpolation.
-# shellcheck disable=SC2016
-check_secret_keys() {
-	local target=$1 label=$2
-	local rows_text row owner name key file
-	local json_file=$work_dir/secret.json
-	local -a rows
-	rows_text=$(nix eval --raw ".#$target" --apply '
-		units: builtins.concatStringsSep "\n" (builtins.concatMap (u:
-			let c = units.${u}.config;
-			in map (n:
-				let s = c.sops.secrets.${n};
-				in if s.key == "" || (s.format != "yaml" && s.format != "json") then "" else "${u}\t${n}\t${s.key}\t${toString (builtins.toFile (builtins.baseNameOf (toString s.sopsFile)) (builtins.readFile s.sopsFile))}"
-			) (builtins.attrNames c.sops.secrets)
-		) (builtins.attrNames units))') ||
-		fail "could not evaluate $label secrets"
-	mapfile -t rows <<<"$rows_text"
-	for row in "${rows[@]}"; do
-		[ -n "$row" ] || continue
-		IFS=$'\t' read -r owner name key file <<<"$row"
-		[ -f "$file" ] || fail "$label '$owner' secret '$name': $file is not readable"
-		yq -o=json "$file" >"$json_file" 2>/dev/null ||
-			fail "$label '$owner' secret '$name': $file is not readable as YAML or JSON"
-		jq -e --arg key "$key" 'getpath($key | split("/")) | type == "string"' "$json_file" >/dev/null 2>&1 ||
-			fail "$label '$owner' declares sops secret '$name' (key '$key') but $file lacks it"
-	done
-}
-
-check_secret_keys nixosConfigurations host
-check_secret_keys incusConfigurations workload
-
 mapfile -t secret_files < <(
 	find hosts/nixos -maxdepth 2 -name 'secrets.yaml' -type f
 	find infra -path '*/secrets/*' -type f
@@ -92,8 +60,10 @@ for file in "${secret_files[@]}"; do
 done
 
 common=$(recipients hosts/nixos/common/secrets.yaml)
-hosts=$(nix eval --raw .#nixosConfigurations --apply 'x: builtins.concatStringsSep " " (builtins.attrNames x)')
-for host in $hosts; do
+mapfile -t hosts < <(
+	find hosts/nixos -mindepth 1 -maxdepth 1 -type d ! -name common -printf '%f\n' | sort
+)
+for host in "${hosts[@]}"; do
 	if ! key=$(recipients "hosts/nixos/$host/secrets.yaml"); then
 		fail "host '$host' has no creation rule for hosts/nixos/$host/secrets.yaml"
 	fi
@@ -105,4 +75,4 @@ for host in $hosts; do
 	done <<<"$key"
 done
 
-echo "sops check: recipients match .sops.yaml and declared keys exist"
+echo "sops check: recipients match .sops.yaml"

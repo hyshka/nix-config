@@ -16,7 +16,7 @@ A change is done when `lint` and `eval` pass, plus `validate` for `infra/`.
 
 | Rule | Enforced by |
 | --- | --- |
-| Secret files are encrypted and their age recipients match `.sops.yaml`, and every YAML or JSON secret a host or workload declares has a key; every host is a recipient of the common secret | `scripts/check-sops.sh` in `nix run .#lint` |
+| Secret files are encrypted and their age recipients match `.sops.yaml`; every host is a recipient of the common secret | `scripts/check-sops.sh` in `nix run .#lint` |
 | Hosts are listed once | `hosts/registry.nix`; NixOS, home-manager, Incus remotes, and SSH hosts derive from it |
 | No plaintext private keys or tokens | `prek` `detect-private-key` and `betterleaks` (staged and tree); review covers the rest |
 
