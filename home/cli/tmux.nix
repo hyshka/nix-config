@@ -60,6 +60,7 @@
       bind-key s choose-tree -s
       # Support modified enter keys in tuis
       set -g extended-keys on
+      set -g extended-keys-format csi-u
     '';
   };
   xdg.configFile = {
