@@ -91,21 +91,125 @@ let
       ) (config.resource.incus_instance or { })
     );
 
-  unixCharAssertions = map (message: {
+  parseProxyEndpoint =
+    value:
+    if !builtins.isString value then
+      null
+    else
+      let
+        parts = builtins.match "^(tcp|udp):(.+):([0-9,]+)$" value;
+      in
+      if parts == null then
+        null
+      else
+        let
+          scheme = builtins.elemAt parts 0;
+          portTexts = lib.splitString "," (builtins.elemAt parts 2);
+        in
+        if !builtins.all (token: builtins.match "[0-9]+" token != null) portTexts then
+          null
+        else
+          let
+            ports = map lib.toInt portTexts;
+          in
+          if !builtins.all (port: port >= 1 && port <= 65535) ports then
+            null
+          else
+            {
+              inherit scheme ports;
+            };
+
+  declaredPortsFor =
+    instanceName:
+    let
+      image = lib.attrByPath [ instanceName ] null config.nixosImages;
+    in
+    if builtins.isAttrs image && image ? ports then image.ports else [ ];
+
+  proxyDeviceViolations =
+    instanceName: device:
+    let
+      deviceName = if builtins.isString (device.name or null) then device.name else "<unnamed>";
+      properties = if builtins.isAttrs (device.properties or null) then device.properties else { };
+      prefix = ''incus_instance.${instanceName} device "${deviceName}"'';
+      bindViolations =
+        if (properties ? bind) && properties.bind != "host" then
+          [
+            ''${prefix}: proxy bind must be "host", got ${builtins.toJSON properties.bind}''
+          ]
+        else
+          [ ];
+      endpointViolations =
+        side:
+        if !(properties ? ${side}) then
+          [ "${prefix}: proxy ${side} is missing" ]
+        else
+          let
+            value = properties.${side};
+          in
+          if !builtins.isString value then
+            [ "${prefix}: proxy ${side} must be a string endpoint, got ${builtins.typeOf value}" ]
+          else if lib.hasPrefix "unix:" value then
+            [
+              "${prefix}: proxy ${side} uses forbidden unix: address ${builtins.toJSON value}"
+            ]
+          else if parseProxyEndpoint value == null then
+            [
+              "${prefix}: proxy ${side} endpoint ${builtins.toJSON value} must be tcp:<address>:<port>[,<port>...] or udp:<address>:<port>[,<port>...]"
+            ]
+          else
+            [ ];
+      listen = parseProxyEndpoint (properties.listen or null);
+      declaredPorts = declaredPortsFor instanceName;
+      listenPortViolations =
+        if listen == null then
+          [ ]
+        else
+          let
+            undeclaredPorts = builtins.filter (
+              port:
+              !(lib.any (
+                declared: declared.port == port && (declared.protocol or "tcp") == listen.scheme
+              ) declaredPorts)
+            ) listen.ports;
+          in
+          map (
+            port:
+            "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in nixosImages.${instanceName}.ports"
+          ) undeclaredPorts;
+    in
+    bindViolations
+    ++ endpointViolations "listen"
+    ++ endpointViolations "connect"
+    ++ listenPortViolations;
+
+  proxyViolations = lib.concatLists (
+    lib.mapAttrsToList (
+      instanceName: instance:
+      if !builtins.isAttrs instance then
+        [ ]
+      else
+        let
+          devices = instance.device or [ ];
+          proxyDevices =
+            if builtins.isList devices then
+              builtins.filter (device: builtins.isAttrs device && (device.type or null) == "proxy") devices
+            else
+              [ ];
+        in
+        lib.concatMap (proxyDeviceViolations instanceName) proxyDevices
+    ) (config.resource.incus_instance or { })
+  );
+
+  unitAssertions = map (message: {
     assertion = false;
     inherit message;
-  }) unixCharViolations;
+  }) (unixCharViolations ++ proxyViolations);
 
-  checkedMeta =
-    if unixCharViolations == [ ] then
-      {
-        incusUnits = units;
-        inherit exposedPorts;
-      }
-    else
-      throw (
-        "\nFailed assertions:\n" + lib.concatMapStringsSep "\n" (message: "- ${message}") unixCharViolations
-      );
+  checkedMeta = lib.asserts.checkAssertWarn unitAssertions [ ] {
+    incusUnits = units;
+    inherit exposedPorts;
+  };
 
   exposedPorts = lib.foldlAttrs (
     acc: _name: c:
@@ -219,7 +323,7 @@ in
   config = {
     _meta = checkedMeta;
 
-    assertions = unixCharAssertions;
+    assertions = unitAssertions;
 
     variable.image_files = {
       type = "map(object({ data_path = string, metadata_path = string }))";
