@@ -8,6 +8,10 @@
         port = 443;
         protocol = "udp";
       }
+      {
+        port = 2019;
+        interfaces = [ "lo" ];
+      }
     ];
   };
 

@@ -1,6 +1,12 @@
 {
   nixosImages.ntfy = {
     configuration = ./configuration.nix;
+    ports = [
+      {
+        port = 2586;
+        interfaces = [ "lo" ];
+      }
+    ];
   };
 
   resource.incus_instance.ntfy = {

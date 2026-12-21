@@ -2,6 +2,12 @@
   nixosImages.openchamber = {
     configuration = ./configuration.nix;
     remote = "starship";
+    ports = [
+      {
+        port = 8888;
+        interfaces = [ "lo" ];
+      }
+    ];
   };
 
   resource.incus_instance.openchamber = {
