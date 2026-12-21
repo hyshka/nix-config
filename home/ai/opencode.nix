@@ -11,6 +11,9 @@
       autoupdate = false;
       model = "zen/claude-sonnet-4.6";
       small_model = "zen/claude-haiku-4.5";
+      plugins = [
+        "superpowers@git+https://github.com/obra/superpowers.git"
+      ];
       formatter = {
         nixfmt = {
           command = [
