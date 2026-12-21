@@ -249,6 +249,7 @@
     {
       inherit lib;
       inherit incusConfigurations;
+      inherit (infra) workloadMetadata;
 
       # Reusable modules you might want to export
       # These are usually stuff you would upstream

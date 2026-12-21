@@ -1,4 +1,6 @@
 {
+  workloadRoutes.silverbullet.silverbullet.port = 3000;
+
   resource.incus_instance.silverbullet = {
     name = "silverbullet";
     project = "lab-default";

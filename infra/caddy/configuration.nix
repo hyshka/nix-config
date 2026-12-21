@@ -2,40 +2,28 @@
   config,
   lib,
   pkgs,
+  workloadMetadata,
+  workloadRemote,
   ...
 }:
 let
   # Host bridge IP for proxying services on the host
   host_ip = "10.223.27.1";
 
-  routes = {
-    bindery = "http://bindery.incus:8787";
-    code = "http://forgejo.incus:3000";
-    dashboard = "http://homepage.incus:8082";
-    hass = "http://haos.incus:8123";
-    immich = "http://immich.incus:2283";
-    immich-kiosk = "http://immich-kiosk.incus:3000";
-    jellyfin = "http://jellyfin.incus:8096";
-    jellyseerr = "http://media-arr.incus:5055";
-    library = "http://calibre.incus:8083";
-    ntfy = "http://ntfy.incus:2586";
-    paperless = "http://paperless.incus:28981";
-    pinchflat = "http://pinchflat.incus:8945";
-    prowlarr = "http://media-arr.incus:9696";
-    qbittorrent = "http://media-download.incus:8080";
-    radarr = "http://media-arr.incus:7878";
-    sabnzbd = "http://media-download.incus:8085";
-    silverbullet = "http://silverbullet.incus:3000";
-    sonarr = "http://media-arr.incus:8989";
-  };
-
   routeBlocks = lib.concatStringsSep "\n" (
-    lib.mapAttrsToList (name: upstream: ''
-      @${name} host ${name}.home.hyshka.com
-      handle @${name} {
-        reverse_proxy ${upstream}
-      }
-    '') routes
+    lib.concatLists (
+      lib.mapAttrsToList (
+        _name: workload:
+        lib.optionals (workload.remote == workloadRemote) (
+          lib.mapAttrsToList (label: route: ''
+            @${label} host ${route.host}
+            handle @${label} {
+              reverse_proxy ${route.upstream}
+            }
+          '') workload.routes
+        )
+      ) workloadMetadata
+    )
   );
 in
 {
@@ -85,6 +73,11 @@ in
         }
 
         ${routeBlocks}
+        @hass host hass.home.hyshka.com
+        handle @hass {
+          reverse_proxy http://haos.incus:8123
+        }
+
         @grafana host grafana.home.hyshka.com
         handle @grafana {
           reverse_proxy http://${host_ip}:3002

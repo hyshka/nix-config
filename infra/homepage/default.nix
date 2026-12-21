@@ -1,4 +1,6 @@
 {
+  workloadRoutes.homepage.dashboard.port = 8082;
+
   nixosImages.homepage = {
     configuration = ./configuration.nix;
   };

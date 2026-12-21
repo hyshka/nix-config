@@ -1,4 +1,6 @@
 {
+  workloadRoutes.ntfy.ntfy.port = 2586;
+
   nixosImages.ntfy = {
     configuration = ./configuration.nix;
     ports = [

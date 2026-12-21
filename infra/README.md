@@ -42,6 +42,13 @@ ranges. Each `listen` port and protocol must be declared in the workload's
 `ports`; `infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed endpoints, and undeclared listen ports.
 
+Each workload declares its HTTP ingress in `workloadRoutes.<name>`, mapping
+a DNS label under `home.hyshka.com` to the HTTP port the workload listens on
+inside the local Incus bridge. Routes belong in the workload module, not in
+`infra/caddy/configuration.nix`. The flake exports the derived
+`workloadMetadata` output, and Caddy imports it without evaluating workload
+closures.
+
 A device passthrough needs a project that allows the device. Use `lab-gpu`
 for a GPU on `tiny1` and `lab-ai` for `/dev/kfd` on `starship`. Preseed the
 project on the workload's remote. A hand-written resource such as

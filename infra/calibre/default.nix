@@ -1,4 +1,6 @@
 {
+  workloadRoutes.calibre.library.port = 8083;
+
   nixosImages.calibre = {
     configuration = ./configuration.nix;
   };

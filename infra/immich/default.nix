@@ -1,4 +1,6 @@
 {
+  workloadRoutes.immich.immich.port = 2283;
+
   nixosImages.immich = {
     configuration = ./configuration.nix;
     project = "lab-gpu";

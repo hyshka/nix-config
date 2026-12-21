@@ -1,4 +1,6 @@
 {
+  workloadRoutes.forgejo.code.port = 3000;
+
   nixosImages.forgejo = {
     configuration = ./configuration.nix;
     ports = [ { port = 2222; } ];

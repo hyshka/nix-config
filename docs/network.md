@@ -45,8 +45,12 @@ the port with `interfaces = [ "lo" ]` so no external firewall exposure is
 added. The workload's `ports` list also generates the host firewall entries.
 `infra/config.nix` publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
-`tcp:80,443` and terminates `*.home.hyshka.com`. Other workloads publish their
-own ports. `samba` also declares UDP 5353 in its firewall list.
+`tcp:80,443` and terminates `*.home.hyshka.com`, rendering workload routes from
+the flake's `workloadMetadata` output derived from per-workload
+`workloadRoutes`, without evaluating workload closures. The Home Assistant
+route stays inline in Caddy because `haos` is not a tofu workload. Other
+workloads publish their own ports. `samba` also declares UDP 5353 in its
+firewall list.
 `infra/samba/host.nix` runs Avahi on `tiny1` so clients discover the host's LAN
 address rather than the container's NATed one. NetBIOS is disabled.
 `syncthing` publishes TCP and UDP 22000 and exposes 8384 on the bridge so

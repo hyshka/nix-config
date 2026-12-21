@@ -1,4 +1,6 @@
 {
+  workloadRoutes.jellyfin.jellyfin.port = 8096;
+
   nixosImages.jellyfin = {
     configuration = ./configuration.nix;
     project = "lab-gpu";

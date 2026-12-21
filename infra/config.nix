@@ -39,7 +39,11 @@ let
         c.configuration
         { nixpkgs.overlays = builtins.attrValues (import ../overlays { inherit inputs; }); }
       ];
-      specialArgs = { inherit inputs; };
+      specialArgs = {
+        inherit inputs;
+        inherit workloadMetadata;
+        workloadRemote = c.remote;
+      };
     };
 
   unixCharViolations =
@@ -209,6 +213,7 @@ let
   checkedMeta = lib.asserts.checkAssertWarn unitAssertions [ ] {
     incusUnits = units;
     inherit exposedPorts;
+    inherit workloadMetadata;
   };
 
   exposedPorts = lib.foldlAttrs (
@@ -234,6 +239,14 @@ let
       }
     ) acc c.ports
   ) { } config.nixosImages;
+
+  workloadMetadata = lib.mapAttrs (name: instance: {
+    inherit (instance) remote project;
+    routes = lib.mapAttrs (label: route: {
+      host = "${label}.home.hyshka.com";
+      upstream = "http://${name}.incus:${toString route.port}";
+    }) (config.workloadRoutes.${name} or { });
+  }) config.resource.incus_instance;
 
   imageArtifact = {
     container = nixos: {
@@ -317,6 +330,21 @@ in
           };
         };
       }
+    );
+  };
+
+  options.workloadRoutes = lib.mkOption {
+    default = { };
+    description = "HTTP routes exposed by each workload through the host Caddy ingress, keyed by workload and DNS label.";
+    type = lib.types.attrsOf (
+      lib.types.attrsOf (
+        lib.types.submodule {
+          options.port = lib.mkOption {
+            type = lib.types.port;
+            description = "HTTP port the workload listens on inside the local Incus bridge.";
+          };
+        }
+      )
     );
   };
 

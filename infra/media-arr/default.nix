@@ -1,4 +1,11 @@
 {
+  workloadRoutes.media-arr = {
+    jellyseerr.port = 5055;
+    prowlarr.port = 9696;
+    radarr.port = 7878;
+    sonarr.port = 8989;
+  };
+
   nixosImages.media-arr = {
     configuration = ./configuration.nix;
   };

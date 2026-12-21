@@ -1,4 +1,6 @@
 {
+  workloadRoutes.bindery.bindery.port = 8787;
+
   resource.incus_instance.bindery = {
     name = "bindery";
     project = "lab-default";

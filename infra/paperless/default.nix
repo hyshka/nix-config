@@ -1,4 +1,6 @@
 {
+  workloadRoutes.paperless.paperless.port = 28981;
+
   nixosImages.paperless = {
     configuration = ./configuration.nix;
   };

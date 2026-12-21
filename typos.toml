@@ -13,7 +13,8 @@ extend-ignore-re = [
   "\\[[A-Za-z]\\][A-Za-z]+",
   # Samba option names.
   "(?m)^\\s*(writeable|browseable)\\s*=",
-  "hass = \"http://haos\\.incus:8123\";",
+  "@hass host hass\\.home\\.hyshka\\.com",
+  "handle @hass",
   "mkService \"hass\"",
   # LUKS volume and Ollama tag.
   "name = \"crypted\";",

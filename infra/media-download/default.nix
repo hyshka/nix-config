@@ -1,4 +1,9 @@
 {
+  workloadRoutes.media-download = {
+    qbittorrent.port = 8080;
+    sabnzbd.port = 8085;
+  };
+
   nixosImages.media-download = {
     configuration = ./configuration.nix;
   };

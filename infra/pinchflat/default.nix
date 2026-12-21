@@ -1,4 +1,6 @@
 {
+  workloadRoutes.pinchflat.pinchflat.port = 8945;
+
   nixosImages.pinchflat = {
     configuration = ./configuration.nix;
   };

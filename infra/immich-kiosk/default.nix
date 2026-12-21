@@ -1,4 +1,6 @@
 {
+  workloadRoutes.immich-kiosk.immich-kiosk.port = 3000;
+
   nixosImages.immich-kiosk = {
     configuration = ./configuration.nix;
   };
