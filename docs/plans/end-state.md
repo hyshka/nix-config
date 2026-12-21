@@ -657,8 +657,8 @@ The tree does not match the target yet.
 - The cache, signing key, retention, and GC do not exist.
 - The LXC and VM base images do not exist.
 - OCI images are tag- and digest-pinned. `byparr`, `silverbullet`,
-  `decluttarr`, `homepage`, `immich-kiosk`, and `bindery` are the
-  OCI workloads and stay hand-written Terranix.
+  `decluttarr`, `homepage`, `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy`
+  are the OCI workloads and stay hand-written Terranix.
 - `incus rebuild` accepts an OCI digest source directly (tested on `tiny1`);
   digest bumps still use tofu replacement until E3 ignore-after-create exists.
 - `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
@@ -671,14 +671,15 @@ The tree does not match the target yet.
 - `.sops.yaml` has one age rule per workload. Host rules still keep PGP. About
   twenty blocks is enough to justify generating and drift-checking the file.
 - The OCI `oci-tools-sops` tools volume exists for `tiny1`/`lab-default`.
-  `silverbullet`, `decluttarr`, `immich-kiosk`, and `homepage` consume it
-  through `/tools/sops exec-env`; the volume also carries static busybox `/sh`,
-  which `immich-kiosk` exposes at `/usr/bin` because its distroless image lacks
-  a shell (`/bin -> usr/bin`). The wrapper fallback is not needed yet. The
-  operator writes ciphertext and restarts the instance.
+  `silverbullet`, `decluttarr`, `homepage`, `immich-kiosk`, `pinchflat`, and
+  `ntfy` consume it through `/tools/sops exec-env`; the volume also carries
+  static busybox `/sh`, which `immich-kiosk` exposes at `/usr/bin` because its
+  distroless image lacks a shell (`/bin -> usr/bin`). The wrapper fallback is
+  not needed yet. The operator writes ciphertext and restarts the instance.
 - No blackbox probe or alert covers `silverbullet`, `decluttarr`,
-  `immich-kiosk`, or `homepage`; a decrypt or startup failure is visible only
-  through Incus/Caddy logs until a lifecycle probe exists.
+  `homepage`, `immich-kiosk`, `pinchflat`, or `ntfy`; a decrypt or startup
+  failure is visible only through Incus/Caddy logs until a lifecycle probe
+  exists.
 - `openchamber` persists a Forgejo token and an SSH private key in plaintext on
   `/persist`. This is application-generated state, outside E9, but it means the
   host holds plaintext at rest. Accept or remove the persistence.

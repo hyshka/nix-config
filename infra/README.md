@@ -18,9 +18,12 @@ such as storage volumes and extra devices. OpenTofu merges that block with
 the generated config.
 
 An OCI workload sets no `nixosImages` entry: it is a hand-written
-`resource.incus_instance` with `image = "oci-github:..."` plus its own volumes
-and devices, as `byparr` and `bindery` show. `infra/config.nix` generates an
-`incus_image` and an `incus_instance` only for `nixosImages` entries.
+`resource.incus_instance` with a configured OCI remote image (for example
+`oci-docker:` or `oci-github:`) plus its own volumes and devices, as `byparr`
+and `bindery` show. `infra/config.nix` generates an `incus_image` and an
+`incus_instance` only for `nixosImages` entries. An OCI workload that needs a
+proxy listener declares its host firewall and listener ports in
+`workloadPorts.<name>`.
 
 | Field | Values |
 | --- | --- |

@@ -1,14 +1,48 @@
 {
   workloadRoutes.pinchflat.pinchflat.port = 8945;
 
-  nixosImages.pinchflat = {
-    configuration = ./configuration.nix;
-  };
-
   resource.incus_instance.pinchflat = {
-    depends_on = [ "incus_storage_volume.pinchflat-persist" ];
-    config."raw.idmap" = "gid 13000 13000";
+    name = "pinchflat";
+    project = "lab-default";
+    remote = "tiny1";
+    type = "container";
+    image = "oci-github:kieraneglin/pinchflat:latest@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202";
+    depends_on = [
+      "incus_storage_volume.pinchflat-config"
+      "incus_storage_volume.pinchflat-persist"
+      "incus_storage_volume.oci-tools-sops"
+    ];
+    config = {
+      "raw.idmap" = "gid 13000 13000";
+      "oci.uid" = "998";
+      "oci.gid" = "13000";
+      "oci.entrypoint" = "/tools/sops exec-env /persist/etc/sops/pinchflat.yaml /app/bin/docker_start";
+      "environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+      "environment.ENABLE_PROMETHEUS" = "true";
+      "environment.MEDIA_PATH" = "/downloads";
+      "environment.CONFIG_PATH" = "/config";
+      "environment.DATABASE_PATH" = "/config/db/pinchflat.db";
+      "environment.LOG_PATH" = "/config/logs/pinchflat.log";
+      "environment.METADATA_PATH" = "/config/metadata";
+      "environment.EXTRAS_PATH" = "/config/extras";
+      "environment.TMPFILE_PATH" = "/config/tmp";
+      "environment.TZ_DATA_PATH" = "/config/extras/elixir_tz_data";
+      "environment.LOG_LEVEL" = "info";
+      "environment.PORT" = "8945";
+      "environment.TZ" = "America/Edmonton";
+      "environment.UMASK" = "0002";
+      "boot.autorestart" = "true";
+    };
     device = [
+      {
+        name = "config";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "pinchflat-config";
+          path = "/config";
+        };
+      }
       {
         name = "persist";
         type = "disk";
@@ -16,6 +50,17 @@
           pool = "default";
           source = "pinchflat-persist";
           path = "/persist";
+          readonly = "true";
+        };
+      }
+      {
+        name = "tools";
+        type = "disk";
+        properties = {
+          pool = "default";
+          source = "oci-tools-sops";
+          path = "/tools";
+          readonly = "true";
         };
       }
       {
@@ -27,6 +72,18 @@
         };
       }
     ];
+  };
+
+  resource.incus_storage_volume."pinchflat-config" = {
+    name = "pinchflat-config";
+    pool = "default";
+    project = "lab-default";
+    remote = "tiny1";
+    config."security.shifted" = "true";
+    config."initial.uid" = "998";
+    config."initial.gid" = "13000";
+    config."initial.mode" = "0750";
+    lifecycle.prevent_destroy = true;
   };
 
   resource.incus_storage_volume."pinchflat-persist" = {

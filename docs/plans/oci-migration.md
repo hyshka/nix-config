@@ -56,15 +56,39 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
   age key and ciphertext are pushed as `65532:65532` mode `0400`; `TZ=America/Edmonton`;
   `boot.autorestart`; no nesting or host port; `configuration.nix` removed;
   Caddy unchanged.
+- **ntfy** (`infra/ntfy/`) — `oci-docker:binwiederhier/ntfy:v2.38.4`
+  digest; tracked `server.yml` on `ntfy-config` at `/etc/ntfy` with base URL,
+  proxy, listeners, metrics, `/var/cache/ntfy` cache/auth/attachments, and
+  `deny-all`; `ntfy-cache` at `/var/cache/ntfy` with existing
+  `var/lib/private/ntfy-sh` cache/auth/attachments from `ntfy-persist` moved
+  to its root once during cutover; `ntfy-persist` at `/persist` for the age
+  key and ciphertext, and `oci-tools-sops` at `/tools` ro; `oci.entrypoint` runs
+  `/tools/sops exec-env /persist/etc/sops/ntfy.yaml "ntfy serve"`;
+  `SOPS_AGE_KEY_FILE`; auth users and tokens stay in flat sops env ciphertext;
+  `boot.autorestart`; proxy and Caddy route unchanged; `configuration.nix`
+  and its firewall removed.
+- **pinchflat** (`infra/pinchflat/`) — digest-pinned upstream release
+  (`latest@sha256:01b4f98a...`, the release's only published tag);
+  non-secret settings as declared `environment.*` vars on the instance;
+  `pinchflat-config` at `/config` with `initial.uid`/`gid`/`mode`
+  `998`/`13000`/`0750` and existing `/var/lib/pinchflat` state moved to the
+  volume root once; `pinchflat-persist` at `/persist` ro and `oci-tools-sops`
+  at `/tools` ro; `oci.entrypoint` runs
+  `/tools/sops exec-env /persist/etc/sops/pinchflat.yaml /app/bin/docker_start`;
+  `oci.uid`/`gid` `998`/`13000`, `raw.idmap` gid `13000`; `UMASK=0002`,
+  `ENABLE_PROMETHEUS=true`, and the YouTube bind gets the host default ACL;
+  `configuration.nix` removed; Caddy unchanged.
 
 ## Key decisions
 
 - Keep OCI workloads plain Terranix; instance name stays `<name>` so Caddy DNS
   names do not change; use the project `default` profile; volumes stay plain.
-- Pin image tags and digests; Renovate bumps them; no `latest`. A digest bump
-  replaces the instance through tofu: `incus_instance.image` requires
-  replacement and E3 ignore-after-create is not built. Volumes survive; accept
-  the destroy/create downtime as the current OCI exception.
+- Pin image tags and digests; Renovate bumps them; no mutable tag (a
+  digest-pinned `latest` is the exception when upstream only publishes that
+  tag, as with pinchflat). A digest bump replaces the instance through tofu:
+  `incus_instance.image` requires replacement and E3 ignore-after-create is
+  not built. Volumes survive; accept the destroy/create downtime as the current
+  OCI exception.
 - `incus rebuild` accepts an OCI digest source directly (tested on `tiny1` with
   Incus 7.6 client and 7.7 server). The command is
   `incus rebuild 'oci-github:<repo>:<tag>@sha256:<digest>' <instance>`, with the
@@ -141,20 +165,6 @@ on its volume and ciphertext in `infra/<name>/secrets/`. CI never decrypts.
 Not migrated yet. Each is one issue: a pinned upstream image, declared config
 from git on `<name>-config`, runtime state on `<name>-persist`, secrets
 through guest-decrypt, and removal of the NixOS workload.
-
-- **ntfy** (`infra/ntfy/`) — upstream image; declared `server.yml` on
-  `ntfy-config`; cache and auth state on writable `ntfy-persist`, keeping the
-  existing cache data in the volume; add read-only `ntfy-secrets` for the age
-  key and ciphertext because `ntfy-persist` becomes runtime state; secret
-  auth user/tokens stay in the sops env file decrypted by `sops exec-env`;
-  keep the metrics listener reachable for Prometheus.
-- **pinchflat** (`infra/pinchflat/`) — upstream image; non-secret config from
-  git on `pinchflat-config` (or declared env vars); app database/state on
-  `pinchflat-persist`; bind `/mnt/storage/mediacenter/media/youtube` at
-  `/downloads`; needs gid `13000` write and group-writable files, same default
-  ACL plus `inherit` dir mode and `umask 0002` as bindery; read-only
-  `pinchflat-secrets` for the age key and ciphertext; one sops env file through
-  `sops exec-env`.
 
 Shared follow-ups:
 

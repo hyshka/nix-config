@@ -123,12 +123,30 @@ let
               inherit scheme ports;
             };
 
+  portType = lib.types.submodule {
+    options = {
+      port = lib.mkOption { type = lib.types.port; };
+      protocol = lib.mkOption {
+        type = lib.types.enum [
+          "tcp"
+          "udp"
+        ];
+        default = "tcp";
+      };
+      interfaces = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+    };
+  };
+
   declaredPortsFor =
     instanceName:
     let
       image = lib.attrByPath [ instanceName ] null config.nixosImages;
+      imagePorts = if builtins.isAttrs image && image ? ports then image.ports else [ ];
     in
-    if builtins.isAttrs image && image ? ports then image.ports else [ ];
+    imagePorts ++ (config.workloadPorts.${instanceName} or [ ]);
 
   proxyDeviceViolations =
     instanceName: device:
@@ -278,20 +296,29 @@ let
     inherit workloadMetadata;
   };
 
-  exposedPorts = lib.foldlAttrs (
-    acc: _name: c:
+  portDeclarations =
+    lib.mapAttrsToList (_: c: {
+      inherit (c) remote ports;
+    }) config.nixosImages
+    ++ lib.mapAttrsToList (name: ports: {
+      remote = (config.resource.incus_instance.${name} or { }).remote or "tiny1";
+      inherit ports;
+    }) config.workloadPorts;
+
+  exposedPorts = lib.foldl' (
+    acc: declaration:
     lib.foldl' (
       acc: p:
       let
         remote =
-          acc.${c.remote} or {
+          acc.${declaration.remote} or {
             tcp = [ ];
             udp = [ ];
           };
       in
       acc
       // {
-        ${c.remote} = remote // {
+        ${declaration.remote} = remote // {
           ${p.protocol} = remote.${p.protocol} ++ [
             {
               inherit (p) port interfaces;
@@ -299,8 +326,8 @@ let
           ];
         };
       }
-    ) acc c.ports
-  ) { } config.nixosImages;
+    ) acc declaration.ports
+  ) { } portDeclarations;
 
   workloadMetadata = lib.mapAttrs (name: instance: {
     inherit (instance) remote project;
@@ -370,29 +397,18 @@ in
           };
           ports = lib.mkOption {
             description = "Host firewall ports for services this workload publishes.";
-            type = lib.types.listOf (
-              lib.types.submodule {
-                options = {
-                  port = lib.mkOption { type = lib.types.port; };
-                  protocol = lib.mkOption {
-                    type = lib.types.enum [
-                      "tcp"
-                      "udp"
-                    ];
-                    default = "tcp";
-                  };
-                  interfaces = lib.mkOption {
-                    type = lib.types.listOf lib.types.str;
-                    default = [ ];
-                  };
-                };
-              }
-            );
+            type = lib.types.listOf portType;
             default = [ ];
           };
         };
       }
     );
+  };
+
+  options.workloadPorts = lib.mkOption {
+    default = { };
+    description = "Host firewall ports for OCI workloads, keyed by workload. Also declares their proxy listen ports for validation.";
+    type = lib.types.attrsOf (lib.types.listOf portType);
   };
 
   options.workloadRoutes = lib.mkOption {
@@ -460,6 +476,12 @@ in
             name = "images";
             address = "https://images.linuxcontainers.org";
             protocol = "simplestreams";
+            public = true;
+          }
+          {
+            name = "oci-docker";
+            address = "https://docker.io";
+            protocol = "oci";
             public = true;
           }
           {

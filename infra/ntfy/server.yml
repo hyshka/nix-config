@@ -1,0 +1,8 @@
+base-url: "https://ntfy.home.hyshka.com"
+behind-proxy: true
+listen-http: "0.0.0.0:2586"
+metrics-listen-http: "0.0.0.0:9091"
+cache-file: "/var/cache/ntfy/cache.db"
+auth-file: "/var/cache/ntfy/user.db"
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+auth-default-access: "deny-all"

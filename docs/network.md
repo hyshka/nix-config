@@ -12,15 +12,15 @@ Facts live in the files named below. This page is the map.
 | `scadrial` | high availability, control plane | AdGuard, Pocket ID, Caddy, restic, node exporter |
 
 Every NixOS host joins the tailnet as its hostname. Host Incus remote addresses
-are declared in `hosts/registry.nix`. The public `images` and `oci-github`
-remotes stay in `infra/config.nix`.
+are declared in `hosts/registry.nix`. The public `images`, `oci-docker`, and
+`oci-github` remotes stay in `infra/config.nix`.
 
 ## Incus
 
 | Thing | Value | Owner |
 | --- | --- | --- |
 | Host remotes | `starship`, `tiny1` | `hosts/registry.nix` |
-| Public remotes | `images`, `oci-github` | `infra/config.nix` |
+| Public remotes | `images`, `oci-docker`, `oci-github` | `infra/config.nix` |
 | Bridge on `tiny1` | `incusbr0` `10.223.27.1/24` | `hosts/nixos/tiny1/services/incus.nix` |
 | Bridge on `starship` | `incusbr0` `10.166.156.1/24` | `hosts/nixos/starship/incus.nix` |
 | Pool `default` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |
@@ -37,13 +37,14 @@ each workload's `resource.incus_instance.<name>.device` list, because a proxy
 opens a host listener. Every proxy `listen` and `connect` endpoint must be
 `tcp:<address>:<port>[,<port>...]` or `udp:<address>:<port>[,<port>...]` with
 comma-separated single ports and no ranges. Each `listen` port and protocol
-must be declared in the workload's `ports` list; a `ports` entry defaults to
-`tcp`. `infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
+must be declared in the workload's `ports` list for a NixOS image or its
+`workloadPorts` list for an OCI workload; entries default to `tcp`.
+`infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed or non-TCP/UDP endpoints, and any listen port not
-declared in `ports` with the matching protocol. Host-local listeners declare
-the port with `interfaces = [ "lo" ]` so no external firewall exposure is
-added. The workload's `ports` list also generates the host firewall entries.
-`infra/config.nix` publishes them in `_meta`, and
+declared there with the matching protocol. Host-local listeners declare the
+port with `interfaces = [ "lo" ]` so no external firewall exposure is added.
+Those lists also generate the host firewall entries. `infra/config.nix`
+publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
 `tcp:80,443` and terminates `*.home.hyshka.com`, rendering workload routes from
 the flake's `workloadMetadata` output derived from per-workload
