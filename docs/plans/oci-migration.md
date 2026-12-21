@@ -44,6 +44,14 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
   `docker-entrypoint.sh node server.js`; `HOMEPAGE_VAR_*` placeholders stay in
   the git YAML keyed widgets and values live in flat sops env ciphertext;
   `configuration.nix` removed; Caddy route unchanged.
+- **immich-kiosk** (`infra/immich-kiosk/`) — pinned 0.48.1 digest;
+  `immich-kiosk-config` at `/config` with `/config.yaml` from git via
+  `writeText` and `source_path`; `immich-kiosk-persist` at `/persist` ro and
+  `oci-tools-sops` at `/tools` ro; `oci.entrypoint` runs
+  `/tools/sops exec-env /persist/etc/sops/immich-kiosk.yaml /kiosk`;
+  `SOPS_AGE_KEY_FILE`; `KIOSK_IMMICH_API_KEY` in the sops env ciphertext;
+  `TZ=America/Edmonton`; `boot.autorestart`; no nesting or host port;
+  `configuration.nix` removed; Caddy unchanged.
 
 ## Key decisions
 
@@ -126,11 +134,6 @@ Not migrated yet. Each is one issue: a pinned upstream image, declared config
 from git on `<name>-config`, runtime state on `<name>-persist`, secrets
 through guest-decrypt, and removal of the NixOS workload.
 
-- **immich-kiosk** (`infra/immich-kiosk/`) — upstream image; move the module
-  `settings` into a declared config file under `infra/immich-kiosk/` rendered
-  through `writeText`; `immich-kiosk-persist` stays the read-only secret volume
-  with the scoped Immich API key; `oci.entrypoint` runs `/tools/sops exec-env`
-  and exports the key; `networking.firewall` drops because Caddy fronts it.
 - **ntfy** (`infra/ntfy/`) — upstream image; declared `server.yml` on
   `ntfy-config`; cache and auth state on writable `ntfy-persist`, keeping the
   existing cache data in the volume; add read-only `ntfy-secrets` for the age

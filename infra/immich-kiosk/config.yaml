@@ -1,0 +1,27 @@
+immich_url: "http://immich.incus:2283"
+immich_external_url: "https://immich.home.hyshka.com"
+kiosk:
+  port: 3000
+  behind_proxy: true
+albums: []
+people:
+  - "5578979b-3ce7-4ea1-bc67-3137ab7a1376"
+show_time: true
+time_format: 12
+show_date: true
+disable_screensaver: true
+optimize_images: true
+layout: splitview
+sleep_start: 22
+sleep_end: 7
+sleep_dim_screen: true
+transition: cross-fade
+show_progress_bar: true
+show_album_name: true
+show_person_name: true
+show_person_age: true
+show_image_time: true
+image_time_format: 12
+show_image_date: true
+show_image_location: true
+show_user: true
