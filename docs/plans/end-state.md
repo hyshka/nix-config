@@ -42,7 +42,6 @@ Decide these before starting the related migration.
 | Base image lifecycle: one LXC base and one VM base; how often, and how does a base update roll out? | A bad base breaks recovery. The base is a platform artifact. | Base and recovery |
 | Uniform health contract: what path and command does every workload install? | `upgrade` gates rollback on it. | `upgrade` |
 | Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
-| Does `incus rebuild` accept an OCI digest source? If not, use import-then-rebuild, or accept tofu replacement as the OCI exception. | Decides whether OCI uses the same verb. | OCI migration |
 | Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the rollback promise. | Stateful migrations |
 | Who writes rotated OCI ciphertext to the secret volume: CI or the operator? | OCI ciphertext lives on a volume. | OCI secrets |
 | Add restic for `starship` volumes (`ai`, `openchamber`), or accept loss? | Restic covers `tiny1` and `scadrial` only. | Recovery |
@@ -435,10 +434,19 @@ Pin OCI images by digest and let Renovate bump the digest. Use a Renovate regex
 manager with the Docker datasource and `currentDigest`. A tag is optional. Do
 not use `latest` or a mutable tag.
 
-`upgrade` uses the same rebuild verb when `incus rebuild` accepts an OCI digest
-source. If it does not, import the digest into the project image store and
-rebuild from the fingerprint. Alternatively accept tofu replacement as the
-documented OCI exception. Test this before migrating OCI workloads.
+`incus rebuild` accepts an OCI digest source directly. Tested on `tiny1` with
+Incus 7.6 client and 7.7 server on a stopped scratch OCI instance with no
+snapshots:
+
+    incus rebuild 'oci-github:<repo>:<tag>@sha256:<digest>' <instance>
+
+The image comes first, then the instance. The rebuild succeeded and replaced
+the scratch image while keeping its config. Import-then-rebuild is not needed.
+
+Current digest bumps still go through tofu replacement: `incus_instance.image`
+requires replacement and E3 ignore-after-create is not built. Accept the
+destroy/create downtime; volumes survive. Once E3 can ignore `image` after
+create, the tested rebuild command is the OCI `upgrade` verb.
 
 ### Activation on main
 
@@ -650,7 +658,8 @@ The tree does not match the target yet.
 - OCI images are tag- and digest-pinned. `byparr`, `silverbullet`,
   `decluttarr`, `homepage`, and `bindery` are the OCI workloads and stay
   hand-written Terranix.
-- `incus rebuild` with an OCI digest source is not tested.
+- `incus rebuild` accepts an OCI digest source directly (tested on `tiny1`);
+  digest bumps still use tofu replacement until E3 ignore-after-create exists.
 - `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
 - `prevent_destroy` guards make `destroy` fail by design. No decommission app
   exists.

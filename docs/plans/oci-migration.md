@@ -50,8 +50,16 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
 - Keep OCI workloads plain Terranix; instance name stays `<name>` so Caddy DNS
   names do not change; use the project `default` profile; volumes stay plain.
 - Pin image tags and digests; Renovate bumps them; no `latest`. A digest bump
-  replaces the instance because E3 ignore-after-create is not built; volumes
-  survive.
+  replaces the instance through tofu: `incus_instance.image` requires
+  replacement and E3 ignore-after-create is not built. Volumes survive; accept
+  the destroy/create downtime as the current OCI exception.
+- `incus rebuild` accepts an OCI digest source directly (tested on `tiny1` with
+  Incus 7.6 client and 7.7 server). The command is
+  `incus rebuild 'oci-github:<repo>:<tag>@sha256:<digest>' <instance>`, with the
+  instance stopped and no snapshots; it changed the scratch image and kept the
+  config. Import-then-rebuild is not needed. Use it for OCI digest bumps once E3
+  ignore-after-create exists; today every existing OCI workload still takes the
+  tofu replacement path.
 - New volumes are `security.shifted = "true"` and carry
   `lifecycle.prevent_destroy = true`. Shifted volumes store raw container ids
   on disk: guest root is host uid `0`, and an app uid keeps its numeric id.
@@ -141,8 +149,6 @@ Shared follow-ups:
 
 - Add a blackbox/lifecycle probe and alert for OCI secret-bearing workloads;
   today a decrypt or startup failure is visible only through Incus/Caddy logs.
-- Test whether `incus rebuild` accepts an OCI digest source so digest bumps can
-  stop replacing the instance.
 
 ## Not candidates
 
