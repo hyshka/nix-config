@@ -1,0 +1,23 @@
+- Administration:
+    - Cloudflare:
+        - href: https://dash.cloudflare.com/
+          icon: cloudflare.svg
+    - Namecheap:
+        - href: https://namecheap.com
+          icon: namecheap.svg
+    - Backblaze:
+        - href: https://backblaze.com
+          icon: backblaze.svg
+    - ProtonVPN:
+        - href: https://protonvpn.com
+          icon: si-protonvpn
+- Development:
+    - Source:
+        - href: https://github.com/hyshka/nix-config
+          icon: github.svg
+    - Nix Options:
+        - href: https://search.nixos.org/options
+          icon: nixos.svg
+    - Nix Packages:
+        - href: https://search.nixos.org/packages
+          icon: nixos.svg

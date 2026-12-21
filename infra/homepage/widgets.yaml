@@ -1,0 +1,4 @@
+- search:
+    focus: true
+    provider: brave
+    target: _self

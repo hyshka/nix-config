@@ -33,6 +33,17 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
   use `media-arr.incus` and `media-download.incus`; own age recipient and flat
   sops env file; old `decluttarr-config` oneshot, `podman-decluttarr` unit,
   `decluttarr_env` secret, and stale state removed from `media-arr`.
+- **homepage** (`infra/homepage/`) — pinned v2.10.0 digest;
+  `homepage-config` at `/app/config` with tracked YAML (`settings.yaml`,
+  `bookmarks.yaml`, `services.yaml`, `widgets.yaml`, empty `docker.yaml`,
+  `kubernetes.yaml`, `proxmox.yaml`) and empty `custom.css`/`custom.js`;
+  `homepage-persist` at `/persist` ro and `oci-tools-sops` at `/tools` ro;
+  `PORT=8082`, `HOMEPAGE_ALLOWED_HOSTS=dashboard.home.hyshka.com`, and
+  `LOG_TARGETS=stdout`; `oci.entrypoint` runs
+  `/tools/sops exec-env /persist/etc/sops/homepage.yaml` around
+  `docker-entrypoint.sh node server.js`; `HOMEPAGE_VAR_*` placeholders stay in
+  the git YAML keyed widgets and values live in flat sops env ciphertext;
+  `configuration.nix` removed; Caddy route unchanged.
 
 ## Key decisions
 
@@ -54,8 +65,8 @@ Terranix `resource.incus_instance` blocks, not NixOS images.
 - Each secret-bearing workload has its own age identity and ciphertext; no
   nesting on an OCI secret volume; operator writes rotation; CI holds no sops
   key.
-- There is no blackbox probe or alert for `silverbullet` or `decluttarr` yet;
-  this is a recorded gap in `end-state.md`.
+- There is no blackbox probe or alert for `silverbullet`, `decluttarr`, or
+  `homepage` yet; this is a recorded gap in `end-state.md`.
 
 ## Declared config
 
@@ -112,12 +123,6 @@ through guest-decrypt, and removal of the NixOS workload.
   through `writeText`; `immich-kiosk-persist` stays the read-only secret volume
   with the scoped Immich API key; `oci.entrypoint` runs `/tools/sops exec-env`
   and exports the key; `networking.firewall` drops because Caddy fronts it.
-- **homepage** (`infra/homepage/`) — upstream image; track the YAML config
-  (`settings`, `bookmarks`, `services`, `widgets`) in git and carry it on
-  `homepage-config`; keep `HOMEPAGE_VAR_*` widget keys out of git YAML and in
-  the sops env ciphertext, decrypted by `sops exec-env`; keep keyed widgets
-  rather than dropping them; `homepage-persist` stays the read-only secret
-  volume.
 - **ntfy** (`infra/ntfy/`) — upstream image; declared `server.yml` on
   `ntfy-config`; cache and auth state on writable `ntfy-persist`, keeping the
   existing cache data in the volume; add read-only `ntfy-secrets` for the age

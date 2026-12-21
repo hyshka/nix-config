@@ -1,0 +1,30 @@
+headerStyle: clean
+hideVersion: true
+layout:
+  Administration:
+    columns: 4
+    icon: mdi-shield-account
+    style: row
+  Development:
+    columns: 3
+    icon: mdi-code-tags
+    style: row
+  Home:
+    columns: 4
+    icon: mdi-home
+    style: row
+  Infrastructure:
+    columns: 3
+    icon: mdi-server
+    style: row
+  Media:
+    columns: 3
+    icon: mdi-play-box-multiple
+    style: row
+  NAS:
+    columns: 3
+    icon: mdi-harddisk
+    style: row
+statusStyle: dot
+title: hyshka
+useEqualHeights: true

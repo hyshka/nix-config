@@ -1,0 +1,172 @@
+- Media:
+    - Jellyfin:
+        description: Movies and TV
+        href: https://jellyfin.home.hyshka.com
+        icon: jellyfin.svg
+        siteMonitor: https://jellyfin.home.hyshka.com
+        widget:
+          enableNowPlaying: true
+          key: '{{HOMEPAGE_VAR_JELLYFIN_APIKEY}}'
+          type: jellyfin
+          url: https://jellyfin.home.hyshka.com
+    - Seerr:
+        description: Media requests
+        href: https://jellyseerr.home.hyshka.com
+        icon: seerr.svg
+        siteMonitor: https://jellyseerr.home.hyshka.com
+        widget:
+          key: '{{HOMEPAGE_VAR_JELLYSEERR_APIKEY}}'
+          type: seerr
+          url: https://jellyseerr.home.hyshka.com
+    - Sonarr:
+        description: TV series
+        href: https://sonarr.home.hyshka.com
+        icon: sonarr.svg
+        siteMonitor: https://sonarr.home.hyshka.com
+        widget:
+          key: '{{HOMEPAGE_VAR_SONARR_APIKEY}}'
+          type: sonarr
+          url: https://sonarr.home.hyshka.com
+    - Radarr:
+        description: Movies
+        href: https://radarr.home.hyshka.com
+        icon: radarr.svg
+        siteMonitor: https://radarr.home.hyshka.com
+        widget:
+          key: '{{HOMEPAGE_VAR_RADARR_APIKEY}}'
+          type: radarr
+          url: https://radarr.home.hyshka.com
+    - Bindery:
+        description: Books and audiobooks
+        href: https://bindery.home.hyshka.com
+        icon: bindery.svg
+        siteMonitor: https://bindery.home.hyshka.com
+    - Prowlarr:
+        description: Indexers
+        href: https://prowlarr.home.hyshka.com
+        icon: prowlarr.svg
+        siteMonitor: https://prowlarr.home.hyshka.com
+        widget:
+          key: '{{HOMEPAGE_VAR_PROWLARR_APIKEY}}'
+          type: prowlarr
+          url: https://prowlarr.home.hyshka.com
+    - QBittorrent:
+        description: Torrent client over VPN
+        href: https://qbittorrent.home.hyshka.com
+        icon: qbittorrent.svg
+        siteMonitor: https://qbittorrent.home.hyshka.com
+        widget:
+          password: '{{HOMEPAGE_VAR_QBITTORRENT_PASSWORD}}'
+          type: qbittorrent
+          url: https://qbittorrent.home.hyshka.com
+          username: '{{HOMEPAGE_VAR_QBITTORRENT_USERNAME}}'
+    - Sabnzbd:
+        description: Usenet client over VPN
+        href: https://sabnzbd.home.hyshka.com
+        icon: sabnzbd.svg
+        siteMonitor: https://sabnzbd.home.hyshka.com
+        widget:
+          key: '{{HOMEPAGE_VAR_SABNZBD_APIKEY}}'
+          type: sabnzbd
+          url: https://sabnzbd.home.hyshka.com
+    - Pinchflat:
+        description: YouTube archive
+        href: https://pinchflat.home.hyshka.com
+        icon: pinchflat.png
+        siteMonitor: https://pinchflat.home.hyshka.com
+    - Recyclarr:
+        description: TRaSH guide sync
+        icon: trash-guides.png
+    - Wireguard:
+        description: ProtonVPN tunnel, media-download
+        icon: wireguard.svg
+- Home:
+    - Home Assistant:
+        description: Home automation
+        href: https://hass.home.hyshka.com
+        icon: home-assistant.svg
+        siteMonitor: https://hass.home.hyshka.com
+    - Immich:
+        description: Photo library
+        href: https://immich.home.hyshka.com
+        icon: immich.svg
+        siteMonitor: https://immich.home.hyshka.com
+        widget:
+          key: '{{HOMEPAGE_VAR_IMMICH_APIKEY}}'
+          type: immich
+          url: https://immich.home.hyshka.com
+          version: 2
+    - Immich Kiosk:
+        description: Photo frame display
+        href: https://immich-kiosk.home.hyshka.com
+        icon: immich-kiosk.svg
+        siteMonitor: https://immich-kiosk.home.hyshka.com
+    - Paperless:
+        description: Document archive
+        href: https://paperless.home.hyshka.com
+        icon: paperless-ngx.svg
+        siteMonitor: https://paperless.home.hyshka.com
+    - Library:
+        description: Ebook server
+        href: https://library.home.hyshka.com
+        icon: calibre.svg
+        siteMonitor: https://library.home.hyshka.com
+    - SilverBullet:
+        description: Notes
+        href: https://silverbullet.home.hyshka.com
+        icon: silverbullet.png
+        siteMonitor: https://silverbullet.home.hyshka.com
+    - Ntfy:
+        description: Push notifications
+        href: https://ntfy.home.hyshka.com
+        icon: ntfy.svg
+        siteMonitor: https://ntfy.home.hyshka.com
+- Infrastructure:
+    - Forgejo:
+        description: Git and CI
+        href: https://code.home.hyshka.com
+        icon: forgejo.svg
+        siteMonitor: https://code.home.hyshka.com
+    - SeaweedFS:
+        description: S3 object store, tofu state
+        href: http://tiny1.tail7dfc7.ts.net:8333
+        icon: mdi-database
+        siteMonitor: http://tiny1.tail7dfc7.ts.net:8333
+    - Incus:
+        description: Container and VM host
+        href: https://incus.home.hyshka.com
+        icon: incus.svg
+        siteMonitor: https://incus.home.hyshka.com
+    - Pocket ID:
+        description: SSO provider
+        href: https://auth.home.hyshka.com
+        icon: pocket-id.svg
+        siteMonitor: https://auth.home.hyshka.com
+    - Grafana:
+        description: Metrics and logs
+        href: https://grafana.home.hyshka.com
+        icon: grafana.svg
+        siteMonitor: https://grafana.home.hyshka.com
+    - AdGuard Home:
+        description: DNS and filtering
+        href: https://adguard.home.hyshka.com
+        icon: adguard-home.png
+        siteMonitor: https://adguard.home.hyshka.com
+        widget:
+          password: '{{HOMEPAGE_VAR_ADGUARD_PASSWORD}}'
+          type: adguard
+          url: https://adguard.home.hyshka.com
+          username: admin
+- NAS:
+    - Syncthing:
+        description: File sync
+        href: https://syncthing.home.hyshka.com
+        icon: syncthing.svg
+        siteMonitor: https://syncthing.home.hyshka.com
+    - Samba:
+        abbr: SMB
+        description: Time machine shares
+        href: smb://bryan@tiny1/hyshka/
+    - Restic:
+        description: Remote backups
+        icon: restic.png

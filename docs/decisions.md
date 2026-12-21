@@ -130,8 +130,8 @@ reason. Put details in the linked doc.
   world-executable static `sops` at `/sops`; `pkgsStatic.sops` is a normal Nix
   dependency of the tofu config. The operator pushes ciphertext to the
   workload's persist volume and restarts the instance; CI holds no sops key.
-  `silverbullet` and `decluttarr` use this channel with their own age
-  identities and keep their ciphertext in `infra/*/secrets/*.yaml` as the
+  `silverbullet`, `decluttarr`, and `homepage` use this channel with their own
+  age identities and keep their ciphertext in `infra/*/secrets/*.yaml` as the
   rotation source.
 - **2026-12:** Nix jobs run on the trusted Starship host runner, not in
   `forgejo-docker-runner` containers. Nix cannot sandbox inside unprivileged job
