@@ -34,8 +34,16 @@ Prometheus.
 
 Declare inbound ports in two places. Keep Incus `proxy` devices explicit in
 each workload's `resource.incus_instance.<name>.device` list, because a proxy
-opens a host listener. The workload's `ports` list declares only the host
-firewall entries. `infra/config.nix` publishes them in `_meta`, and
+opens a host listener. Every proxy `listen` and `connect` endpoint must be
+`tcp:<address>:<port>[,<port>...]` or `udp:<address>:<port>[,<port>...]` with
+comma-separated single ports and no ranges. Each `listen` port and protocol
+must be declared in the workload's `ports` list; a `ports` entry defaults to
+`tcp`. `infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
+addresses, malformed or non-TCP/UDP endpoints, and any listen port not
+declared in `ports` with the matching protocol. Host-local listeners declare
+the port with `interfaces = [ "lo" ]` so no external firewall exposure is
+added. The workload's `ports` list also generates the host firewall entries.
+`infra/config.nix` publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
 `tcp:80,443` and terminates `*.home.hyshka.com`. Other workloads publish their
 own ports. `samba` also declares UDP 5353 in its firewall list.

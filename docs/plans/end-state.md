@@ -526,9 +526,11 @@ These limit accidental blast radius. The certificate is trusted.
   bind.
 - `restricted.devices.proxy = allow` lets a project certificate create proxy
   devices. Keep it. samba, forgejo SSH, ntfy, and ingress need proxy devices,
-  and workload networking stays in the instance config. Add a Nix assertion and
-  review rule. Forbid `bind=instance` and `unix:` listen or connect, and allow
-  only the declared TCP and UDP ports. This is a mistake detector, not a
+  and workload networking stays in the instance config. `infra/config.nix`
+  enforces TCP/UDP `listen` and `connect` endpoints, comma-separated single
+  listen ports declared in the workload's `ports` with a matching protocol,
+  rejection of `bind=instance` and `unix:`, and loopback-scoped `ports`
+  entries for host-local listeners. This is a mistake detector, not a
   boundary. Remove per-app proxies as ingress consolidates.
 - `restricted.devices.unix-char = allow` on `lab-ai` is required for
   `/dev/kfd`. Incus' physical GPU device passes `/dev/dri`, not `/dev/kfd`. A
@@ -627,8 +629,6 @@ The tree does not match the target yet.
 - The `tiny1` `storage` pool is still at `/mnt/storage/incus`. Move it to a
   snapraid-covered path so a project certificate cannot read it through a
   media bind.
-- `restricted.devices.proxy = allow` has no static assertion yet. Add the rule
-  forbidding `bind=instance` and `unix:` addresses.
 - Preseed merges project config and never revokes a key. A restriction removed
   from `hosts/nixos/*/incus.nix` stays live until someone unsets it or deletes
   the project.

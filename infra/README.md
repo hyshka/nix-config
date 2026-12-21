@@ -32,8 +32,15 @@ and devices, as `byparr` and `bindery` show. `infra/config.nix` generates an
 
 Each `ports` entry sets `port` and `protocol`. `protocol` defaults to
 `tcp`. The entry also accepts optional `interfaces`, which default to all
-interfaces. The generator does not create Incus `proxy` devices. Define
-them in `resource.incus_instance.<name>.device`.
+interfaces. Host-local listeners declare the port with `interfaces = [ "lo" ]`
+so no external firewall exposure is added. The generator does not create Incus
+`proxy` devices. Define them per instance in
+`resource.incus_instance.<name>.device`. Every proxy `listen` and `connect`
+endpoint must be `tcp:<address>:<port>[,<port>...]` or
+`udp:<address>:<port>[,<port>...]` with comma-separated single ports and no
+ranges. Each `listen` port and protocol must be declared in the workload's
+`ports`; `infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
+addresses, malformed endpoints, and undeclared listen ports.
 
 A device passthrough needs a project that allows the device. Use `lab-gpu`
 for a GPU on `tiny1` and `lab-ai` for `/dev/kfd` on `starship`. Preseed the
