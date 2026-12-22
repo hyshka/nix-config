@@ -322,109 +322,134 @@
         })
       ) (lib.filterAttrs (_: host: host.homeManager) hostRegistry);
 
-      apps = nixpkgs.lib.genAttrs [ "x86_64-linux" ] (system: {
-        plan = mkTofuApp {
+      apps = nixpkgs.lib.genAttrs [ "x86_64-linux" ] (
+        system:
+        let
           pkgs = nixpkgs.legacyPackages.${system};
-          name = "plan";
-          cmd = "plan";
-          varFile = imageVarsFile;
-        };
-        apply = mkTofuApp {
-          pkgs = nixpkgs.legacyPackages.${system};
-          name = "apply";
-          cmd = "apply";
-          varFile = imageVarsFile;
-          rootImages = true;
-        };
-        destroy = mkTofuApp {
-          pkgs = nixpkgs.legacyPackages.${system};
-          name = "destroy";
-          cmd = "destroy";
-          varFile = imageVarsFile;
-        };
-        validate = mkTofuApp {
-          pkgs = nixpkgs.legacyPackages.${system};
-          name = "validate";
-          cmd = "validate";
-        };
-        force-unlock = mkTofuApp {
-          pkgs = nixpkgs.legacyPackages.${system};
-          name = "force-unlock";
-          cmd = "force-unlock";
-        };
-        import = mkTofuApp {
-          pkgs = nixpkgs.legacyPackages.${system};
-          name = "import";
-          cmd = "import";
-          varFile = imageVarsFile;
-        };
-        default = mkTofuApp {
-          pkgs = nixpkgs.legacyPackages.${system};
-          name = "plan";
-          cmd = "plan";
-          varFile = imageVarsFile;
-          description = "Alias for the plan app";
-        };
-        image-roots = {
-          type = "app";
-          meta.description = "Create or prune the image GC roots for the next apply";
-          program = "${mkImageRoots nixpkgs.legacyPackages.${system}}/bin/image-roots";
-        };
-        cache-pins = {
-          type = "app";
-          meta.description = "Rotate closure cache retention pins";
-          program = "${
-            nixpkgs.legacyPackages.${system}.writeShellApplication {
-              name = "cache-pins";
-              runtimeInputs = with nixpkgs.legacyPackages.${system}; [
-                bash
-                coreutils
-                jq
-                niks3
-              ];
-              text = builtins.readFile ./scripts/cache-pins.sh;
-            }
-          }/bin/cache-pins";
-        };
-        eval = {
-          type = "app";
-          meta.description = "Evaluate every host, home, and image unit";
-          program = "${
-            nixpkgs.legacyPackages.${system}.writeShellApplication {
-              name = "eval";
-              runtimeInputs = with nixpkgs.legacyPackages.${system}; [
-                nix
-              ];
-              text = builtins.readFile ./scripts/eval-units.sh;
-            }
-          }/bin/eval";
-        };
-        lint = {
-          type = "app";
-          meta.description = "Run prek over all tracked files";
-          program = "${
-            nixpkgs.legacyPackages.${system}.writeShellApplication {
-              name = "lint";
-              runtimeInputs = with nixpkgs.legacyPackages.${system}; [
-                bash
-                coreutils
-                findutils
-                git
-                gnugrep
-                jq
-                nix
-                prek
-                sops
-                yq-go
-                betterleaks
-                self.packages.${system}.uncomment
-              ];
-              text = ''
-                exec prek run --all-files "$@"
-              '';
-            }
-          }/bin/lint";
-        };
-      });
+          cachePins = pkgs.writeShellApplication {
+            name = "cache-pins";
+            runtimeInputs = with pkgs; [
+              bash
+              coreutils
+              jq
+              niks3
+            ];
+            text = builtins.readFile ./scripts/cache-pins.sh;
+          };
+          publish = pkgs.writeShellApplication {
+            name = "publish";
+            runtimeInputs = with pkgs; [
+              bash
+              coreutils
+              git
+              jq
+              nix
+              nix-eval-jobs
+              nix-fast-build
+              niks3
+              cachePins
+            ];
+            text = builtins.readFile ./scripts/publish.sh;
+          };
+        in
+        {
+          plan = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "plan";
+            cmd = "plan";
+            varFile = imageVarsFile;
+          };
+          apply = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "apply";
+            cmd = "apply";
+            varFile = imageVarsFile;
+            rootImages = true;
+          };
+          destroy = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "destroy";
+            cmd = "destroy";
+            varFile = imageVarsFile;
+          };
+          validate = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "validate";
+            cmd = "validate";
+          };
+          force-unlock = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "force-unlock";
+            cmd = "force-unlock";
+          };
+          import = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "import";
+            cmd = "import";
+            varFile = imageVarsFile;
+          };
+          default = mkTofuApp {
+            pkgs = nixpkgs.legacyPackages.${system};
+            name = "plan";
+            cmd = "plan";
+            varFile = imageVarsFile;
+            description = "Alias for the plan app";
+          };
+          image-roots = {
+            type = "app";
+            meta.description = "Create or prune the image GC roots for the next apply";
+            program = "${mkImageRoots nixpkgs.legacyPackages.${system}}/bin/image-roots";
+          };
+          cache-pins = {
+            type = "app";
+            meta.description = "Rotate closure cache retention pins";
+            program = "${cachePins}/bin/cache-pins";
+          };
+          publish = {
+            type = "app";
+            meta.description = "Build and publish workload closures";
+            program = "${publish}/bin/publish";
+          };
+          eval = {
+            type = "app";
+            meta.description = "Evaluate every host, home, and image unit";
+            program = "${
+              nixpkgs.legacyPackages.${system}.writeShellApplication {
+                name = "eval";
+                runtimeInputs = with nixpkgs.legacyPackages.${system}; [
+                  nix
+                ];
+                text = builtins.readFile ./scripts/eval-units.sh;
+              }
+            }/bin/eval";
+          };
+          lint = {
+            type = "app";
+            meta.description = "Run prek over all tracked files";
+            program = "${
+              nixpkgs.legacyPackages.${system}.writeShellApplication {
+                name = "lint";
+                runtimeInputs = with nixpkgs.legacyPackages.${system}; [
+                  bash
+                  coreutils
+                  findutils
+                  git
+                  gnugrep
+                  jq
+                  nix
+                  prek
+                  sops
+                  yq-go
+                  betterleaks
+                  self.packages.${system}.uncomment
+                ];
+                text = ''
+                  exec prek run --all-files "$@"
+                '';
+              }
+            }/bin/lint";
+          };
+        }
+      );
     };
 }
