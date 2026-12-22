@@ -337,29 +337,17 @@ let
     }) (config.workloadRoutes.${name} or { });
   }) config.resource.incus_instance;
 
-  imageArtifact = {
-    container = nixos: {
-      image = nixos.config.system.build.squashfs;
-      metadata = nixos.config.system.build.metadata;
-      toplevel = nixos.config.system.build.toplevel;
-      data_path = "${nixos.config.system.build.squashfs}/nixos-lxc-image-${system}.squashfs";
-      metadata_path = "${nixos.config.system.build.metadata}/tarball/nixos-image-lxc-${nixos.config.system.nixos.version}-${system}.tar.xz";
-    };
-    virtual-machine = nixos: {
-      image = nixos.config.system.build.repartImage;
-      metadata = nixos.config.system.build.metadata;
-      toplevel = nixos.config.system.build.toplevel;
-      data_path = "${nixos.config.system.build.repartImage}/nixos.qcow2";
-      metadata_path = "${nixos.config.system.build.metadata}/tarball/${nixos.config.image.baseName}.tar.xz";
-    };
-  };
+  imageArtifact = import ../modules/nixos/incus-base/image-artifact.nix;
 
   units = lib.mapAttrs (
     name: c:
     let
       nixos = build name c;
     in
-    imageArtifact.${c.kind} nixos
+    imageArtifact {
+      inherit (c) kind;
+      inherit nixos;
+    }
     // {
       system = nixos // {
         __toString = _: nixos.config.system.build.toplevel.drvPath;
@@ -434,6 +422,11 @@ in
     variable.image_files = {
       type = "map(object({ data_path = string, metadata_path = string }))";
       description = "Store paths of the built NixOS images. Supplied by the flake apps, unset for validate.";
+    };
+
+    variable.base_image_files = {
+      type = "map(object({ data_path = string, metadata_path = string }))";
+      description = "Store paths of the built generic Incus base images, keyed by <system>/<kind>. Supplied by the flake apps, unset for validate.";
     };
 
     terraform.required_providers.incus = {

@@ -112,6 +112,54 @@
       ];
       forEachSystem = nixpkgs.lib.genAttrs systems;
       hostRegistry = import ./hosts/registry.nix;
+
+      baseTargets = import ./infra/base-targets.nix;
+      baseMatrix = lib.unique (
+        map (target: {
+          system = hostRegistry.${target.remote}.system;
+          inherit (target) kind;
+        }) baseTargets
+      );
+      imageArtifact = import ./modules/nixos/incus-base/image-artifact.nix;
+      mkIncusBase =
+        system: kind: extraModules:
+        lib.nixosSystem {
+          inherit system;
+          modules = [ ./modules/nixos/incus-base/${kind}.nix ] ++ extraModules;
+        };
+      foldBaseMatrix =
+        build:
+        lib.foldl' (
+          acc: spec:
+          acc
+          // {
+            ${spec.system} = (acc.${spec.system} or { }) // {
+              ${spec.kind} = build spec;
+            };
+          }
+        ) { } baseMatrix;
+      incusBaseImages = foldBaseMatrix (
+        spec:
+        let
+          nixos = mkIncusBase spec.system spec.kind [ ./modules/nixos/incus-base/image.nix ];
+        in
+        imageArtifact {
+          inherit (spec) kind;
+          inherit nixos;
+        }
+      );
+      incusBaseSmoke = foldBaseMatrix (
+        spec:
+        (mkIncusBase spec.system spec.kind [
+          {
+            system.switch.enable = true;
+            system.disableInstallerTools = true;
+            system.tools.nixos-rebuild.enable = false;
+            environment.etc."incus-base-smoke".text = "incus base smoke\n";
+          }
+        ]).config.system.build.toplevel
+      );
+
       treefmtEval = forEachSystem (
         system:
         let
@@ -181,6 +229,19 @@
           image_files = lib.mapAttrs (_name: c: {
             inherit (c) data_path metadata_path;
           }) incusConfigurations;
+          base_image_files = lib.listToAttrs (
+            lib.concatLists (
+              lib.mapAttrsToList (
+                system: kinds:
+                lib.mapAttrsToList (kind: c: {
+                  name = "${system}/${kind}";
+                  value = {
+                    inherit (c) data_path metadata_path;
+                  };
+                }) kinds
+              ) incusBaseImages
+            )
+          );
         }
       );
 
@@ -254,6 +315,8 @@
     {
       inherit lib;
       inherit incusConfigurations;
+      inherit incusBaseImages;
+      inherit incusBaseSmoke;
       inherit (infra) workloadMetadata;
 
       # Reusable modules you might want to export
@@ -299,15 +362,6 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          mkBase =
-            kind:
-            lib.nixosSystem {
-              inherit system;
-              modules = [
-                ./modules/nixos/incus-base/${kind}.nix
-                ./modules/nixos/incus-base/image.nix
-              ];
-            };
           mkWorkloadBase =
             module:
             lib.nixosSystem {
@@ -315,8 +369,8 @@
               modules = [ module ];
               specialArgs = { inherit inputs; };
             };
-          container = mkBase "container";
-          virtualMachine = mkBase "virtual-machine";
+          container = mkIncusBase system "container" [ ./modules/nixos/incus-base/image.nix ];
+          virtualMachine = mkIncusBase system "virtual-machine" [ ./modules/nixos/incus-base/image.nix ];
           workloadContainer = mkWorkloadBase ./infra/container.nix;
           workloadVirtualMachine = mkWorkloadBase ./infra/virtual-machine.nix;
           require =
