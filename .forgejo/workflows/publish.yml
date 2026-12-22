@@ -1,0 +1,26 @@
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: Publish
+    if: forgejo.ref == 'refs/heads/main'
+    runs-on: trusted
+    steps:
+      - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Publish closures
+        run: |
+          set -euo pipefail
+          if [ -z "${CREDENTIALS_DIRECTORY:-}" ]; then
+            echo "CREDENTIALS_DIRECTORY is not set; the runner service is missing its LoadCredential entries" >&2
+            exit 1
+          fi
+          export NIKS3_SERVER_URL="http://tiny1.tail7dfc7.ts.net:5751"
+          export NIKS3_AUTH_TOKEN_FILE="$CREDENTIALS_DIRECTORY/niks3-api-token"
+          export PUBLISH_REVISION="$(git rev-parse HEAD)"
+          nix run .#publish

@@ -7,6 +7,7 @@
   sops.secrets = {
     forgejo-tofu-runner-token = { };
     incus-ci-client-key = { };
+    niks3-api-token = { };
     tofu-s3-access-key = { };
     tofu-s3-secret-key = { };
     tofu-encryption = { };
@@ -63,6 +64,7 @@
         "aws-access-key:${config.sops.secrets.tofu-s3-access-key.path}"
         "aws-secret-key:${config.sops.secrets.tofu-s3-secret-key.path}"
         "tofu-encryption:${config.sops.secrets.tofu-encryption.path}"
+        "niks3-api-token:${config.sops.secrets.niks3-api-token.path}"
       ];
 
       CapabilityBoundingSet = "";

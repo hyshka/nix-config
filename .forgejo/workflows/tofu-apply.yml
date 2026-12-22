@@ -33,7 +33,7 @@ on:
         options: [plan, apply]
         default: plan
 concurrency:
-  group: tofu-apply
+  group: ${{ forgejo.event_name == 'pull_request' && 'tofu-plan' || 'deploy' }}
   cancel-in-progress: false
 jobs:
   apply:
