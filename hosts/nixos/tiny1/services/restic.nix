@@ -34,6 +34,7 @@
       "/mnt/storage/immich/encoded-video"
       "/mnt/storage/immich/thumbs"
       "/var/lib/incus/storage-pools/default/custom/lab-gpu_jellyfin-persist/config/cache"
+      "/var/lib/incus/storage-pools/default/custom/lab-gpu_jellyfin-persist/config/data/data/trickplay"
       "/var/lib/incus/storage-pools/default/custom/lab-gpu_jellyfin-persist/config/transcodes"
       # Only backup paperless-export
       "/var/lib/incus/storage-pools/default/custom/lab-default_paperless-media"
