@@ -17,6 +17,12 @@
   # Base configuration
   system.stateVersion = "23.11";
 
+  nix.enable = true;
+  system.switch.enable = true;
+  system.disableInstallerTools = true;
+  system.tools.nixos-rebuild.enable = false;
+  system.installer.channel.enable = false;
+
   users.mutableUsers = false;
   services.userborn.importLegacyState = lib.mkDefault false;
 

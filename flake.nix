@@ -295,9 +295,104 @@
       });
 
       formatter = forEachSystem (system: treefmtEval.${system}.config.build.wrapper);
-      checks = forEachSystem (system: {
-        formatting = treefmtEval.${system}.config.build.check self;
-      });
+      checks = forEachSystem (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          mkBase =
+            kind:
+            lib.nixosSystem {
+              inherit system;
+              modules = [
+                ./modules/nixos/incus-base/${kind}.nix
+                ./modules/nixos/incus-base/image.nix
+              ];
+            };
+          mkWorkloadBase =
+            module:
+            lib.nixosSystem {
+              inherit system;
+              modules = [ module ];
+              specialArgs = { inherit inputs; };
+            };
+          container = mkBase "container";
+          virtualMachine = mkBase "virtual-machine";
+          workloadContainer = mkWorkloadBase ./infra/container.nix;
+          workloadVirtualMachine = mkWorkloadBase ./infra/virtual-machine.nix;
+          require =
+            name: conditions:
+            lib.concatMapStrings (item: if item.ok then "" else throw "${name}: ${item.message}") conditions;
+          checkBase =
+            name: nixos:
+            let
+              c = nixos.config;
+              nixConf = c.environment.etc."nix/nix.conf".source;
+            in
+            require name [
+              {
+                ok = !c.services.openssh.enable;
+                message = "sshd must be disabled";
+              }
+              {
+                ok = !(c.fileSystems ? "/persist");
+                message = "/persist must not be declared";
+              }
+              {
+                ok = !(nixos.options ? sops);
+                message = "sops must not be imported";
+              }
+              {
+                ok = !(nixos.options.environment ? persistence);
+                message = "impermanence must not be imported";
+              }
+            ]
+            + ''
+              # ${name}: Nix commands exist; switch and installer tools do not.
+              test -x ${c.system.build.toplevel}/sw/bin/nix
+              test -x ${c.system.build.toplevel}/sw/bin/nix-store
+              test -x ${c.system.build.toplevel}/sw/bin/nix-env
+              test ! -e ${c.system.build.toplevel}/bin/switch-to-configuration
+              test ! -e ${c.system.build.toplevel}/sw/bin/nixos-rebuild
+              grep -Fx 'extra-substituters = http://tiny1.tail7dfc7.ts.net:5751' ${nixConf}
+              grep -Fx 'extra-trusted-public-keys = nix-cache-1:7yLfCZE5Ne+JpeFrE0JbiqQsROI3wvutyhi2kB/927E=' ${nixConf}
+              grep -Fx 'require-sigs = true' ${nixConf}
+            '';
+          checkWorkload =
+            name: nixos:
+            let
+              c = nixos.config;
+            in
+            require name [
+              {
+                ok = c.nix.enable;
+                message = "nix must be enabled";
+              }
+              {
+                ok = c.system.switch.enable;
+                message = "system switch must be enabled";
+              }
+              {
+                ok = c.system.disableInstallerTools;
+                message = "installer tools must be disabled";
+              }
+              {
+                ok = !c.system.tools.nixos-rebuild.enable;
+                message = "nixos-rebuild must be disabled";
+              }
+            ];
+        in
+        {
+          formatting = treefmtEval.${system}.config.build.check self;
+          incus-base = pkgs.runCommand "incus-base-check" { } ''
+            set -euo pipefail
+            ${checkBase "container" container}
+            ${checkBase "virtual-machine" virtualMachine}
+            ${checkWorkload "container workload" workloadContainer}
+            ${checkWorkload "virtual-machine workload" workloadVirtualMachine}
+            touch $out
+          '';
+        }
+      );
 
       # NixOS configuration entrypoint
       # nh os built/boot/switch

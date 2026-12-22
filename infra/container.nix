@@ -1,7 +1,6 @@
 {
   lib,
   inputs,
-  config,
   ...
 }:
 {
@@ -19,7 +18,11 @@
   # Base configuration
   system.stateVersion = "23.11";
 
-  system.installer.channel.enable = lib.mkDefault config.nix.enable;
+  nix.enable = lib.mkForce true;
+  system.switch.enable = lib.mkForce true;
+  system.disableInstallerTools = true;
+  system.tools.nixos-rebuild.enable = false;
+  system.installer.channel.enable = false;
 
   # incus config device add paperless persist disk source=paperless-persist path=/persist shift=true
   # Device only exists at runtime, fake it for now to build the rootfs
