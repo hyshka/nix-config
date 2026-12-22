@@ -38,13 +38,16 @@ workload)
 		echo "CACHE_RETENTION_N must be a positive integer" >&2
 		exit 2
 	}
-	for ((i = retention - 2; i >= 0; i--)); do
-		old="$(pin_path "wl-$name-$i")"
-		if [ -n "$old" ]; then
-			set_pin "wl-$name-$((i + 1))" "$old"
-		fi
-	done
-	set_pin "wl-$name-0" "$path"
+	current="$(pin_path "wl-$name-0")"
+	if [ "$current" != "$path" ]; then
+		for ((i = retention - 2; i >= 0; i--)); do
+			old="$(pin_path "wl-$name-$i")"
+			if [ -n "$old" ]; then
+				set_pin "wl-$name-$((i + 1))" "$old"
+			fi
+		done
+		set_pin "wl-$name-0" "$path"
+	fi
 	while IFS= read -r pin; do
 		[ -n "$pin" ] || continue
 		suffix="${pin#"wl-$name-"}"

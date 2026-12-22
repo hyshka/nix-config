@@ -43,6 +43,9 @@ d=/nix/store/dddddddddddddddddddddddddddddddd-d
 e=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-e
 
 "$root/scripts/cache-pins.sh" workload app "$a"
+"$root/scripts/cache-pins.sh" workload app "$a"
+[ "$(jq '[.[] | select(.name | startswith("wl-app-"))] | length' "$FAKE_PINS_STATE")" -eq 1 ]
+[ "$(jq -r '.[] | select(.name == "wl-app-0") | .store_path' "$FAKE_PINS_STATE")" = "$a" ]
 "$root/scripts/cache-pins.sh" workload app "$b"
 "$root/scripts/cache-pins.sh" workload app "$c"
 [ "$(jq -r '.[] | select(.name == "wl-app-2") | .store_path' "$FAKE_PINS_STATE")" = "$a" ]
