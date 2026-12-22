@@ -204,7 +204,7 @@ certificate trusted on both hosts. Full details and split triggers are in
 
 **E8 (must). Publish owns workload closures; tofu declares none.**
 Publish builds `incusConfigurations.<name>.config.system.build.toplevel`, copies
-it to the signed cache, and records the toplevel and git revision. Tofu
+it to the signed cache, and logs the toplevel and git revision. Tofu
 declares no per-workload `incus_image`, no `var.image_files`, and no NixOS
 artifact revision. Apply builds nothing and stays cheap. It never builds or
 realizes a closure. The generic base image is a platform artifact, published
@@ -385,7 +385,7 @@ content-addressed, so `conformance` can compare it exactly.
 ### Publish
 
 Publish builds the toplevel from the flake, copies the closure to the signed
-cache, skips unchanged closures, and records the toplevel and git revision. The
+cache, skips unchanged closures, and logs the toplevel and git revision. The
 cache is read-only to guests. Retention is N closures plus the previous
 generation in the guest. The exact N and GC policy are open. Publish creates no
 per-workload images, no aliases, and no `user.artifact.rev`.
@@ -647,8 +647,10 @@ The tree does not match the target yet.
 
 - Per-workload `incus_image` resources, `var.image_files`, and image GC roots
   are still in tofu and the flake. Apply still builds images and the static
-  `sops` tools binary. Publish builds closures and is not yet implemented.
-  `incusConfigurations` now exists for the eval gate.
+  `sops` tools binary. Publish is implemented: it builds workload closures,
+  uploads cache misses to the signed cache, and rotates the pins. Per-workload
+  images and `var.image_files` remain until the base-image and upgrade work
+  lands. `incusConfigurations` now exists for the eval gate.
 - `incus_instance.image` still references the image fingerprint, so an image
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.

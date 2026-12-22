@@ -73,8 +73,10 @@ The host imports that module.
 - `nix run .#eval` evaluates every host, home, and image unit. It does not
   build images or activation closures. CI runs it on pull requests. It is
   not a main-branch gate.
-- There are no `publish`, `upgrade`, or `conformance` apps. Per-workload
-  images remain the artifact path.
+- `publish` builds each workload toplevel and uploads cache misses to the
+  signed closure cache. There are no `upgrade` or `conformance` apps yet.
+  Per-workload images and `var.image_files` remain until the base-image and
+  upgrade work lands.
 - A `flake.lock` merge rebuilds and replaces every workload image. Land it
   as its own PR.
 
@@ -131,5 +133,6 @@ from `TF_ENCRYPTION`.
 | `import` | Runs `tofu import` on one resource. |
 | `image-roots` | Creates or prunes the image GC roots for the next apply. |
 | `eval` | Evaluates every host, home, and image unit. |
+| `publish` | Builds workload closures, uploads cache misses, and rotates pins. |
 
 Local runs authenticate with the CI client certificate through `$INCUS_CONF`.

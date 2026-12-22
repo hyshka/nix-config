@@ -39,6 +39,31 @@ An unsigned or wrongly signed narinfo is rejected before import.
 Add the same identity to the SeaweedFS `s3.json` secret. Publish jobs receive a
 Niks3 token through their runner credential; the token is not a sops key.
 
+## Publish
+
+`.forgejo/workflows/publish.yml` runs on pushes to `main` and on
+`workflow_dispatch` from `main`. Dispatch on another branch skips the job. It
+shares the `deploy` concurrency group with `tofu-apply` and does not cancel a
+run in progress.
+
+The job runs `nix run .#publish`, which builds each
+`incusConfigurations.<name>.config.system.build.toplevel` with
+`nix-fast-build`, uploads cache misses to Niks3, and rotates the numbered
+workload pins through `cache-pins`. The job reads the `niks3-api-token`
+systemd credential from the `trusted` runner's `$CREDENTIALS_DIRECTORY`. It
+holds no sops key and no signing key.
+
+Cache hits skip the build and upload. Publish still rotates the numbered pins
+when the desired toplevel differs from `wl-<name>-0`, and leaves an
+already-current pin unchanged.
+
+Each workload prints one line to the job log:
+
+    publish: <name> <toplevel> <revision> built|cached
+
+There is no persistent record of published revisions. The pins are the
+retention state and the job log is the history.
+
 ## Retention
 
 Pins are the retention record. Niks3 GC never removes a pinned closure or

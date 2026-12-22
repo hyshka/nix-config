@@ -157,3 +157,7 @@ reason. Put details in the linked doc.
   executes its command through `/bin/sh -c`, which distroless images lack.
   `immich-kiosk` mounts the tools volume at `/usr/bin` because its `/bin`
   symlinks there.
+- **2026-12:** Publish prints the toplevel and git revision to the job log only.
+  It keeps no persistent revision record: this is a one-person repository and
+  does not need an audit store, and cache loss is rare enough to rebuild from
+  git and the job logs. See `docs/cache.md`.
