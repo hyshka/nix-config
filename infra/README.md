@@ -70,13 +70,25 @@ The host imports that module.
 - The flake projects these units as `incusConfigurations`. It turns them
   into `var.image_files` for OpenTofu and into the GC roots that `apply`
   creates before planning.
+- Generic base images are separate from workload images. The flake builds
+  them in `incusBaseImages` for each architecture and kind present in the
+  static target list `infra/base-targets.nix`, and passes their paths as
+  `var.base_image_files`. OpenTofu creates one `incus_image` per opted-in
+  `remote`/`project`/`kind` and sets the project-scoped alias
+  `nixos/base/container` or `nixos/base/virtual-machine`. They are
+  bootstrap-only and get no Niks3 pin. Current instances still reference
+  per-workload images until #146. See
+  [`../docs/base-images.md`](../docs/base-images.md).
+- The flake also exports `incusBaseSmoke` for manual bootstrap validation on
+  disposable instances; the procedure is in
+  [`../docs/base-images.md`](../docs/base-images.md).
 - `nix run .#eval` evaluates every host, home, and image unit. It does not
   build images or activation closures. CI runs it on pull requests. It is
   not a main-branch gate.
 - `publish` builds each workload toplevel and uploads cache misses to the
   signed closure cache. There are no `upgrade` or `conformance` apps yet.
-  Per-workload images and `var.image_files` remain until the base-image and
-  upgrade work lands.
+  Per-workload images and `var.image_files` remain until #146 and the upgrade
+  work land.
 - A `flake.lock` merge rebuilds and replaces every workload image. Land it
   as its own PR.
 

@@ -1,0 +1,179 @@
+# Incus base images
+
+Generic NixOS base images are bootstrap-only. They provide a shell, the Nix
+store client, and the Incus integration. They carry no workload, no sshd, no
+sops, no `/persist`, no `nixos-rebuild`, and no `switch-to-configuration`.
+OpenTofu imports each base image into its target project during apply on
+`main` and owns the project-scoped alias.
+
+Existing instances do not consume a new base image until an explicit rebuild.
+A base update is a platform event, not a workload rollout.
+
+## Targets and aliases
+
+`infra/base-targets.nix` is the static opt-in list. Each entry names one
+`remote`, `project`, and `kind` (`container` or `virtual-machine`):
+
+| Remote | Project | Kinds |
+| --- | --- | --- |
+| `tiny1` | `lab-default` | `container`, `virtual-machine` |
+| `tiny1` | `lab-gpu` | `container` |
+| `starship` | `lab-default` | `container` |
+| `starship` | `lab-ai` | `container` |
+
+For each target, OpenTofu creates one `incus_image` resource from the flake
+output for that host architecture and kind, and sets the alias
+`nixos/base/container` or `nixos/base/virtual-machine`. Aliases are
+project-scoped, so the same name exists separately in each opted-in project.
+Every base resource sets `remote` and `project` explicitly; resource labels are
+static (`base-<kind>-<remote>-<project>`) and collide with no workload image.
+
+Adding a project to the list adds its own base image and alias. The project
+must also already be preseeded on that remote in
+`hosts/nixos/<host>/incus.nix`; a target here does not create the project.
+Removing a target removes that project's base image resource and alias.
+
+A workload that should use a base alias needs both:
+
+1. Its project target present in `infra/base-targets.nix`.
+2. Its stack to reference the matching entry from the exported
+   `incusBaseImageResources` map. Keyed by `<remote>/<project>/<kind>`, the map
+   returns the `incus_image` resource address, so the dependency is explicit.
+
+Until #146 changes instance image references, workload instances still pin
+their own images and do not use these aliases.
+
+## Lifecycle and promotion
+
+The base image definitions live in `modules/nixos/incus-base/`. The flake
+builds one image per host architecture and kind in `incusBaseImages` and
+supplies their paths through `var.base_image_files`. `apply` uploads the image
+to each opted-in project and points the alias at it.
+
+To promote a rebuilt base, merge the change to `main` and let CI apply. There
+is no separate publisher, aliases update through the same OpenTofu root as
+instances, and there is no Niks3 pin for base images: they are not workload
+closures. OpenTofu replaces the `incus_image` resource in place and deletes
+the old image when the alias moves. If an apply replaces the base while
+instances are running, those instances keep their old image until an operator
+rebuilds them.
+
+Rollback is revert the commit and apply. OpenTofu replaces the image resource
+back to the previous base and repoints the alias; instances again keep their
+current image until rebuilt.
+
+Base images carry the Nix store client because bootstrap needs it before any
+workload closure is imported. Workload closures also carry Nix in their active
+system closure, so `/nix/var/nix/profiles/system` is the client's GC root after
+the first switch. No fixed-path client or separate base profile is needed.
+
+## Manual validation
+
+Run this in `lab-default` on `tiny1` after apply has created both aliases. It
+uses throwaway empty instances with no volumes, no workload services, and no
+Caddy routes. It needs operator Incus access; do not use workload instances.
+
+The smoke closures add a marker at `/etc/incus-base-smoke` and enable
+`switch-to-configuration`. Build them on the operator host:
+
+```bash
+smoke_container="$(nix build --no-link --print-out-paths \
+  .#incusBaseSmoke.x86_64-linux.container)"
+smoke_vm="$(nix build --no-link --print-out-paths \
+  .#incusBaseSmoke.x86_64-linux.virtual-machine)"
+```
+
+### Container
+
+Create the instance from the alias:
+
+```bash
+incus launch --project lab-default \
+  tiny1:nixos/base/container tiny1:base-smoke-container
+```
+
+Import the smoke closure with the active system's Nix, set the system profile,
+and switch:
+
+```bash
+nix-store -qR "$smoke_container" | xargs nix-store --export |
+  incus exec --project lab-default tiny1:base-smoke-container -- \
+    /run/current-system/sw/bin/nix-store --import
+
+incus exec --project lab-default tiny1:base-smoke-container -- \
+  /run/current-system/sw/bin/nix-env \
+  --profile /nix/var/nix/profiles/system --set "$smoke_container"
+
+incus exec --project lab-default tiny1:base-smoke-container -- \
+  "$smoke_container/bin/switch-to-configuration" switch
+```
+
+Check the marker and that the new system provides Nix from
+`/run/current-system/sw/bin`:
+
+```bash
+incus exec --project lab-default tiny1:base-smoke-container -- \
+  sh -c '
+    set -eu
+    grep -Fx "incus base smoke" /etc/incus-base-smoke
+    test "$(readlink -f /run/current-system)" = "$1"
+    for cmd in nix nix-store nix-env; do
+      test -x "/run/current-system/sw/bin/$cmd"
+      "/run/current-system/sw/bin/$cmd" --version
+    done
+  ' sh "$smoke_container"
+```
+
+Expected marker: `incus base smoke`, followed by three version lines. Delete
+the instance with `incus delete --force --project lab-default
+tiny1:base-smoke-container`.
+
+### Virtual machine
+
+Create the VM from the alias:
+
+```bash
+incus launch --vm --project lab-default \
+  tiny1:nixos/base/virtual-machine tiny1:base-smoke-vm
+```
+
+Import the VM smoke closure, set the profile, and switch:
+
+```bash
+nix-store -qR "$smoke_vm" | xargs nix-store --export |
+  incus exec --project lab-default tiny1:base-smoke-vm -- \
+    /run/current-system/sw/bin/nix-store --import
+
+incus exec --project lab-default tiny1:base-smoke-vm -- \
+  /run/current-system/sw/bin/nix-env \
+  --profile /nix/var/nix/profiles/system --set "$smoke_vm"
+
+incus exec --project lab-default tiny1:base-smoke-vm -- \
+  "$smoke_vm/bin/switch-to-configuration" switch
+```
+
+Check the marker, toplevel, and Nix commands, then restart the VM and repeat
+the same check. The toplevel must be the same `$smoke_vm` path after reboot:
+
+```bash
+check_vm() {
+  incus exec --project lab-default tiny1:base-smoke-vm -- \
+    sh -c '
+      set -eu
+      grep -Fx "incus base smoke" /etc/incus-base-smoke
+      test "$(readlink -f /run/current-system)" = "$1"
+      for cmd in nix nix-store nix-env; do
+        test -x "/run/current-system/sw/bin/$cmd"
+        "/run/current-system/sw/bin/$cmd" --version
+      done
+    ' sh "$smoke_vm"
+}
+
+check_vm
+incus restart --project lab-default tiny1:base-smoke-vm
+check_vm
+```
+
+Expected marker on both checks: `incus base smoke`, the same toplevel path,
+and three version lines. Delete the VM with `incus delete --force --project
+lab-default tiny1:base-smoke-vm`.

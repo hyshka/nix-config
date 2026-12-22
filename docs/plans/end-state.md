@@ -38,7 +38,6 @@ Decide these before starting the related migration.
 
 | Question | Why it matters | Blocks |
 | --- | --- | --- |
-| Base image lifecycle: one LXC base and one VM base; how often, and how does a base update roll out? | A bad base breaks recovery. The base is a platform artifact. | Base and recovery |
 | Uniform health contract: what path and command does every workload install? | `upgrade` gates rollback on it. | `upgrade` |
 | Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
 | Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the rollback promise. | Stateful migrations |
@@ -92,7 +91,7 @@ Split the system by **foundation versus lifecycle**, and by **data versus
 compute**. Do not split it by mutable versus immutable.
 
 - OpenTofu (`tofu`) owns long-lived resources: instances, custom volumes,
-  devices, ingress wiring, and the base image alias.
+  devices, ingress wiring, and the base image resources and aliases.
 - The root is mutable and regenerable: a generic base plus a content-addressed
   closure. `/nix` is not durable. A reset re-pushes the closure.
 - Secrets are ciphertext in the closure built from git. `sops-nix` decrypts
@@ -118,8 +117,8 @@ recovery path.
 | Layer | Owner | Contents | Lifetime |
 | --- | --- | --- | --- |
 | Host bootstrap and platform | NixOS host config | Incus enablement, pools, networks, profiles, restricted projects, CI certificate trust | Host generation |
-| Workload foundation | OpenTofu | Instances, custom volumes, devices, ingress wiring, base image alias | Long-lived |
-| Base artifact | CI publisher | One generic base per kind: shell, Nix store client, Incus integration, no workload | Replaceable, rare |
+| Workload foundation | OpenTofu | Instances, custom volumes, devices, ingress wiring, base image resources and aliases | Long-lived |
+| Base artifact | OpenTofu from flake output | One generic base per kind: shell, Nix store client, Incus integration, no workload | Replaceable, rare |
 | Workload artifact | CI publisher | Content-addressed closure in a signed cache | Per revision |
 | Activation | `upgrade` and CI | Copy, set profile, `switch-to-configuration`, probe | Per change |
 | Recovery | Operator/CI | `incus rebuild` the base, re-push the closure, switch | Disaster/rebase |
@@ -208,8 +207,9 @@ it to the signed cache, and logs the workload name, toplevel, git revision, and
 built or cached status to the job log; it keeps no persistent record. Tofu
 declares no per-workload `incus_image`, no `var.image_files`, and no NixOS
 artifact revision. Apply builds nothing and stays cheap. It never builds or
-realizes a closure. The generic base image is a platform artifact, published
-before instance create. Tofu references its stable alias. OCI images stay in
+realizes a closure. The generic base image is a platform artifact built from
+the flake. OpenTofu manages its `incus_image` and stable alias from the static
+opt-in list, and base images get no Niks3 pin. OCI images stay in
 the upstream registry, pinned by digest. They are not built or published by
 this pipeline. The digest is workload metadata. Tofu ignores it after creation.
 
@@ -371,12 +371,20 @@ unattended boot depend on a recovery key.
 ### Base image
 
 One generic base per kind (`container`, `virtual-machine`) per architecture. It
-contains a shell, the Nix store client (`nix`, `nix-store`, `nix-env`) at a
-fixed path outside `/run/current-system`, the Incus integration, and no
-workload. The store client is a GC root, so a switch that replaces the system
-profile does not remove the tool needed for the next import. No sshd, no
-`nixos-rebuild`, no switch binary. The base is updated rarely. A base update is
-a platform event: rebuild the base, re-push closures, switch, probe.
+contains a shell, the Nix store client (`nix`, `nix-store`, `nix-env`), the
+Incus integration, and no workload. No sshd, no `nixos-rebuild`, no switch
+binary, no sops, and no `/persist`. Workload closures carry Nix too, so the
+active system profile at `/nix/var/nix/profiles/system` is the client's GC
+root after the first switch. The base needs no fixed-path client and no second
+profile.
+
+OpenTofu owns one `incus_image` per opted-in remote, project, and kind from
+the static list in `infra/base-targets.nix`, and sets the project-scoped alias
+`nixos/base/<kind>`. The base is bootstrap-only: apply replaces the image and
+alias, running instances keep their old base until an explicit rebuild, and
+the old image is deleted on replacement. Rollback is revert and apply. Base
+images are not workload closures and get no Niks3 pin. See
+[Base images](../base-images.md).
 
 ### Closure output
 
@@ -654,18 +662,20 @@ The tree does not match the target yet.
   are still in tofu and the flake. Apply still builds images and the static
   `sops` tools binary. Publish is implemented: it builds workload closures,
   uploads cache misses to the signed cache, and rotates the pins. Per-workload
-  images and `var.image_files` remain until the base-image and upgrade work
-  lands. `incusConfigurations` now exists for the eval gate.
-- `incus_instance.image` still references the image fingerprint, so an image
-  change replaces the whole fleet. The base alias and `ignore_changes` are not
-  in place. Do not merge a `flake.lock` PR until the closure path can activate.
+  images and `var.image_files` remain until #146 and the upgrade work land.
+  `incusConfigurations` now exists for the eval gate.
+- Generic base image resources and project-scoped `nixos/base/<kind>` aliases
+  are managed by OpenTofu from the static target list. `incus_instance.image`
+  still references the per-workload image fingerprint, so an image change
+  replaces the whole fleet until #146 switches instances to the base alias and
+  adds `ignore_changes`. Do not merge a `flake.lock` PR until the closure path
+  can activate.
 - The uniform `healthcheck` module does not exist.
 - The cache is configured with Niks3, signing, pins, and GC. Host and guest
   pull, zstd storage, signatures, and unsigned rejection are verified. The
   running guests still predate the cache client config and were tested with
   explicit trust options; new closures carry it. Retention and the space check
   are in `docs/cache.md`.
-- The LXC and VM base images do not exist.
 - OCI images are tag- and digest-pinned. `byparr`, `silverbullet`,
   `decluttarr`, `homepage`, `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy`
   are the OCI workloads and stay hand-written Terranix.
@@ -751,6 +761,7 @@ These are acceptance tests for the closure path.
 - [Network](../network.md)
 - [Recovery](../recovery.md)
 - [Decisions](../decisions.md)
+- [Base images](../base-images.md)
 - [Activation models](activation-models.md)
 - [OCI migration](oci-migration.md)
 - [Workloads](../../infra/README.md)

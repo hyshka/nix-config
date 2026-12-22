@@ -161,3 +161,10 @@ reason. Put details in the linked doc.
   It keeps no persistent revision record: this is a one-person repository and
   does not need an audit store, and cache loss is rare enough to rebuild from
   git and the job logs. See `docs/cache.md`.
+- **2026-12:** Generic Incus base images are bootstrap-only, not workload
+  closures, and get no Niks3 pin. OpenTofu owns one `incus_image` per project
+  and kind in the static opt-in list (`infra/base-targets.nix`) and its
+  project-scoped `nixos/base/<kind>` alias. Apply replaces the image and alias;
+  the old image is deleted, and rollback is revert and apply. Workload closures
+  carry Nix as well, so the active system profile is the client's GC root and
+  no second base profile is needed. See `docs/base-images.md`.
