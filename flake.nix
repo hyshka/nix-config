@@ -317,7 +317,7 @@
       inherit incusConfigurations;
       inherit incusBaseImages;
       inherit incusBaseSmoke;
-      inherit (infra) workloadMetadata;
+      inherit (infra) workloadMetadata incusBaseImageResources;
 
       # Reusable modules you might want to export
       # These are usually stuff you would upstream

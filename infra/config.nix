@@ -283,7 +283,20 @@ let
     in
     orphaned ++ duplicates;
 
-  allViolations = unixCharViolations ++ proxyViolations ++ routeViolations;
+  baseViolations =
+    let
+      labels = map baseImageLabel baseTargets;
+      duplicateLabels = lib.mapAttrsToList (
+        _: group: "duplicate base image resource label '${builtins.head group}'"
+      ) (lib.filterAttrs (_: group: builtins.length group > 1) (lib.groupBy (label: label) labels));
+      collidingLabels = lib.intersectLists labels (builtins.attrNames config.nixosImages);
+    in
+    duplicateLabels
+    ++ map (
+      label: "base image resource label '${label}' collides with a workload image"
+    ) collidingLabels;
+
+  allViolations = unixCharViolations ++ proxyViolations ++ routeViolations ++ baseViolations;
 
   unitAssertions = map (message: {
     assertion = false;
@@ -294,6 +307,7 @@ let
     incusUnits = units;
     inherit exposedPorts;
     inherit workloadMetadata;
+    inherit incusBaseImageResources;
   };
 
   portDeclarations =
@@ -338,6 +352,38 @@ let
   }) config.resource.incus_instance;
 
   imageArtifact = import ../modules/nixos/incus-base/image-artifact.nix;
+
+  baseTargets = import ./base-targets.nix;
+
+  baseImageLabel = target: "base-${target.kind}-${target.remote}-${target.project}";
+
+  baseImageResources = lib.listToAttrs (
+    map (
+      target:
+      let
+        label = baseImageLabel target;
+        system = hostRegistry.${target.remote}.system;
+      in
+      {
+        name = label;
+        value = {
+          inherit (target) remote project;
+          source_file = {
+            data_path = "\${var.base_image_files[\"${system}/${target.kind}\"].data_path}";
+            metadata_path = "\${var.base_image_files[\"${system}/${target.kind}\"].metadata_path}";
+          };
+          alias = [ { name = "nixos/base/${target.kind}"; } ];
+        };
+      }
+    ) baseTargets
+  );
+
+  incusBaseImageResources = lib.listToAttrs (
+    map (target: {
+      name = "${target.remote}/${target.project}/${target.kind}";
+      value = "incus_image.${baseImageLabel target}";
+    }) baseTargets
+  );
 
   units = lib.mapAttrs (
     name: c:
@@ -486,15 +532,17 @@ in
         ];
     };
 
-    resource.incus_image = lib.mapAttrs (name: c: {
-      inherit (c) remote;
-      inherit (c) project;
-      source_file = {
-        data_path = "\${var.image_files[\"${name}\"].data_path}";
-        metadata_path = "\${var.image_files[\"${name}\"].metadata_path}";
-      };
-      alias = [ { name = "nixos/custom/${name}"; } ];
-    }) config.nixosImages;
+    resource.incus_image =
+      lib.mapAttrs (name: c: {
+        inherit (c) remote;
+        inherit (c) project;
+        source_file = {
+          data_path = "\${var.image_files[\"${name}\"].data_path}";
+          metadata_path = "\${var.image_files[\"${name}\"].metadata_path}";
+        };
+        alias = [ { name = "nixos/custom/${name}"; } ];
+      }) config.nixosImages
+      // baseImageResources;
 
     resource.incus_instance = lib.mapAttrs (
       name: c:
