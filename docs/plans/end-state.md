@@ -653,10 +653,11 @@ The tree does not match the target yet.
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.
 - The uniform `healthcheck` module does not exist.
-- The cache is configured with Niks3, signing, pins, and GC. Host push and pull,
-  zstd storage, signatures, and unsigned rejection are verified. The guest pull
-  check waits for the generic base image. Retention and the space check are in
-  `docs/cache.md`.
+- The cache is configured with Niks3, signing, pins, and GC. Host and guest
+  pull, zstd storage, signatures, and unsigned rejection are verified. The
+  running guests still predate the cache client config and were tested with
+  explicit trust options; new closures carry it. Retention and the space check
+  are in `docs/cache.md`.
 - The LXC and VM base images do not exist.
 - OCI images are tag- and digest-pinned. `byparr`, `silverbullet`,
   `decluttarr`, `homepage`, `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy`
