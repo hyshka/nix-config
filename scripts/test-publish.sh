@@ -177,6 +177,37 @@ run_publish
 [ "$publish_rc" -ne 0 ] || fail "invalid EVAL output: expected nonzero exit"
 assert_pins_empty
 
+malformed_later_path_result="$(
+	cat <<EOF
+{"results":[
+	{"type":"EVAL","attr":"alpha","success":true,"cacheStatus":"notBuilt","outputs":{"out":"$a"}},
+	{"type":"EVAL","attr":"beta","success":true,"cacheStatus":"notBuilt","outputs":{"out":"/nix/store/short-path"}}
+]}
+EOF
+)"
+export FAKE_RESULT="$malformed_later_path_result"
+run_publish
+[ "$publish_rc" -ne 0 ] || fail "malformed later EVAL path: expected nonzero exit"
+assert_pins_empty
+
+malformed_later_attr_result="$(
+	cat <<EOF
+{"results":[
+	{"type":"EVAL","attr":"alpha","success":true,"cacheStatus":"notBuilt","outputs":{"out":"$a"}},
+	{"type":"EVAL","attr":"bad/name","success":true,"cacheStatus":"notBuilt","outputs":{"out":"$b"}}
+]}
+EOF
+)"
+export FAKE_RESULT="$malformed_later_attr_result"
+run_publish
+[ "$publish_rc" -ne 0 ] || fail "malformed later EVAL attr: expected nonzero exit"
+assert_pins_empty
+
+export FAKE_RESULT='{"results":[]}'
+run_publish
+[ "$publish_rc" -ne 0 ] || fail "empty results: expected nonzero exit"
+assert_pins_empty
+
 export FAKE_RESULT=""
 run_publish
 [ "$publish_rc" -ne 0 ] || fail "missing result file: expected nonzero exit"

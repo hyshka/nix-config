@@ -27,12 +27,13 @@ fi
 
 if ! jq -e '
 	(.results | type == "array")
+	and ([.results[] | select(.type == "EVAL")] | length > 0)
 	and all(.results[]; .success == true)
 	and all(.results[] | select(.type == "EVAL");
 		((.attr | type) == "string")
-		and (.attr | length > 0)
+		and (.attr | test("^[A-Za-z0-9._-]+$"))
 		and ((.outputs.out | type) == "string")
-		and (.outputs.out | startswith("/nix/store/")))
+		and (.outputs.out | test("^/nix/store/[0-9a-z]{32}-.+")))
 ' "$result" >/dev/null; then
 	echo "publish: result file is malformed or contains failed entries" >&2
 	exit 1

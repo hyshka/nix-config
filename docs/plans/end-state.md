@@ -204,7 +204,8 @@ certificate trusted on both hosts. Full details and split triggers are in
 
 **E8 (must). Publish owns workload closures; tofu declares none.**
 Publish builds `incusConfigurations.<name>.config.system.build.toplevel`, copies
-it to the signed cache, and logs the toplevel and git revision. Tofu
+it to the signed cache, and logs the workload name, toplevel, git revision, and
+built or cached status to the job log; it keeps no persistent record. Tofu
 declares no per-workload `incus_image`, no `var.image_files`, and no NixOS
 artifact revision. Apply builds nothing and stays cheap. It never builds or
 realizes a closure. The generic base image is a platform artifact, published
@@ -384,11 +385,14 @@ content-addressed, so `conformance` can compare it exactly.
 
 ### Publish
 
-Publish builds the toplevel from the flake, copies the closure to the signed
-cache, skips unchanged closures, and logs the toplevel and git revision. The
-cache is read-only to guests. Retention is N closures plus the previous
-generation in the guest. The exact N and GC policy are open. Publish creates no
-per-workload images, no aliases, and no `user.artifact.rev`.
+Publish runs on pushes to `main` and `workflow_dispatch` from `main`. It builds
+the toplevel from the flake, copies cache misses to the signed cache, skips the
+build and upload on cache hits, rotates the numbered pins, and logs the
+toplevel and git revision to the job log only. It uses the Niks3 write token
+from the runner credential, not a project certificate. The cache is read-only
+to guests. Retention is N closures plus the previous generation in the guest.
+The exact N and GC policy are open. Publish creates no per-workload images, no
+aliases, and no `user.artifact.rev`.
 
 ### Transport and activation
 
@@ -483,8 +487,9 @@ the control. Do not claim the CI group prevents local races.
 ### Retention and disk budget
 
 N closures per project in the cache plus the previous generation in each guest.
-The base image is retained. Publish records the closure size. The budget is the
-cache retention times the sum of closure sizes, plus the base images. Check
+The base image is retained. Publish does not persist closure sizes or revisions;
+the job log is the only record. The budget is the cache retention times the sum
+of closure sizes, plus the base images. Check
 free space before a full cache population. A full cache fails activation.
 
 ### Migrations
@@ -561,7 +566,7 @@ These limit accidental blast radius. The certificate is trusted.
 | `plan` | PR labelled `tofu-plan` | project certificate, state read, state key; no sops key | Report |
 | `plan` | main | project certificate, state, state key | Report |
 | `apply` | main | project certificate, state, state key | Stack stops |
-| `publish` | main on closure change | project certificate | No activation |
+| `publish` | every push to `main`; `workflow_dispatch` on `main` | Niks3 write token | No pin rotation; no activation |
 | `upgrade` | main on any changed closure | project certificate | Previous generation if schema-compatible; otherwise fix-forward |
 
 `validate` runs `tofu validate` and evaluates workload configurations with

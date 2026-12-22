@@ -37,7 +37,10 @@ An unsigned or wrongly signed narinfo is rejected before import.
   the tofu-state identity.
 
 Add the same identity to the SeaweedFS `s3.json` secret. Publish jobs receive a
-Niks3 token through their runner credential; the token is not a sops key.
+Niks3 token through their runner credential; the token is not a sops key. The
+`trusted` runner on `starship` also needs a `niks3-api-token` entry in
+`hosts/nixos/starship/secrets.yaml` with the same value as `tiny1` before
+deploying `starship`.
 
 ## Publish
 

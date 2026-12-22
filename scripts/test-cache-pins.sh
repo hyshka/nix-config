@@ -69,6 +69,11 @@ CACHE_RETENTION_N=2 "$root/scripts/cache-pins.sh" workload app "$e"
 [ "$(jq -r '.[] | select(.name == "wl-app-1") | .store_path' "$FAKE_PINS_STATE")" = "$d" ]
 [ "$(jq '[.[] | select(.name == "wl-app-2")] | length' "$FAKE_PINS_STATE")" -eq 0 ]
 
+CACHE_RETENTION_N=1 "$root/scripts/cache-pins.sh" workload app "$e"
+[ "$(jq -r '.[] | select(.name == "wl-app-0") | .store_path' "$FAKE_PINS_STATE")" = "$e" ]
+[ "$(jq '[.[] | select(.name | test("^wl-app-[0-9]+$"))] | length' "$FAKE_PINS_STATE")" -eq 1 ]
+[ "$(jq '[.[] | select(.name == "wl-app-1")] | length' "$FAKE_PINS_STATE")" -eq 0 ]
+
 "$root/scripts/cache-pins.sh" base vm "$e"
 [ "$(jq -r '.[] | select(.name == "base-vm") | .store_path' "$FAKE_PINS_STATE")" = "$e" ]
 
