@@ -70,6 +70,7 @@ Everything needed to deploy and recover stays out of the CI/CD `infra/` root.
 | Backups | restic to B2 `storage-hyshka`, 03:40 | `hosts/nixos/scadrial/services/backups.nix` |
 | Metrics | node exporter `scadrial:9100` and AdGuard exporter `scadrial:9618`, scraped by `tiny1` | `hosts/nixos/scadrial/services/monitoring.nix` |
 | State store | SeaweedFS `tiny1:8333`, tailnet only | `hosts/nixos/tiny1/services/seaweedfs.nix` |
+| Closure cache | Niks3 `tiny1:5751`, tailnet and bridge read-only | `hosts/nixos/tiny1/services/niks3.nix` |
 
 The AdGuard exporter logs in as the AdGuard Home web user. That user is `admin`
 by default. Its password is the sops key `adguard_exporter_password` on

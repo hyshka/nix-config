@@ -84,6 +84,12 @@ reason. Put details in the linked doc.
   level. One `1000000:1000000000` window with `security.idmap.isolated` unset
   fixes the base at `1000000` fleet-wide. `isolated` is the only drift vector
   and must stay unset, because the restricted certificate still permits it.
+- **2026-12:** Workload closures use Niks3 on `tiny1`, backed by a private
+  SeaweedFS bucket. Niks3 signs server-side, stores zstd NARs, and runs
+  reference-aware GC from pins. CI gets a write token, not the signing key.
+  Guests read through the proxy. Retention is three published closures per
+  workload plus live, previous, and base pins. The root filesystem reserves 20G
+  and starts at N = 3. See `docs/cache.md`.
 - **2026-12:** PR validate runs `tofu validate` and `nix eval`. It is
   credentialless, and its paths allowlist drifted from the evaluation graph
   twice (#100, #102). #103 duplicates #102. Apply keeps its filter so docs-only

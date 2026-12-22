@@ -6,6 +6,7 @@
   ...
 }:
 {
+  services.nix-cache.enable = true;
   nix = {
     registry = lib.mapAttrs (_: value: { flake = value; }) inputs;
 

@@ -9,7 +9,10 @@
     "${inputs.nixpkgs}/nixos/modules/profiles/perlless.nix"
     inputs.sops-nix.nixosModules.sops
     inputs.impermanence.nixosModules.impermanence
+    ../modules/nixos/nix-cache.nix
   ];
+
+  services.nix-cache.enable = true;
 
   # Base configuration
   system.stateVersion = "23.11";

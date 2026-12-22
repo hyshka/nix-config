@@ -37,7 +37,7 @@ in
         "-master.port=${toString storePort}"
         "-s3.port=${toString s3Port}"
         "-s3.config=%d/s3.json"
-        "-bucket=nix-config-tofu"
+        "-bucket=nix-config-tofu,nix-cache"
       ];
     };
   };

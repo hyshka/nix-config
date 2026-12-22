@@ -674,6 +674,39 @@ groups:
         annotations:
           summary: '{{ $labels.device }} at {{ $labels.mountpoint }} is {{ printf "%.0f" $values.A.Value }}% full on {{ $labels.instance }}'
           description: Above 85% for 15 minutes. Free space or grow the filesystem before a full disk stops writes; `du -xhd1 {{ $labels.mountpoint }}` shows the largest directories.
+      - uid: niks3-root-space
+        title: Closure cache filesystem space low
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: (100 - (node_filesystem_avail_bytes{host="tiny1",mountpoint="/"} / node_filesystem_size_bytes{host="tiny1",mountpoint="/"} * 100)) and node_filesystem_size_bytes{host="tiny1",mountpoint="/"} > 0
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 80
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+          service: niks3
+        annotations:
+          summary: 'tiny1 root is {{ printf "%.0f" $values.A.Value }}% full and the closure cache lives there'
+          description: Above 80% for 15 minutes leaves less than the 20G reserve plus the 74G cache budget. Check the bucket and PostgreSQL in `/var/lib/seaweedfs` and `/var/lib/postgresql`, and lower retention to N = 2 before the host fills.
   - orgId: 1
     name: Backups
     folder: My Alerts

@@ -369,6 +369,26 @@
         "type": "github"
       }
     },
+    "niks3": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797928281,
+        "narHash": "sha256-LbGV6oskM79Pw1TuzmJmlg/mm7Ri0aYKjD/fvTo5TkU=",
+        "owner": "Mic92",
+        "repo": "niks3",
+        "rev": "f189c2aa15564b1570d00460f341fb25ff1f1482",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mic92",
+        "repo": "niks3",
+        "type": "github"
+      }
+    },
     "nixGL": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -567,6 +587,7 @@
         "impermanence": "impermanence",
         "lanzaboote": "lanzaboote",
         "llm-agents": "llm-agents",
+        "niks3": "niks3",
         "nixGL": "nixGL",
         "nixpkgs": "nixpkgs",
         "nixvim": "nixvim",

@@ -14,6 +14,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    niks3 = {
+      url = "github:Mic92/niks3";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nixGL = {
       url = "github:nix-community/nixgl";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -364,6 +369,22 @@
           type = "app";
           meta.description = "Create or prune the image GC roots for the next apply";
           program = "${mkImageRoots nixpkgs.legacyPackages.${system}}/bin/image-roots";
+        };
+        cache-pins = {
+          type = "app";
+          meta.description = "Rotate closure cache retention pins";
+          program = "${
+            nixpkgs.legacyPackages.${system}.writeShellApplication {
+              name = "cache-pins";
+              runtimeInputs = with nixpkgs.legacyPackages.${system}; [
+                bash
+                coreutils
+                jq
+                niks3
+              ];
+              text = builtins.readFile ./scripts/cache-pins.sh;
+            }
+          }/bin/cache-pins";
         };
         eval = {
           type = "app";

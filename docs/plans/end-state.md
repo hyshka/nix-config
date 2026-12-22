@@ -38,7 +38,6 @@ Decide these before starting the related migration.
 
 | Question | Why it matters | Blocks |
 | --- | --- | --- |
-| Cache transport and signing: `file://` on `tiny1`, or S3/SeaweedFS? Who holds the signing key, and what are the retention and GC rules? | The cache is an activation dependency; unsigned paths break trust, unpruned paths fill the disk. | Publish |
 | Base image lifecycle: one LXC base and one VM base; how often, and how does a base update roll out? | A bad base breaks recovery. The base is a platform artifact. | Base and recovery |
 | Uniform health contract: what path and command does every workload install? | `upgrade` gates rollback on it. | `upgrade` |
 | Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
@@ -654,7 +653,9 @@ The tree does not match the target yet.
   change replaces the whole fleet. The base alias and `ignore_changes` are not
   in place. Do not merge a `flake.lock` PR until the closure path can activate.
 - The uniform `healthcheck` module does not exist.
-- The cache, signing key, retention, and GC do not exist.
+- The cache is configured with Niks3, signing, pins, and GC. Its first live
+  push, guest pull, and signature check are still pending. Retention and the
+  space check are in `docs/cache.md`.
 - The LXC and VM base images do not exist.
 - OCI images are tag- and digest-pinned. `byparr`, `silverbullet`,
   `decluttarr`, `homepage`, `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy`
