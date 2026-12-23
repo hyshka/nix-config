@@ -102,8 +102,9 @@ compute**. Do not split it by mutable versus immutable.
   plus `upgrade`.
 - Platform preseed is a separate deploy. Workload apply must not depend on a
   new host profile.
-- OCI images are pinned by digest and updated by Renovate. OCI is a separate
-  exception, not the same verb until the digest-source question is settled.
+- OCI images are pinned by digest and updated by Renovate. OCI instances keep
+  their configured image with no `ignore_changes`, so a digest bump replaces
+  the instance through tofu. `incus rebuild` is manual recovery only.
 
 This fleet is stateful, with one instance per service and no spare capacity.
 The model is **in-place switch with an accepted service gap**. It makes no
