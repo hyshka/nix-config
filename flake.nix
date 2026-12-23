@@ -407,6 +407,7 @@
               test -x ${c.system.build.toplevel}/sw/bin/nix-env
               test ! -e ${c.system.build.toplevel}/bin/switch-to-configuration
               test ! -e ${c.system.build.toplevel}/sw/bin/nixos-rebuild
+              test ! -e ${c.system.build.toplevel}/sw/bin/healthcheck
               grep -Fx 'extra-substituters = http://tiny1.tail7dfc7.ts.net:5751' ${nixConf}
               grep -Fx 'extra-trusted-public-keys = nix-cache-1:7yLfCZE5Ne+JpeFrE0JbiqQsROI3wvutyhi2kB/927E=' ${nixConf}
               grep -Fx 'require-sigs = true' ${nixConf}
@@ -445,6 +446,10 @@
             ${checkWorkload "virtual-machine workload" workloadVirtualMachine}
             touch $out
           '';
+          healthcheck-module = import ./tests/healthcheck-module.nix {
+            inherit lib pkgs;
+            module = ./modules/nixos/healthcheck.nix;
+          };
         }
       );
 

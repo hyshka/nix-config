@@ -10,6 +10,7 @@
     inputs.sops-nix.nixosModules.sops
     inputs.impermanence.nixosModules.impermanence
     ../modules/nixos/nix-cache.nix
+    ../modules/nixos/healthcheck.nix
   ];
 
   services.nix-cache.enable = true;
