@@ -5,14 +5,15 @@ LC_ALL=C
 export LC_ALL
 
 FLAKE="${FLAKE:-.}"
-IMAGE_BATCH=5
+WORKLOAD_BATCH=5
 
 usage() {
 	cat <<'EOF'
 usage: eval
 
-Evaluate every host, home, and image unit. Only the openchamber image builds a
-helper derivation at evaluation time (its bun dependencies); no unit is built.
+Evaluate every host, home, and workload unit. Only the openchamber workload
+builds a helper derivation at evaluation time (its bun dependencies); no unit
+is built.
 EOF
 }
 
@@ -61,45 +62,42 @@ run_eval() {
 	fi
 }
 
-# openchamber's package generates its bun dependency file with bun2nix at
-# evaluation time, so its image needs import-from-derivation. Every other image
-# keeps the no-IFD gate.
-eval_image_group() {
+eval_workload_group() {
 	local ifd="$1"
 	shift
-	local -a images=("$@")
+	local -a workloads=("$@")
 	local -a batch
 	local selector apply i name
 
-	for ((i = 0; i < ${#images[@]}; i += IMAGE_BATCH)); do
-		batch=("${images[@]:i:IMAGE_BATCH}")
+	for ((i = 0; i < ${#workloads[@]}; i += WORKLOAD_BATCH)); do
+		batch=("${workloads[@]:i:WORKLOAD_BATCH}")
 		selector=""
 		for name in "${batch[@]}"; do
 			selector+="\"$name\" = null; "
 		done
-		apply="x: builtins.mapAttrs (name: c: if c.config.warnings == [] then { image = c.image.drvPath; metadata = c.metadata.drvPath; toplevel = c.toplevel.drvPath; inherit (c) data_path metadata_path; } else throw (\"image \" + name + \" has warnings:\\n\" + builtins.concatStringsSep \"\\n\" c.config.warnings)) (builtins.intersectAttrs { $selector } x)"
-		run_eval image "$ifd" incusConfigurations "$apply" false || return 1
+		apply="x: builtins.mapAttrs (name: c: if c.config.warnings == [] then { toplevel = c.toplevel.drvPath; } else throw (\"workload \" + name + \" has warnings:\\n\" + builtins.concatStringsSep \"\\n\" c.config.warnings)) (builtins.intersectAttrs { $selector } x)"
+		run_eval workload "$ifd" incusConfigurations "$apply" false || return 1
 	done
 }
 
-run_images() {
+run_workloads() {
 	local names name
-	local -a images=() ifd_images=() plain_images=()
+	local -a workloads=() ifd_workloads=() plain_workloads=()
 
 	names=$(nix_names incusConfigurations) || return 1
 	[ -n "$names" ] || return 0
-	read -ra images <<<"$names"
+	read -ra workloads <<<"$names"
 
-	for name in "${images[@]}"; do
+	for name in "${workloads[@]}"; do
 		if [ "$name" = openchamber ]; then
-			ifd_images+=("$name")
+			ifd_workloads+=("$name")
 		else
-			plain_images+=("$name")
+			plain_workloads+=("$name")
 		fi
 	done
 
-	eval_image_group false "${plain_images[@]}" || return 1
-	eval_image_group true "${ifd_images[@]}" || return 1
+	eval_workload_group false "${plain_workloads[@]}" || return 1
+	eval_workload_group true "${ifd_workloads[@]}" || return 1
 }
 
 case "${1:-}" in
@@ -123,7 +121,7 @@ run_eval host true nixosConfigurations \
 run_eval home true homeConfigurations \
 	'x: builtins.mapAttrs (name: v: if v.config.warnings == [] then v.activationPackage.drvPath else throw ("home " + name + " has warnings:\n" + builtins.concatStringsSep "\n" v.config.warnings)) x' || failed=1
 
-run_images || failed=1
+run_workloads || failed=1
 
 if [ "$failed" -ne 0 ]; then
 	echo "eval: one or more unit kinds failed" >&2

@@ -38,13 +38,6 @@
     max-free = "100G";
   };
 
-  users.groups.nix-gc-roots = { };
-  users.users.hyshka.extraGroups = [ "nix-gc-roots" ];
-
-  systemd.tmpfiles.rules = [
-    "d /var/lib/nix-gc-roots/images 2775 root nix-gc-roots -"
-  ];
-
   hardware.graphics.enable = true;
   hardware.bluetooth = {
     enable = true;

@@ -294,15 +294,10 @@ let
   baseViolations =
     let
       labels = map baseImageLabel baseTargets;
-      duplicateLabels = lib.mapAttrsToList (
-        _: group: "duplicate base image resource label '${builtins.head group}'"
-      ) (lib.filterAttrs (_: group: builtins.length group > 1) (lib.groupBy (label: label) labels));
-      collidingLabels = lib.intersectLists labels (builtins.attrNames config.nixosImages);
     in
-    duplicateLabels
-    ++ map (
-      label: "base image resource label '${label}' collides with a workload image"
-    ) collidingLabels;
+    lib.mapAttrsToList (_: group: "duplicate base image resource label '${builtins.head group}'") (
+      lib.filterAttrs (_: group: builtins.length group > 1) (lib.groupBy (label: label) labels)
+    );
 
   imageLifecycleViolations =
     let
@@ -327,6 +322,17 @@ let
     in
     generatedViolations ++ nonGeneratedViolations;
 
+  imageAliasViolations = lib.concatMap (
+    name:
+    let
+      c = config.nixosImages.${name};
+      expected = "nixos/base/${c.kind}";
+      actual = (config.resource.incus_instance.${name} or { }).image or null;
+    in
+    lib.optional (actual != expected)
+      "generated NixOS instance ${name} must use image ${builtins.toJSON expected}, got ${builtins.toJSON actual}"
+  ) (builtins.attrNames config.nixosImages);
+
   baseTargetViolations = lib.concatMap (
     name:
     let
@@ -343,6 +349,7 @@ let
     ++ routeViolations
     ++ baseViolations
     ++ imageLifecycleViolations
+    ++ imageAliasViolations
     ++ baseTargetViolations;
 
   unitAssertions = map (message: {
@@ -398,8 +405,6 @@ let
     }) (config.workloadRoutes.${name} or { });
   }) config.resource.incus_instance;
 
-  imageArtifact = import ../modules/nixos/incus-base/image-artifact.nix;
-
   baseTargets = import ./base-targets.nix;
 
   baseImageLabel = target: "base-${target.kind}-${target.remote}-${target.project}";
@@ -437,14 +442,11 @@ let
     let
       nixos = build name c;
     in
-    imageArtifact {
-      inherit (c) kind;
-      inherit nixos;
-    }
-    // {
+    {
       system = nixos // {
         __toString = _: nixos.config.system.build.toplevel.drvPath;
       };
+      toplevel = nixos.config.system.build.toplevel;
     }
   ) config.nixosImages;
 in
@@ -453,7 +455,7 @@ in
 
   options.nixosImages = lib.mkOption {
     default = { };
-    description = "NixOS-built images, each with an image resource and a default instance.";
+    description = "Generated NixOS workloads, each with a base-image-backed instance.";
     type = lib.types.attrsOf (
       lib.types.submodule {
         options = {
@@ -511,11 +513,6 @@ in
     _meta = checkedMeta;
 
     assertions = unitAssertions;
-
-    variable.image_files = {
-      type = "map(object({ data_path = string, metadata_path = string }))";
-      description = "Store paths of the built NixOS images. Supplied by the flake apps, unset for validate.";
-    };
 
     variable.base_image_files = {
       type = "map(object({ data_path = string, metadata_path = string }))";
@@ -579,17 +576,7 @@ in
         ];
     };
 
-    resource.incus_image =
-      lib.mapAttrs (name: c: {
-        inherit (c) remote;
-        inherit (c) project;
-        source_file = {
-          data_path = "\${var.image_files[\"${name}\"].data_path}";
-          metadata_path = "\${var.image_files[\"${name}\"].metadata_path}";
-        };
-        alias = [ { name = "nixos/custom/${name}"; } ];
-      }) config.nixosImages
-      // baseImageResources;
+    resource.incus_image = baseImageResources;
 
     resource.incus_instance = lib.mapAttrs (
       name: c:
@@ -602,7 +589,7 @@ in
         inherit (c) remote;
         inherit (c) project;
         type = lib.mkDefault c.kind;
-        image = lib.mkDefault "nixos/base/${c.kind}";
+        image = "nixos/base/${c.kind}";
         lifecycle.ignore_changes = [ "image" ];
       }
       // lib.optionalAttrs (baseResource != null) {

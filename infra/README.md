@@ -12,7 +12,8 @@ model.
 ## A workload
 
 `infra/<name>/default.nix` sets `nixosImages.<name>`. `infra/config.nix`
-generates the workload's `incus_image` and `incus_instance`. Add anything
+generates the workload's `incus_instance`, pointing at the project-scoped
+base alias `nixos/base/<kind>` and ignoring `image` after create. Add anything
 the generator does not cover as a plain `resource` block in the same file,
 such as storage volumes and extra devices. OpenTofu merges that block with
 the generated config.
@@ -20,10 +21,10 @@ the generated config.
 An OCI workload sets no `nixosImages` entry: it is a hand-written
 `resource.incus_instance` with a configured OCI remote image (for example
 `oci-docker:` or `oci-github:`) plus its own volumes and devices, as `byparr`
-and `bindery` show. `infra/config.nix` generates an `incus_image` and an
-`incus_instance` only for `nixosImages` entries. An OCI workload that needs a
-proxy listener declares its host firewall and listener ports in
-`workloadPorts.<name>`.
+and `bindery` show. `infra/config.nix` generates an `incus_instance` only for
+`nixosImages` entries; generic base images come from `infra/base-targets.nix`.
+An OCI workload that needs a proxy listener declares its host firewall and
+listener ports in `workloadPorts.<name>`.
 
 | Field | Values |
 | --- | --- |
@@ -64,34 +65,30 @@ The host imports that module.
 
 ## Artifacts
 
-- Each workload builds a NixOS image: a squashfs for a container and a
-  qcow2 for a VM, plus metadata. `infra/config.nix` exposes each system and
-  its artifacts as one unit in `_meta.incusUnits`.
-- The flake projects these units as `incusConfigurations`. It turns them
-  into `var.image_files` for OpenTofu and into the GC roots that `apply`
-  creates before planning.
-- Generic base images are separate from workload images. The flake builds
-  them in `incusBaseImages` for each architecture and kind present in the
-  static target list `infra/base-targets.nix`, and passes their paths as
-  `var.base_image_files`. OpenTofu creates one `incus_image` per opted-in
-  `remote`/`project`/`kind` and sets the project-scoped alias
-  `nixos/base/container` or `nixos/base/virtual-machine`. They are
-  bootstrap-only and get no Niks3 pin. Current instances still reference
-  per-workload images until #146. See
-  [`../docs/base-images.md`](../docs/base-images.md).
+- Each workload exposes its NixOS system and toplevel as one unit in
+  `_meta.incusUnits`.
+- The flake projects these units as `incusConfigurations`, exposing the
+  flattened NixOS system configuration plus `toplevel`.
+- Generic base images are built in `incusBaseImages` for each architecture and
+  kind present in the static target list `infra/base-targets.nix`, and their
+  paths are passed as `var.base_image_files`. OpenTofu creates one
+  `incus_image` per opted-in `remote`/`project`/`kind` and sets the
+  project-scoped alias `nixos/base/container` or
+  `nixos/base/virtual-machine`. They are bootstrap-only and get no Niks3 pin.
+  Generated NixOS instances point at the alias and ignore `image` after
+  create. See [`../docs/base-images.md`](../docs/base-images.md).
 - The flake also exports `incusBaseSmoke` for manual bootstrap validation on
   disposable instances; the procedure is in
   [`../docs/base-images.md`](../docs/base-images.md).
-- `nix run .#eval` evaluates every host, home, and image unit. It does not
-  build images or activation closures. CI runs it on pull requests. It is
-  not a main-branch gate.
+- `nix run .#eval` evaluates every host, home, and workload unit. It does not
+  build workload toplevels or activation closures. CI runs it on pull
+  requests. It is not a main-branch gate.
 - `publish` builds each workload toplevel and uploads cache misses to the
   signed closure cache. `upgrade` copies and switches a NixOS workload closure
   and polls its healthcheck; see [`../docs/upgrade.md`](../docs/upgrade.md).
-  There is no `conformance` app yet. Per-workload images and `var.image_files`
-  remain until #146 and the upgrade work land.
-- A `flake.lock` merge rebuilds and replaces every workload image. Land it
-  as its own PR.
+  There is no `conformance` app yet.
+- A `flake.lock` merge changes workload closures and base images; land it as
+  its own PR.
 
 ## State
 
@@ -144,8 +141,7 @@ from `TF_ENCRYPTION`.
 | `validate` | Runs `tofu validate`. Needs no credentials and builds no closure. |
 | `force-unlock` | Releases a stale state lock. |
 | `import` | Runs `tofu import` on one resource. |
-| `image-roots` | Creates or prunes the image GC roots for the next apply. |
-| `eval` | Evaluates every host, home, and image unit. |
+| `eval` | Evaluates every host, home, and workload unit. |
 | `publish` | Builds workload closures, uploads cache misses, and rotates pins. |
 | `upgrade` | Copies and switches one NixOS workload closure, verifies `/run/current-system`, and polls its healthcheck. |
 

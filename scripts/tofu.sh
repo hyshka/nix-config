@@ -4,13 +4,6 @@ set -euo pipefail
 : "${TOFU_CONFIG:?TOFU_CONFIG is not set}"
 : "${TOFU_CMD:?TOFU_CMD is not set}"
 
-if [ "${TOFU_ROOT_IMAGES:-0}" = 1 ]; then
-	: "${IMAGE_ROOTS:?IMAGE_ROOTS is not set}"
-	# Source so the GC-root lock FD stays open through `tofu apply`.
-	# shellcheck disable=SC1090
-	. "$IMAGE_ROOTS" --locked-exit
-fi
-
 if [ -n "${CI:-}" ]; then
 	# CI: keep checkout clean and never rewrite the lock file.
 	workdir="$(mktemp -d)"

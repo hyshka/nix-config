@@ -85,8 +85,6 @@
         "AF_INET"
         "AF_INET6"
       ];
-      SupplementaryGroups = [ "nix-gc-roots" ];
-      ReadWritePaths = [ "/var/lib/nix-gc-roots" ];
     };
 
     preStart = ''

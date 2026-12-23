@@ -214,21 +214,12 @@
         _: u:
         u.system
         // {
-          inherit (u)
-            image
-            metadata
-            toplevel
-            data_path
-            metadata_path
-            ;
+          inherit (u) toplevel;
         }
       ) infra.incusUnits;
 
-      imageVarsFile = pkgs.writeText "image-vars.json" (
+      tofuVarsFile = pkgs.writeText "tofu-vars.json" (
         builtins.toJSON {
-          image_files = lib.mapAttrs (_name: c: {
-            inherit (c) data_path metadata_path;
-          }) incusConfigurations;
           base_image_files = lib.listToAttrs (
             lib.concatLists (
               lib.mapAttrsToList (
@@ -245,43 +236,12 @@
         }
       );
 
-      imageRootsFile = pkgs.writeText "image-roots.tsv" (
-        lib.concatStringsSep "\n" (
-          lib.concatLists (
-            lib.mapAttrsToList (name: c: [
-              "${name}\timage\t${c.image}"
-              "${name}\tmetadata\t${c.metadata}"
-              "${name}\ttoplevel\t${c.toplevel}"
-            ]) incusConfigurations
-          )
-        )
-        + "\n"
-      );
-
-      # One root per artifact, replaced in place. A path stays only while a link
-      # reaches it; links for images that no longer exist are pruned here.
-      mkImageRoots =
-        pkgs:
-        pkgs.writeShellApplication {
-          name = "image-roots";
-          runtimeInputs = with pkgs; [
-            coreutils
-            nix
-            util-linux
-          ];
-          text = ''
-            IMAGE_ROOTS_FILE=${lib.escapeShellArg (toString imageRootsFile)}
-            ${builtins.readFile ./scripts/image-roots.sh}
-          '';
-        };
-
       mkTofuApp =
         {
           pkgs,
           name,
           cmd,
           varFile ? null,
-          rootImages ? false,
           description ? "Run OpenTofu ${cmd} against the Incus workload infrastructure",
         }:
         let
@@ -294,14 +254,10 @@
             text = ''
               export TOFU_CONFIG=${lib.escapeShellArg (toString terraformConfiguration)}
               export TOFU_CMD=${lib.escapeShellArg cmd}
-              unset TOFU_ROOT_IMAGES TOFU_VAR_FILE IMAGE_ROOTS
+              unset TOFU_VAR_FILE
             ''
             + lib.optionalString (varFile != null) ''
               export TOFU_VAR_FILE=${lib.escapeShellArg (toString varFile)}
-            ''
-            + lib.optionalString rootImages ''
-              export TOFU_ROOT_IMAGES=1
-              export IMAGE_ROOTS=${lib.escapeShellArg "${mkImageRoots pkgs}/bin/image-roots"}
             ''
             + builtins.readFile ./scripts/tofu.sh;
           };
@@ -511,20 +467,19 @@
             pkgs = nixpkgs.legacyPackages.${system};
             name = "plan";
             cmd = "plan";
-            varFile = imageVarsFile;
+            varFile = tofuVarsFile;
           };
           apply = mkTofuApp {
             pkgs = nixpkgs.legacyPackages.${system};
             name = "apply";
             cmd = "apply";
-            varFile = imageVarsFile;
-            rootImages = true;
+            varFile = tofuVarsFile;
           };
           destroy = mkTofuApp {
             pkgs = nixpkgs.legacyPackages.${system};
             name = "destroy";
             cmd = "destroy";
-            varFile = imageVarsFile;
+            varFile = tofuVarsFile;
           };
           validate = mkTofuApp {
             pkgs = nixpkgs.legacyPackages.${system};
@@ -540,19 +495,14 @@
             pkgs = nixpkgs.legacyPackages.${system};
             name = "import";
             cmd = "import";
-            varFile = imageVarsFile;
+            varFile = tofuVarsFile;
           };
           default = mkTofuApp {
             pkgs = nixpkgs.legacyPackages.${system};
             name = "plan";
             cmd = "plan";
-            varFile = imageVarsFile;
+            varFile = tofuVarsFile;
             description = "Alias for the plan app";
-          };
-          image-roots = {
-            type = "app";
-            meta.description = "Create or prune the image GC roots for the next apply";
-            program = "${mkImageRoots nixpkgs.legacyPackages.${system}}/bin/image-roots";
           };
           cache-pins = {
             type = "app";
@@ -583,7 +533,7 @@
           };
           eval = {
             type = "app";
-            meta.description = "Evaluate every host, home, and image unit";
+            meta.description = "Evaluate every host, home, and workload unit";
             program = "${
               nixpkgs.legacyPackages.${system}.writeShellApplication {
                 name = "eval";
