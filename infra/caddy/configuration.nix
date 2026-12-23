@@ -113,4 +113,11 @@ in
       EnvironmentFile = config.sops.secrets.caddy-envFile.path;
     };
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet caddy || fail "caddy is not active"
+    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:2019/metrics)"
+    ${pkgs.gnugrep}/bin/grep -qxF 'caddy_config_last_reload_successful 1' <<< "$response" || fail "caddy config reload did not succeed"
+  '';
 }

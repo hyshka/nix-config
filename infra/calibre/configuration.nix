@@ -76,4 +76,12 @@ in
       ExecStart = "${pkgs.calibre}/bin/calibredb add ${library} --recurse --library-path=${library} --automerge=overwrite";
     };
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet calibre-server || fail "calibre-server is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet calibre-watch.path || fail "calibre-watch.path is not active"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8083/)"
+    [ "$status" = "200" ] || fail "calibre-server returned HTTP $status"
+  '';
 }

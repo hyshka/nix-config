@@ -1,4 +1,6 @@
 {
+  config,
+  lib,
   pkgs,
   ...
 }:
@@ -44,4 +46,10 @@
       "/config"
     ];
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet jellyfin || fail "jellyfin is not active"
+    ${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:8096/health > /dev/null || fail "jellyfin health endpoint failed"
+  '';
 }

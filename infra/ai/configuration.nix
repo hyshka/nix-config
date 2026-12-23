@@ -1,4 +1,6 @@
 {
+  config,
+  lib,
   pkgs,
   ...
 }:
@@ -70,4 +72,23 @@
       "/var/lib/private/ollama"
     ];
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet ollama || fail "ollama is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet ollama-custom-models || fail "ollama-custom-models is not active"
+    test -c /dev/kfd || fail "/dev/kfd is missing"
+    test -d /dev/dri || fail "/dev/dri is missing"
+    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:11434/api/tags)"
+    ${lib.concatStringsSep "\n" (
+      map
+        (
+          name:
+          "${pkgs.jq}/bin/jq -e --arg name ${lib.escapeShellArg name} '.models[] | select(.name == $name or .model == $name)' <<< \"$response\" > /dev/null || fail \"model ${name} is not available\""
+        )
+        (
+          lib.unique (config.services.ollama.loadModels ++ lib.attrNames config.services.ollama.modelConfigs)
+        )
+    )}
+  '';
 }
