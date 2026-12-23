@@ -1,0 +1,103 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # Opt in per pull request by adding the `tofu-plan` label. Runs stay plan-only.
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+concurrency:
+  group: ${{ forgejo.event_name == 'pull_request' && 'tofu-plan' || 'deploy' }}
+  cancel-in-progress: false
+jobs:
+  apply:
+    name: Apply
+    # A labelled pull request plans. A main push or dispatch applies.
+    if: >-
+      (forgejo.event_name == 'pull_request' && contains(forgejo.event.pull_request.labels.*.name, 'tofu-plan')) || ((forgejo.event_name == 'push' || forgejo.event_name == 'workflow_dispatch') && forgejo.ref == 'refs/heads/main')
+    runs-on: trusted
+    env:
+      GC_INITIAL_HEAP_SIZE: 4G
+    steps:
+      - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Plan or apply
+        run: |
+          set -euo pipefail
+
+          if [ -z "${CREDENTIALS_DIRECTORY:-}" ]; then
+            echo "CREDENTIALS_DIRECTORY is not set; the runner service is missing its LoadCredential entries" >&2
+            exit 1
+          fi
+
+          export INCUS_CONF="$RUNTIME_DIRECTORY"
+          export AWS_ACCESS_KEY_ID="$(cat "$CREDENTIALS_DIRECTORY/aws-access-key")"
+          export AWS_SECRET_ACCESS_KEY="$(cat "$CREDENTIALS_DIRECTORY/aws-secret-key")"
+          export TF_ENCRYPTION="$(cat "$CREDENTIALS_DIRECTORY/tofu-encryption")"
+
+          export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+          # Forgejo reports the base branch as ref_name on pull_request events,
+          # so the event name is what tells a PR run apart from a main run.
+          if [ "${{ forgejo.event_name }}" = pull_request ]; then
+            nix run .#plan
+          else
+            nix run .#apply
+          fi
+  publish:
+    name: Publish
+    needs: apply
+    if: >-
+      forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
+    runs-on: trusted
+    steps:
+      - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Publish closures
+        run: |
+          set -euo pipefail
+          if [ -z "${CREDENTIALS_DIRECTORY:-}" ]; then
+            echo "CREDENTIALS_DIRECTORY is not set; the runner service is missing its LoadCredential entries" >&2
+            exit 1
+          fi
+          export NIKS3_SERVER_URL="http://tiny1.tail7dfc7.ts.net:5751"
+          export NIKS3_AUTH_TOKEN_FILE="$CREDENTIALS_DIRECTORY/niks3-api-token"
+          export PUBLISH_REVISION="$(git rev-parse HEAD)"
+          nix run .#publish
+  upgrade-default:
+    name: Upgrade default tier
+    needs: publish
+    if: >-
+      forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
+    runs-on: trusted
+    steps:
+      - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Activate default tier
+        run: |
+          set -euo pipefail
+
+          export INCUS_CONF="$RUNTIME_DIRECTORY"
+          if ! test -r "$INCUS_CONF/config.yml"; then
+            echo "$INCUS_CONF/config.yml is not readable; the runner service is missing its Incus remote configuration" >&2
+            exit 1
+          fi
+
+          nix run .#upgrade-tier -- default
+  upgrade-critical:
+    name: Upgrade critical tier
+    needs: upgrade-default
+    if: >-
+      forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
+    runs-on: trusted
+    steps:
+      - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Activate critical tier
+        run: |
+          set -euo pipefail
+
+          export INCUS_CONF="$RUNTIME_DIRECTORY"
+          if ! test -r "$INCUS_CONF/config.yml"; then
+            echo "$INCUS_CONF/config.yml is not readable; the runner service is missing its Incus remote configuration" >&2
+            exit 1
+          fi
+
+          nix run .#upgrade-tier -- critical

@@ -3,6 +3,9 @@
   pkgs,
   ...
 }:
+let
+  hostRegistry = import ../../registry.nix;
+in
 {
   sops.secrets = {
     forgejo-tofu-runner-token = { };
@@ -92,6 +95,20 @@
       ln -sf "$CREDENTIALS_DIRECTORY/client.key" "$RUNTIME_DIRECTORY/client.key"
       install -D -m 0644 ${../../../infra/starship-server.crt} "$RUNTIME_DIRECTORY/servercerts/starship.crt"
       install -D -m 0644 ${../../../infra/tiny1-server.crt} "$RUNTIME_DIRECTORY/servercerts/tiny1.crt"
+      cat > "$RUNTIME_DIRECTORY/config.yml" <<'EOF'
+      default-remote: tiny1
+      remotes:
+        tiny1:
+          addr: ${hostRegistry.tiny1.incusRemote}
+          auth_type: tls
+          protocol: incus
+          public: false
+        starship:
+          addr: ${hostRegistry.starship.incusRemote}
+          auth_type: tls
+          protocol: incus
+          public: false
+      EOF
     '';
   };
 

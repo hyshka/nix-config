@@ -4,7 +4,7 @@ on:
     - cron: "0 6 * * *" # daily at 06:00 UTC
   workflow_dispatch:
 concurrency:
-  group: deploy # shared with apply and publish so runs never overlap
+  group: deploy # shared with the deploy workflow so runs never overlap
   cancel-in-progress: false
 jobs:
   drift:
