@@ -769,5 +769,4 @@ These are acceptance tests for the closure path.
 - [Decisions](../decisions.md)
 - [Base images](../base-images.md)
 - [Activation models](activation-models.md)
-- [OCI migration](oci-migration.md)
 - [Workloads](../../infra/README.md)
