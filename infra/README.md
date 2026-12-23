@@ -35,8 +35,12 @@ ports in `workloadPorts.<name>`.
 | `remote` | `tiny1` by default, or `starship` |
 | `project` | `lab-default` by default, `lab-gpu`, or `lab-ai` |
 | `ports` | Host firewall entries for services the workload publishes |
+| `critical` | Boolean; `true` opts the workload into the CI `critical` tier. Default `false` puts it in `default`. |
+| `hold` | Boolean; `true` excludes the workload from both CI tiers. Default `false`. A local `nix run .#upgrade -- <name>` ignores `hold`. |
 
-Each `ports` entry sets `port` and `protocol`. `protocol` defaults to
+The flake exports `upgradeTiers` from these flags. CI skips held workloads in
+both tiers; a local `upgrade` runs one named workload regardless of `hold`.
+Every `ports` entry sets `port` and `protocol`. `protocol` defaults to
 `tcp`. The entry also accepts optional `interfaces`, which default to all
 interfaces. Host-local listeners declare the port with `interfaces = [ "lo" ]`
 so no external firewall exposure is added. The generator does not create Incus
@@ -146,7 +150,8 @@ from `TF_ENCRYPTION`.
 | `import` | Runs `tofu import` on one resource. |
 | `eval` | Evaluates every host, home, and workload unit. |
 | `publish` | Builds workload closures, uploads cache misses, and rotates pins. |
-| `upgrade` | Copies and switches one NixOS workload closure, verifies `/run/current-system`, and polls its healthcheck. |
+| `upgrade` | Copies and switches one NixOS workload closure, verifies `/run/current-system`, and polls its healthcheck. An already-live guest skips copy, profile set, and switch but still runs the healthcheck. |
+| `upgrade-tier` | Runs one activation tier (`default` or `critical`) in name order, stopping at the first failure. Used by CI. |
 
 Local runs authenticate with the CI client certificate through `$INCUS_CONF`.
 The upgrade script tests run locally with `bash scripts/test-upgrade.sh`.

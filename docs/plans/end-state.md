@@ -39,7 +39,7 @@ Decide these before starting the related migration.
 | Question | Why it matters | Blocks |
 | --- | --- | --- |
 | Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
-| Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the rollback promise. | Stateful migrations |
+| Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the migration policy; there is no automatic rollback. | Stateful migrations |
 | Who writes rotated OCI ciphertext to the secret volume: CI or the operator? | OCI ciphertext lives on a volume. | OCI secrets |
 
 ## Threat model
@@ -109,8 +109,9 @@ compute**. Do not split it by mutable versus immutable.
 This fleet is stateful, with one instance per service and no spare capacity.
 The model is **in-place switch with an accepted service gap**. It makes no
 zero-downtime claim. `switch-to-configuration` restarts changed units. It is
-not a transaction. The health probe plus the previous generation is the
-recovery path.
+not a transaction. The health probe stops activation on failure; there is no
+automatic rollback, so the operator reverts or fixes forward in git and the
+next main-branch run performs the change.
 
 ### Layers
 
@@ -163,15 +164,17 @@ during an update.
 **E4 (must). One activation verb, explicit activation.**
 `nix run .#upgrade <name>` is the only path that changes the running system. It
 copies the closure, sets `/nix/var/nix/profiles/system`, runs
-`switch-to-configuration switch`, and probes a declared health signal. Run it
-deliberately, one workload at a time, with leaf workloads before ingress.
-Rollback selects the previous generation by resolved toplevel path. Rollback is
-supported only for schema-compatible changes. Reset is
-`incus rebuild <base-alias>` plus `upgrade`, not a second activation verb.
-There are no Incus snapshots. A workload that changes schema must stay
-backward-compatible for one release or fix forward under the migration policy.
-Secrets rotate through a new closure. OCI ciphertext rotates on its volume. No
-converge path exists. That includes `nixos-rebuild`, `autoUpgrade`, and comin.
+`switch-to-configuration switch`, and probes a declared health signal. A guest
+already on the expected toplevel skips copy, profile set, and switch but still
+probes its healthcheck. Run it deliberately, one workload at a time, with leaf
+workloads before ingress. There is no automatic rollback. A failed probe stops
+its tier, and the operator reverts or fixes forward in git; the next main run
+performs the change. Reset is `incus rebuild <base-alias>` plus `upgrade`, not
+a second activation verb. There are no Incus snapshots. A workload that changes
+schema must stay backward-compatible for one release or fix forward under the
+migration policy. Secrets rotate through a new closure. OCI ciphertext rotates
+on its volume. No converge path exists. That includes `nixos-rebuild`,
+`autoUpgrade`, and comin.
 
 ### Foundation and topology
 
@@ -191,9 +194,10 @@ without the workload closure. Then a workload change does not change Caddy's
 closure. Do not commit a second generated manifest. Caddy on each host reaches
 workloads over the local bridge. HTTP workloads publish no host ports. Non-HTTP
 protocols are declared exceptions. Health checks are observability. They do not
-drain a single upstream and do not trigger rollback. `upgrade` owns the probe
-that decides rollback. `starship` needs an ingress workload. The same wildcard
-name covers both hosts. Each Caddy issues and stores its own certificate.
+drain a single upstream. `upgrade` owns the probe that gates activation; a
+failed probe stops its tier. `starship` needs an ingress workload. The same
+wildcard name covers both hosts. Each Caddy issues and stores its own
+certificate.
 
 **E7 (should). One credential set until there is a reason to split.**
 Use one tofu root, one state key, one runner unit, and one restricted
@@ -395,12 +399,14 @@ content-addressed, so `conformance` can compare it exactly.
 
 ### Publish
 
-Publish runs on pushes to `main` and `workflow_dispatch` from `main`. It builds
-the toplevel from the flake, copies cache misses to the signed cache, skips the
-build and upload on cache hits, rotates the numbered pins, and logs the
-toplevel and git revision to the job log only. It uses the Niks3 write token
-from the runner credential, not a project certificate. The cache is read-only
-to guests. Retention is N closures plus the previous generation in the guest.
+Publish runs as a job in the single deploy workflow on pushes to `main` and
+`workflow_dispatch` from `main`, after apply. It builds the toplevel from the
+flake, copies cache misses to the signed cache, skips the build and upload on
+cache hits, rotates the numbered pins, and logs the toplevel and git revision
+to the job log only. It does not update the `wl-<name>-live` or
+`wl-<name>-previous` pins. It uses the Niks3 write token from the runner
+credential, not a project certificate. The cache is read-only to guests.
+Retention is N closures per workload plus the live, previous, and base pins.
 The exact N and GC policy are open. Publish creates no per-workload images, no
 aliases, and no `user.artifact.rev`.
 
@@ -408,27 +414,33 @@ aliases, and no `user.artifact.rev`.
 
 1. CI builds the toplevel from the merged revision.
 2. Publish copies it to the cache.
-3. `upgrade` makes it available: `nix copy --from <cache> <toplevel>`.
-4. Set the profile:
+3. `upgrade` checks `/run/current-system`. If it already equals the target,
+   copy, profile set, and switch are skipped and activation proceeds to the
+   health probe.
+4. `upgrade` makes it available: `nix copy --from <cache> <toplevel>`.
+5. Set the profile:
    `nix-env --profile /nix/var/nix/profiles/system --set <toplevel>`.
-5. Run `<toplevel>/bin/switch-to-configuration switch`.
-6. Probe `/run/current-system/sw/bin/healthcheck`.
-7. On success, record the live toplevel. On failure, select the previous
-   generation by resolved toplevel path and switch, or re-push it if it is
-   gone.
+6. Run `<toplevel>/bin/switch-to-configuration switch`.
+7. Probe `/run/current-system/sw/bin/healthcheck`.
+8. On success, report the live toplevel. On failure, stop the command; the
+   operator reverts or fixes forward in git, and the next main run performs
+   the change.
 
-`switch-to-configuration` does not set the profile. Step 4 is explicit. It is
+`switch-to-configuration` does not set the profile. Step 5 is explicit. It is
 not a transaction. A failed switch can leave the running system mixed and the
-profile pointing at the new generation. The probe plus the previous generation
-is the recovery path, not a transaction.
+profile pointing at the new generation. There is no automatic rollback; the
+operator inspects the guest, then reverts or fixes forward in git.
 
 ### Failure behavior
 
-- **Import fails:** the old system runs. Retry or fix the artifact.
-- **Switch fails part-way:** the running system may be mixed. Re-run the switch,
-  or select the previous generation and switch.
-- **Health fails:** select the previous generation and switch. Re-push if it is
-  gone. Do not roll back data automatically.
+- **Import fails:** the old system runs. Retry after fixing the artifact or
+  cache.
+- **Switch fails part-way:** the running system may be mixed and the profile
+  may point at the new generation. Inspect the guest, rerun `upgrade`, or fix
+  forward. There is no automatic rollback.
+- **Health fails:** stop the tier. Inspect the guest and logs, then revert the
+  change in git or fix forward. The next main run performs the change. There
+  is no automatic rollback or data rollback.
 - **Base rebuild:** `/nix` and generations are gone. Re-push the desired closure
   and switch. Volumes survive.
 - **Cache unavailable:** no new activation. The running system stays. Rebuild
@@ -438,9 +450,9 @@ is the recovery path, not a transaction.
 
 1. `incus rebuild <base-alias> <name>` restores the generic base. Instance
    config, devices, volumes, and idmap stay.
-2. `upgrade` copies the desired closure and switches.
-3. Probe health.
-4. Verify the data and key volumes.
+2. `upgrade` checks whether the guest already runs the desired closure; if not,
+   it copies the closure and switches. It probes health either way.
+3. Verify the data and key volumes.
 
 ### OCI
 
@@ -465,16 +477,23 @@ The tested `incus rebuild` command is a manual recovery option, not an
 
 ### Activation on main
 
-Activation is CD. A merge that changes a workload publishes closures, then runs
-three static `upgrade` jobs on `main` ordered by tier: leaves, stateful
-services, then `caddy` and `forgejo`. Each job loops its tier and is a no-op
-when `live == expected`. A workload with `hold = true` is skipped. A failed
-probe stops that tier and rolls back that workload if the change is
-schema-compatible. Re-running resumes. There is no wave state store.
+Activation is CD. A merge that changes a workload publishes closures, then
+runs two `upgrade` jobs on `main` ordered by tier: `default`, then `critical`
+(`caddy` and `forgejo` today). `critical = true` on a NixOS workload opts it
+into the critical tier; undefined means `default`. Name order inside a tier
+is not a dependency order. A workload with `hold = true` is skipped in both CI
+tiers; a local `nix run .#upgrade -- <name>` ignores `hold`.
 
-Every merge to `main` that changes a closure activates the fleet after publish.
-`flake.lock` PRs are hand-merged. The merge is the fleet rollout gate. `hold`
-is the per-workload escape hatch for a maintenance window.
+Each job loops its tier through `upgrade-tier` and stops at the first failure.
+A workload already on the expected closure skips copy, profile set, and switch
+but still has its health checked, so an already-live but unhealthy workload
+fails the tier. There is no automatic rollback: a failed probe stops its tier,
+and the operator reverts or fixes forward in git so the next main run performs
+the change. There is no wave state store.
+
+Every merge to `main`, including docs-only merges, runs the chain. The merge is
+the fleet rollout gate. `flake.lock` PRs are hand-merged. `hold` is the
+per-workload escape hatch for a maintenance window.
 
 `forgejo` currently runs on `tiny1`. Upgrading it can drop runner log
 visibility while the job continues. The target moves Forgejo to the `scadrial`
@@ -483,33 +502,38 @@ gap. Do not add pipeline machinery for it.
 
 ### CI triggers
 
-`tofu-apply` watches every path the tofu apps consume. Its `paths` list is the
-source of truth. `infra/config.nix` applies every overlay to every workload, so
-an `overlays/` change is already a fleet-wide closure change. `tofu-validate`
-runs `tofu validate` and `nix eval` on every pull request. It is credentialless
-and cheap.
+One workflow, `.forgejo/workflows/deploy.yml`, runs apply, publish, and both
+activation tiers in order on every push to `main` and on `workflow_dispatch`
+from `main`; a dispatch from a non-main ref runs no jobs. There is no paths
+filter: every main merge, including docs-only merges, runs the whole chain.
+Pull request runs opt in with the `tofu-plan` label and plan only, never
+publish or upgrade. `tofu-validate` runs `tofu validate` and `nix eval` on
+every pull request. It is credentialless and cheap.
 
 ### Concurrency
 
-One concurrency group covers CI apply, publish, and upgrade. It does not cover
+One concurrency group covers the single deploy workflow's apply, publish, and
+`default` and `critical` upgrade jobs; tofu drift shares it. It does not cover
 an operator running `nix run .#upgrade` locally. Single-operator discipline is
 the control. Do not claim the CI group prevents local races.
 
 ### Retention and disk budget
 
-N closures per project in the cache plus the previous generation in each guest.
-The base image is retained. Publish does not persist closure sizes or revisions;
-the job log is the only record. The budget is the cache retention times the sum
-of closure sizes, plus the base images. Check
-free space before a full cache population. A full cache fails activation.
+N closures per project in the cache, plus the live, previous, and base pins.
+The `wl-<name>-live` and `wl-<name>-previous` pins are not updated by `upgrade`
+or the upgrade jobs; recording them is a separate `cache-pins switched`
+operation. The base image is retained. Publish does not persist closure sizes
+or revisions; the job log is the only record. The budget is the cache retention
+times the sum of closure sizes, plus the base images. Check free space before a
+full cache population. A full cache fails activation.
 
 ### Migrations
 
 There are no Incus snapshots. A schema-changing workload must stay
-backward-compatible for one release or follow the chosen migration policy in
-[Open questions](#open-questions). Rollback to the previous generation is
-supported only when the old schema is still readable. Everything else is
-fix-forward.
+backward-compatible for one release or follow the migration policy in
+[Open questions](#open-questions). There is no automatic rollback or
+schema-compatibility selection: recovery is an operator revert in git or
+fix-forward, and the next main run performs the change.
 
 ## Credentials and project restrictions
 
@@ -571,18 +595,31 @@ These limit accidental blast radius. The certificate is trusted.
 
 ## CI contract
 
+`.forgejo/workflows/deploy.yml` is the single main-branch chain. Every push
+to `main`, including docs-only merges, runs apply, then publish, then the
+`default` and `critical` upgrade tiers in order; `workflow_dispatch` from
+`main` runs the same chain, and a dispatch from a non-main ref runs no jobs.
+PR runs only plan. There is no `workflow_dispatch.action` input.
+
 | Stage | Runs | Credentials | Failure |
 | --- | --- | --- | --- |
 | `validate` | every PR | none | Blocks |
 | `plan` | PR labelled `tofu-plan` | project certificate, state read, state key; no sops key | Report |
-| `plan` | main | project certificate, state, state key | Report |
-| `apply` | main | project certificate, state, state key | Stack stops |
-| `publish` | every push to `main`; `workflow_dispatch` on `main` | Niks3 write token | No pin rotation; no activation |
-| `upgrade` | main on any changed closure | project certificate | Previous generation if schema-compatible; otherwise fix-forward |
+| `apply` | every main merge | project certificate, state, state key | Stack stops; chain stops |
+| `publish` | after apply on main | Niks3 write token | No pin rotation; no activation |
+| `upgrade default` | after publish on main | project certificate (Incus only) | Tier stops; no automatic rollback |
+| `upgrade critical` | after default on main | project certificate (Incus only) | Tier stops; no automatic rollback |
 
 `validate` runs `tofu validate` and evaluates workload configurations with
 `nix eval`. It does not build closures. A build failure lands on main after
 merge. That is accepted.
+
+Upgrade jobs carry no AWS, S3, encryption, or Niks3 credentials. They run
+`upgrade-tier` over `upgradeTiers.default` then `upgradeTiers.critical`, which
+exclude `hold = true` workloads. They do not update `wl-<name>-live` or
+`wl-<name>-previous`; `cache-pins switched` remains a separate operation. A
+failed probe stops its tier, and the operator reverts or fixes forward in git
+for the next main run.
 
 Default PR jobs are credentialless. The opt-in plan job runs PR code with the
 project certificate and state key. It can mutate `lab-default`, `lab-gpu`, and
@@ -670,10 +707,14 @@ The tree does not match the target yet.
   installs `sw/bin/healthcheck` at the fixed path), and `upgrade` implements
   forward-only activation: cache-only copy, profile set,
   `switch-to-configuration switch`, `/run/current-system` verification, and
-  host polling of the healthcheck. Each NixOS workload declares a local
-  single-shot healthcheck. Automatic rollback or previous-generation selection
-  remains future work; see
-  [`../upgrade.md`](../upgrade.md).
+  host polling of the healthcheck. An already-live guest skips copy, profile
+  set, and switch but still runs the healthcheck. Each NixOS workload declares
+  a local single-shot healthcheck. CI runs `upgrade-tier` for the `default`
+  then `critical` tiers from `upgradeTiers`; held workloads are excluded.
+  There is no automatic rollback: a failed probe stops the tier, and recovery
+  is an operator revert in git or fix-forward. `upgrade` does not update
+  `wl-<name>-live` or `wl-<name>-previous`; `cache-pins switched` remains a
+  separate operation. See [`../upgrade.md`](../upgrade.md).
 - The cache is configured with Niks3, signing, pins, and GC. Host and guest
   pull, zstd storage, signatures, and unsigned rejection are verified. The
   running guests still predate the cache client config and were tested with
@@ -731,7 +772,7 @@ These are acceptance tests for the closure path.
    per-workload `incus_image`. A closure change produces an empty plan.
 5. PR gate: `nix eval` and `validate` without building a closure.
 6. `conformance`: `/run/current-system` equals the expected toplevel.
-7. Recovery and rollback drills on one leaf, then one stateful service.
+7. Recovery drills on one leaf, then one stateful service.
 
 ## Non-goals
 

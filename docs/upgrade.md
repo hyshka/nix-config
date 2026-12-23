@@ -28,6 +28,10 @@ it.
 
 ## Procedure
 
+A guest already on the target toplevel (`/run/current-system` equals the
+evaluated toplevel) skips copy, profile set, and switch, but still polls its
+healthcheck. An already-live but unhealthy workload therefore fails.
+
 Every guest command runs directly through `incus exec --project <project>
 <remote>:<name> -- ...`. There is no guest helper script, status file, or
 detached unit.
@@ -59,8 +63,31 @@ detached unit.
    or the deadline passes. A missing healthcheck exits nonzero and fails the
    poll; installation of the file is part of the closure.
 
-Copy, profile-set, and switch each happen once. Only health is polled.
-Activation failure is not retried.
+When activation is needed, copy, profile-set, and switch each happen once.
+Only health is polled. Activation failure is not retried.
+
+## CI activation
+
+`.forgejo/workflows/deploy.yml` is the single main-branch chain. Every push
+to `main`, including docs-only merges, runs `apply`, then `publish`, then
+`upgrade-tier -- default`, then `upgrade-tier -- critical`; there is no paths
+filter. A `workflow_dispatch` from a non-main ref runs no jobs, and pull
+requests only plan.
+
+Tier membership comes from Nix metadata in `upgradeTiers`. The tiers are
+`default` first, then `critical` (`caddy` and `forgejo` today). Setting
+`critical = true` opts a NixOS workload in; undefined means `default`.
+Setting `hold = true` excludes a workload from both CI tier lists; a local
+`nix run .#upgrade -- <name>` ignores `hold`. Name order inside a tier carries
+no dependency promise.
+
+Each tier loops its workloads through `upgrade` and stops at the first
+failure. There is no automatic rollback: the failed job stops the chain, and
+the operator either reverts the change in git or fixes forward; the next
+main-branch run activates the result. A guest already on the target toplevel
+still has its healthcheck polled and fails the tier if it is unhealthy.
+Upgrade jobs receive only Incus access and do not update the live/previous
+cache pins.
 
 ## Healthcheck contract
 
@@ -95,11 +122,10 @@ fails with the last healthcheck status and output.
 
 ## Failure and recovery
 
-There is no automatic rollback at this stage. The command does not change
-application data, schema, or volumes. Fix-forward, or revert the configuration
-change and run `upgrade` again with the previous closure after it is published
-and cached. Selecting the previous generation by resolved toplevel path is
-described in the target model but is not automated yet.
+There is no automatic rollback. The command does not change application data,
+schema, or volumes. Recovery is to revert the configuration change in git and
+let the next main-branch run activate it, fix forward, or run `upgrade` again
+with the previous closure after it is published and cached.
 
 - **Cache copy fails:** the old system keeps running. Fix the cache or network
   and rerun.
@@ -126,12 +152,17 @@ the guest and reruns.
 ```bash
 bash scripts/test-upgrade.sh          # all suites
 bash scripts/test-upgrade.sh health   # activation or health only
+bash scripts/test-upgrade-tier.sh     # tier runner order and stop-on-failure
+nix build .#checks.x86_64-linux.upgrade-tiers
 ```
 
 The test suite uses a fake `incus` and checks the command order, cache-only
-copy, stop-on-failure behavior, transport-error reporting, current-system
-verification, and health polling. The healthcheck module check is
-`nix build .#checks.x86_64-linux.healthcheck-module`.
+copy, stop-on-failure behavior, already-live skip with health still polled,
+transport-error reporting, current-system verification, and health polling.
+`test-upgrade-tier.sh` checks tier evaluation and stop-on-failure with a fake
+`upgrade`. The tier membership check is
+`nix build .#checks.x86_64-linux.upgrade-tiers`. The healthcheck module check
+is `nix build .#checks.x86_64-linux.healthcheck-module`.
 
 ## Live validation
 

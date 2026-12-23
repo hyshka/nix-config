@@ -92,8 +92,12 @@ reason. Put details in the linked doc.
   and starts at N = 3. See `docs/cache.md`.
 - **2026-12:** PR validate runs `tofu validate` and `nix eval`. It is
   credentialless, and its paths allowlist drifted from the evaluation graph
-  twice (#100, #102). #103 duplicates #102. Apply keeps its filter so docs-only
-  merges do not queue credential-bearing no-op applies.
+  twice (#100, #102). #103 duplicates #102. Apply lives in the single
+  `.forgejo/workflows/deploy.yml` chain with no paths filter: every main merge,
+  including docs-only merges, runs apply, publish, and both upgrade tiers.
+  This keeps apply first for every closure change without cross-workflow
+  ordering. The trade-off is that docs-only merges also queue
+  credential-bearing no-op applies, publishes, and upgrades.
 - **2026-12:** Keep `security.nesting` on `media-arr`, `openchamber`, and
   `forgejo`. Each mounts a fresh procfs in a nested pid namespace, which the
   kernel blocks over LXC's masked `/proc` without nesting's clean proc at
@@ -168,3 +172,10 @@ reason. Put details in the linked doc.
   the old image is deleted, and rollback is revert and apply. Workload closures
   carry Nix as well, so the active system profile is the client's GC root and
   no second base profile is needed. See `docs/base-images.md`.
+- **2026-12:** Activation uses two ordered CI tiers, `default` then `critical`,
+  derived from workload metadata in `upgradeTiers`. `critical = true` opts a
+  NixOS workload into `critical`; undefined means `default`. `hold = true`
+  skips a workload in both CI tiers. There is no automatic rollback: a failed
+  probe stops its tier, and recovery is an operator revert in git or
+  fix-forward picked up by the next main-branch run. Schema compatibility
+  cannot be inferred automatically, and git revert is the recovery path.

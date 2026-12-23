@@ -36,25 +36,32 @@ An unsigned or wrongly signed narinfo is rejected before import.
   and lifecycle access for aborting incomplete multipart uploads. Do not reuse
   the tofu-state identity.
 
-Add the same identity to the SeaweedFS `s3.json` secret. Publish jobs receive a
-Niks3 token through their runner credential; the token is not a sops key. The
-`trusted` runner on `starship` also needs a `niks3-api-token` entry in
+Add the same identity to the SeaweedFS `s3.json` secret. Publish jobs in the
+deploy workflow receive a Niks3 token through their runner credential; the
+token is not a sops key. Upgrade jobs receive no Niks3 token. The `trusted`
+runner on `starship` also needs a `niks3-api-token` entry in
 `hosts/nixos/starship/secrets.yaml` with the same value as `tiny1` before
 deploying `starship`.
 
 ## Publish
 
-`.forgejo/workflows/publish.yml` runs on pushes to `main` and on
-`workflow_dispatch` from `main`. Dispatch on another branch skips the job. It
-shares the `deploy` concurrency group with `tofu-apply` and does not cancel a
-run in progress.
+`.forgejo/workflows/deploy.yml` is the single main-branch workflow. On every
+push to `main`, including docs-only merges, it runs apply, then publish, then
+the `default` and `critical` upgrade tiers in order. `workflow_dispatch` from
+`main` runs the same chain; dispatch from another ref runs no jobs. Pull
+requests only plan and never publish or upgrade. The workflow uses the `deploy`
+concurrency group and does not cancel a run in progress.
 
-The job runs `nix run .#publish`, which builds each
+The publish job runs `nix run .#publish`, which builds each
 `incusConfigurations.<name>.config.system.build.toplevel` with
 `nix-fast-build`, uploads cache misses to Niks3, and rotates the numbered
 workload pins through `cache-pins`. The job reads the `niks3-api-token`
 systemd credential from the `trusted` runner's `$CREDENTIALS_DIRECTORY`. It
 holds no sops key and no signing key.
+
+Upgrade jobs run after publish with only Incus access and no Niks3 token. They
+do not update the `wl-<name>-live` or `wl-<name>-previous` pins; recording
+those remains a separate `cache-pins switched` operation.
 
 Cache hits skip the build and upload. Publish still rotates the numbered pins
 when the desired toplevel differs from `wl-<name>-0`, and leaves an
@@ -75,8 +82,8 @@ anything it references.
 | Pin | Meaning |
 | --- | --- |
 | `wl-<name>-0` through `wl-<name>-2` | Newest published closures for the workload, newest first |
-| `wl-<name>-live` | Toplevel successfully switched to |
-| `wl-<name>-previous` | Toplevel before the last successful switch |
+| `wl-<name>-live` | Toplevel successfully switched to; updated only by `cache-pins switched` |
+| `wl-<name>-previous` | Toplevel before the last successful switch; updated only by `cache-pins switched` |
 | `base-container`, `base-vm` | Current generic base images |
 
 Run pin changes with the server URL and token file in the environment:
