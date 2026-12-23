@@ -38,8 +38,10 @@ An unsigned or wrongly signed narinfo is rejected before import.
 
 Add the same identity to the SeaweedFS `s3.json` secret. Publish jobs in the
 deploy workflow receive a Niks3 token through their runner credential; the
-token is not a sops key. Upgrade jobs receive no Niks3 token. The `trusted`
-runner on `starship` also needs a `niks3-api-token` entry in
+token is not a sops key. Upgrade jobs do not export or use that token, but they
+run on the same trusted runner service whose shared credentials directory
+holds it, so there is no per-job credential isolation. The `trusted` runner on
+`starship` also needs a `niks3-api-token` entry in
 `hosts/nixos/starship/secrets.yaml` with the same value as `tiny1` before
 deploying `starship`.
 
@@ -59,9 +61,12 @@ workload pins through `cache-pins`. The job reads the `niks3-api-token`
 systemd credential from the `trusted` runner's `$CREDENTIALS_DIRECTORY`. It
 holds no sops key and no signing key.
 
-Upgrade jobs run after publish with only Incus access and no Niks3 token. They
-do not update the `wl-<name>-live` or `wl-<name>-previous` pins; recording
-those remains a separate `cache-pins switched` operation.
+Upgrade jobs run after publish and need only Incus access. They do not export
+or use AWS, S3, encryption, or Niks3 credentials, but they run on the same
+trusted runner service whose shared credentials directory still holds those
+credentials; this is not per-job credential isolation. They do not update the
+`wl-<name>-live` or `wl-<name>-previous` pins; recording those remains a
+separate `cache-pins switched` operation.
 
 Cache hits skip the build and upload. Publish still rotates the numbered pins
 when the desired toplevel differs from `wl-<name>-0`, and leaves an

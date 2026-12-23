@@ -607,19 +607,21 @@ PR runs only plan. There is no `workflow_dispatch.action` input.
 | `plan` | PR labelled `tofu-plan` | project certificate, state read, state key; no sops key | Report |
 | `apply` | every main merge | project certificate, state, state key | Stack stops; chain stops |
 | `publish` | after apply on main | Niks3 write token | No pin rotation; no activation |
-| `upgrade default` | after publish on main | project certificate (Incus only) | Tier stops; no automatic rollback |
-| `upgrade critical` | after default on main | project certificate (Incus only) | Tier stops; no automatic rollback |
+| `upgrade default` | after publish on main | project certificate; runner also holds other credentials | Tier stops; no automatic rollback |
+| `upgrade critical` | after default on main | project certificate; runner also holds other credentials | Tier stops; no automatic rollback |
 
 `validate` runs `tofu validate` and evaluates workload configurations with
 `nix eval`. It does not build closures. A build failure lands on main after
 merge. That is accepted.
 
-Upgrade jobs carry no AWS, S3, encryption, or Niks3 credentials. They run
-`upgrade-tier` over `upgradeTiers.default` then `upgradeTiers.critical`, which
-exclude `hold = true` workloads. They do not update `wl-<name>-live` or
-`wl-<name>-previous`; `cache-pins switched` remains a separate operation. A
-failed probe stops its tier, and the operator reverts or fixes forward in git
-for the next main run.
+Upgrade jobs do not export or use AWS, S3, encryption, or Niks3 credentials.
+They run on the same trusted runner service whose shared credentials directory
+still holds those credentials, so this is not per-job credential isolation.
+They run `upgrade-tier` over `upgradeTiers.default` then
+`upgradeTiers.critical`, which exclude `hold = true` workloads. They do not
+update `wl-<name>-live` or `wl-<name>-previous`; `cache-pins switched` remains
+a separate operation. A failed probe stops its tier, and the operator reverts
+or fixes forward in git for the next main run.
 
 Default PR jobs are credentialless. The opt-in plan job runs PR code with the
 project certificate and state key. It can mutate `lab-default`, `lab-gpu`, and

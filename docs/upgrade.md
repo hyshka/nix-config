@@ -86,8 +86,11 @@ failure. There is no automatic rollback: the failed job stops the chain, and
 the operator either reverts the change in git or fixes forward; the next
 main-branch run activates the result. A guest already on the target toplevel
 still has its healthcheck polled and fails the tier if it is unhealthy.
-Upgrade jobs receive only Incus access and do not update the live/previous
-cache pins.
+Failed tiers stop the chain. Upgrade jobs do not export or use AWS, S3,
+encryption, or Niks3 credentials and do not update the live/previous cache
+pins. They run on the same trusted runner service whose shared credentials
+directory still holds those credentials, so there is no per-job credential
+isolation.
 
 ## Healthcheck contract
 
