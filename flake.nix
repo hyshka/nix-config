@@ -462,6 +462,27 @@
             ];
             text = builtins.readFile ./scripts/publish.sh;
           };
+          upgrade = pkgs.writeShellApplication {
+            name = "upgrade";
+            runtimeInputs = with pkgs; [
+              bash
+              coreutils
+              incus
+              jq
+              nix
+            ];
+            text = builtins.readFile ./scripts/upgrade.sh;
+          };
+          upgradeTier = pkgs.writeShellApplication {
+            name = "upgrade-tier";
+            runtimeInputs = with pkgs; [
+              bash
+              coreutils
+              nix
+              upgrade
+            ];
+            text = builtins.readFile ./scripts/upgrade-tier.sh;
+          };
         in
         {
           plan = mkTofuApp {
@@ -518,19 +539,12 @@
           upgrade = {
             type = "app";
             meta.description = "Copy and switch a workload to its evaluated closure";
-            program = "${
-              pkgs.writeShellApplication {
-                name = "upgrade";
-                runtimeInputs = with pkgs; [
-                  bash
-                  coreutils
-                  incus
-                  jq
-                  nix
-                ];
-                text = builtins.readFile ./scripts/upgrade.sh;
-              }
-            }/bin/upgrade";
+            program = "${upgrade}/bin/upgrade";
+          };
+          upgrade-tier = {
+            type = "app";
+            meta.description = "Run one workload activation tier in order, stopping at the first failure";
+            program = "${upgradeTier}/bin/upgrade-tier";
           };
           eval = {
             type = "app";
