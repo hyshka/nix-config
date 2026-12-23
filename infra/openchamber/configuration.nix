@@ -196,7 +196,7 @@ in
   system.healthcheck.command = ''
     fail() { echo "healthcheck: $*" >&2; exit 1; }
     ${config.systemd.package}/bin/systemctl is-active --quiet openchamber || fail "openchamber is not active"
-    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:3000/health)"
+    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:3000/health)" || fail "openchamber health request failed"
     ${pkgs.jq}/bin/jq -e '.status == "ok" and .isOpenCodeReady == true' <<< "$response" > /dev/null || fail "openchamber is not ready"
   '';
 }

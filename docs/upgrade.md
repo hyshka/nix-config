@@ -60,7 +60,7 @@ Activation failure is not retried.
 ## Healthcheck contract
 
 The healthcheck is installed at the fixed path
-`/run/current-system/sw/bin/healthcheck`. Workload modules opt in by setting
+`/run/current-system/sw/bin/healthcheck`. Workload modules set
 `system.healthcheck.command`; the module in `modules/nixos/healthcheck.nix`
 wraps it as a `writeShellScriptBin` at that path. Every NixOS workload in
 `infra/` sets `system.healthcheck.command`, and `nix run .#eval` asserts the

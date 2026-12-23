@@ -79,7 +79,7 @@
     ${config.systemd.package}/bin/systemctl is-active --quiet ollama-custom-models || fail "ollama-custom-models is not active"
     test -c /dev/kfd || fail "/dev/kfd is missing"
     test -d /dev/dri || fail "/dev/dri is missing"
-    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:11434/api/tags)"
+    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:11434/api/tags)" || fail "ollama API request failed"
     ${lib.concatStringsSep "\n" (
       map
         (

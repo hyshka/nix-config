@@ -115,7 +115,7 @@
   system.healthcheck.command = ''
     fail() { echo "healthcheck: $*" >&2; exit 1; }
     ${config.systemd.package}/bin/systemctl is-active --quiet syncthing || fail "syncthing is not active"
-    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:8384/rest/noauth/health)"
+    response="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 http://127.0.0.1:8384/rest/noauth/health)" || fail "syncthing health request failed"
     ${pkgs.jq}/bin/jq -e '.status == "OK"' <<< "$response" > /dev/null || fail "syncthing health endpoint is not OK"
   '';
 }
