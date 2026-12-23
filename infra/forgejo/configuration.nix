@@ -148,4 +148,13 @@ in
       "/var/lib/forgejo"
     ];
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet forgejo || fail "forgejo is not active"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/healthz)"
+    [ "$status" = "200" ] || fail "forgejo health endpoint returned HTTP $status"
+    listening="$(${pkgs.iproute2}/bin/ss -ltnH 'sport = :2222')"
+    [ -n "$listening" ] || fail "forgejo SSH port 2222 is not listening"
+  '';
 }

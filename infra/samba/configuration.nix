@@ -1,6 +1,7 @@
 {
   lib,
   pkgs,
+  config,
   ...
 }:
 {
@@ -147,4 +148,11 @@
       };
     };
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet samba-smbd || fail "samba-smbd is not active"
+    listening="$(${pkgs.iproute2}/bin/ss -ltnH 'sport = :445')"
+    [ -n "$listening" ] || fail "samba SMB port 445 is not listening"
+  '';
 }

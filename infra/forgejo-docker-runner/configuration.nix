@@ -72,4 +72,10 @@ in
       "/var/lib/private/forgejo-runner"
     ];
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet forgejo-runner-docker || fail "forgejo-runner-docker is not active"
+    ${config.virtualisation.podman.package}/bin/podman info >/dev/null || fail "podman info failed"
+  '';
 }
