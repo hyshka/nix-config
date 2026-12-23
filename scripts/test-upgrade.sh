@@ -124,6 +124,14 @@ health)
 		fi
 		printf 'healthy\n'
 		;;
+	fail-then-late-success)
+		if [ "$calls" -eq 1 ]; then
+			printf 'unhealthy attempt %s\n' "$calls" >&2
+			exit "${FAKE_HEALTH_EXIT:-7}"
+		fi
+		sleep 1.2
+		printf 'healthy\n'
+		;;
 	*)
 		echo "unknown FAKE_HEALTH_MODE: $mode" >&2
 		exit 98
@@ -134,9 +142,25 @@ esac
 EOF
 chmod +x "$tmp/bin/incus"
 
+real_timeout="$(command -v timeout)"
+export REAL_TIMEOUT="$real_timeout"
+cat >"$tmp/bin/timeout" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+limit="$1"
+shift
+if [ "${FAKE_TIMEOUT_BYPASS:-0}" = 1 ]; then
+	printf '%s\n' "$limit" >>"$FAKE_TIMEOUT_LOG"
+	exec "$@"
+fi
+exec "$REAL_TIMEOUT" "$limit" "$@"
+EOF
+chmod +x "$tmp/bin/timeout"
+
 export PATH="$tmp/bin:$PATH"
 export FAKE_NIX_LOG="$tmp/nix.log"
 export FAKE_INCUS_LOG="$tmp/incus.log"
+export FAKE_TIMEOUT_LOG="$tmp/timeout.log"
 
 toplevel="/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11"
 old_toplevel="/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-media-arr-24.10"
@@ -153,8 +177,10 @@ fail=0
 reset_case() {
 	: >"$FAKE_NIX_LOG"
 	: >"$FAKE_INCUS_LOG"
+	: >"$FAKE_TIMEOUT_LOG"
 	unset FAKE_INCUS_FAIL UPGRADE_CACHE_URL \
 		FAKE_CURRENT_SYSTEM FAKE_HEALTH_MODE FAKE_HEALTH_EXIT FAKE_HEALTH_OUTPUT \
+		FAKE_TIMEOUT_BYPASS \
 		UPGRADE_HEALTH_TIMEOUT UPGRADE_POLL_INTERVAL UPGRADE_HEALTH_CALL_TIMEOUT
 }
 
@@ -385,6 +411,29 @@ run_health_suite() {
 	assert_less_than "health call timeout does not wait for hung call" 2000000000 "$elapsed_ns"
 	assert_eq "health call timeout runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
 	assert_eq "health call timeout runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
+
+	reset_case
+	export UPGRADE_HEALTH_TIMEOUT=1 UPGRADE_POLL_INTERVAL=0.1
+	export FAKE_TIMEOUT_BYPASS=1
+	export FAKE_HEALTH_MODE=fail-then-late-success
+	run_upgrade_timed media-arr
+	assert_nonzero "health success after deadline is not accepted" "$status"
+	assert_not_contains "late health success does not print live line" "$live_line" "$output"
+	assert_contains "late health success reports health failure" "healthcheck failed" "$output"
+	assert_eq "late health success is polled twice" "2" "$(count_incus '/run/current-system/sw/bin/healthcheck')"
+	assert_eq "health call timeout is capped to remaining deadline" "0" "$(grep -cv '^0\.' "$FAKE_TIMEOUT_LOG" || true)"
+	assert_eq "health call timeout applies to each poll" "2" "$(wc -l <"$FAKE_TIMEOUT_LOG")"
+	assert_eq "late health success runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
+	assert_eq "late health success runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
+
+	reset_case
+	export UPGRADE_HEALTH_TIMEOUT=1 UPGRADE_POLL_INTERVAL=5
+	export FAKE_HEALTH_MODE=fail FAKE_HEALTH_EXIT=7 FAKE_HEALTH_OUTPUT="still failing"
+	run_upgrade_timed media-arr
+	assert_nonzero "long poll interval fails at deadline" "$status"
+	assert_at_least "long poll interval failure waits until deadline" 900000000 "$elapsed_ns"
+	assert_less_than "long poll interval sleep is capped to deadline" 2000000000 "$elapsed_ns"
+	assert_eq "long poll interval polls once within deadline" "1" "$(count_incus '/run/current-system/sw/bin/healthcheck')"
 
 	reset_case
 	export FAKE_INCUS_FAIL=switch

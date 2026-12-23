@@ -55,6 +55,23 @@ incus_exec() {
 	incus exec --project "$project" "$remote:$name" -- "$@"
 }
 
+seconds_to_ns() {
+	local value="$1" whole frac
+	whole="${value%%.*}"
+	if [[ "$value" == *.* ]]; then
+		frac="${value#*.}"
+	else
+		frac=""
+	fi
+	frac="${frac}000000000"
+	frac="${frac:0:9}"
+	printf '%d\n' $((10#$whole * 1000000000 + 10#$frac))
+}
+
+ns_to_seconds() {
+	printf '%d.%09d\n' $(($1 / 1000000000)) $(($1 % 1000000000))
+}
+
 if incus_exec /run/current-system/sw/bin/nix copy --from "$cache_url" "$toplevel"; then
 	:
 else
@@ -95,25 +112,42 @@ if [ "$current_system" != "$toplevel" ]; then
 	exit 1
 fi
 
-deadline_ns=$(($(date +%s%N) + health_timeout * 1000000000))
+health_timeout_ns="$(seconds_to_ns "$health_timeout")"
+poll_interval_ns="$(seconds_to_ns "$poll_interval")"
+health_call_timeout_ns="$(seconds_to_ns "$health_call_timeout")"
+deadline_ns=$(($(date +%s%N) + health_timeout_ns))
 last_status=""
 last_output=""
 while :; do
-	if [ "$(date +%s%N)" -ge "$deadline_ns" ]; then
+	remaining_ns=$((deadline_ns - $(date +%s%N)))
+	if [ "$remaining_ns" -le 0 ]; then
 		break
 	fi
-	if output="$(timeout "$health_call_timeout" incus exec --project "$project" "$remote:$name" -- /run/current-system/sw/bin/healthcheck 2>&1)"; then
-		printf 'upgrade: %s live %s\n' "$name" "$toplevel"
-		exit 0
+	call_timeout_ns="$health_call_timeout_ns"
+	if [ "$remaining_ns" -lt "$call_timeout_ns" ]; then
+		call_timeout_ns="$remaining_ns"
+	fi
+	call_timeout="$(ns_to_seconds "$call_timeout_ns")"
+	if output="$(timeout "$call_timeout" incus exec --project "$project" "$remote:$name" -- /run/current-system/sw/bin/healthcheck 2>&1)"; then
+		if [ "$(date +%s%N)" -lt "$deadline_ns" ]; then
+			printf 'upgrade: %s live %s\n' "$name" "$toplevel"
+			exit 0
+		fi
+		status=124
 	else
 		status=$?
 	fi
 	last_status="$status"
 	last_output="$output"
-	if [ "$(date +%s%N)" -ge "$deadline_ns" ]; then
+	remaining_ns=$((deadline_ns - $(date +%s%N)))
+	if [ "$remaining_ns" -le 0 ]; then
 		break
 	fi
-	sleep "$poll_interval"
+	sleep_ns="$poll_interval_ns"
+	if [ "$remaining_ns" -lt "$sleep_ns" ]; then
+		sleep_ns="$remaining_ns"
+	fi
+	sleep "$(ns_to_seconds "$sleep_ns")"
 done
 
 if [ -n "$last_output" ]; then
