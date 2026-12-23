@@ -304,7 +304,46 @@ let
       label: "base image resource label '${label}' collides with a workload image"
     ) collidingLabels;
 
-  allViolations = unixCharViolations ++ proxyViolations ++ routeViolations ++ baseViolations;
+  imageLifecycleViolations =
+    let
+      ignoresImage =
+        instance:
+        let
+          lifecycle = instance.lifecycle or { };
+          ignoreChanges = lifecycle.ignore_changes or [ ];
+        in
+        builtins.isList ignoreChanges && lib.elem "image" ignoreChanges;
+      instances = config.resource.incus_instance or { };
+      generatedViolations = lib.concatMap (
+        name:
+        lib.optional (!ignoresImage (instances.${name} or { }))
+          "generated NixOS instance ${name} must list \"image\" in lifecycle.ignore_changes; add it so tofu does not replace the instance on image changes"
+      ) (builtins.attrNames config.nixosImages);
+      nonGeneratedViolations = lib.concatMap (
+        name:
+        lib.optional (!(config.nixosImages ? ${name}) && ignoresImage instances.${name})
+          "instance ${name} is not a generated NixOS instance and must not list \"image\" in lifecycle.ignore_changes; remove it so image changes still replace the instance"
+      ) (builtins.attrNames instances);
+    in
+    generatedViolations ++ nonGeneratedViolations;
+
+  baseTargetViolations = lib.concatMap (
+    name:
+    let
+      c = config.nixosImages.${name};
+      key = "${c.remote}/${c.project}/${c.kind}";
+    in
+    lib.optional ((incusBaseImageResources.${key} or null) == null)
+      "nixosImages.${name} targets ${key}, which has no base target in infra/base-targets.nix; add a matching remote/project/kind entry or change the workload"
+  ) (builtins.attrNames config.nixosImages);
+
+  allViolations =
+    unixCharViolations
+    ++ proxyViolations
+    ++ routeViolations
+    ++ baseViolations
+    ++ imageLifecycleViolations
+    ++ baseTargetViolations;
 
   unitAssertions = map (message: {
     assertion = false;
@@ -554,12 +593,20 @@ in
 
     resource.incus_instance = lib.mapAttrs (
       name: c:
+      let
+        baseKey = "${c.remote}/${c.project}/${c.kind}";
+        baseResource = incusBaseImageResources.${baseKey} or null;
+      in
       {
         inherit name;
         inherit (c) remote;
         inherit (c) project;
         type = lib.mkDefault c.kind;
-        image = lib.mkDefault "\${incus_image.${name}.fingerprint}";
+        image = lib.mkDefault "nixos/base/${c.kind}";
+        lifecycle.ignore_changes = [ "image" ];
+      }
+      // lib.optionalAttrs (baseResource != null) {
+        depends_on = [ baseResource ];
       }
       // lib.optionalAttrs (c.kind == "container" && (c.remote == "tiny1" || c.project == "lab-ai")) {
         profiles = [ "nixos-container" ];
