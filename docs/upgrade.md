@@ -129,3 +129,31 @@ The test suite uses a fake `incus` and checks the command order, cache-only
 copy, stop-on-failure behavior, transport-error reporting, current-system
 verification, and health polling. The healthcheck module check is
 `nix build .#checks.x86_64-linux.healthcheck-module`.
+
+## Live validation
+
+Validated on 2026-12-23 against the published workload closures on `tiny1`.
+
+- **VM (`forgejo-docker-runner`):** `nix run .#upgrade --
+  forgejo-docker-runner` returned 0 and printed the target toplevel. After
+  `incus restart`, `/run/current-system` was the same toplevel and the
+  healthcheck passed once the runner reconnected.
+- **Leaf (`jellyfin`):** `nix run .#upgrade -- jellyfin` returned 0, printed
+  `/nix/store/bjw1pl13i6skvpj99i21zr44lrq7m5n1-nixos-system-jellyfin-lxc-27.05.20261216.23bf328`,
+  and the healthcheck passed.
+- **Stateful (`paperless`):** `nix run .#upgrade -- paperless` returned 0 and
+  health passed with 61 documents. `incus rebuild --project lab-default --force
+  tiny1:nixos/base/container tiny1:paperless` reset the root to the generic
+  base while keeping volumes. The resulting switch stopped `dhcpcd`,
+  `resolvconf`, and `network-local-commands`, started `systemd-networkd` and
+  `systemd-resolved`, and completed through the direct `incus exec` call.
+  A second `upgrade` restored the workload; health passed and the database
+  still contained 61 documents.
+- **Skipped:** the manual revert drill was not run in this validation pass.
+
+Observation: the first VM upgrade attempt failed because its initial
+`dbus-broker` denied `org.freedesktop.systemd1.Manager.Subscribe`. Reloading
+`dbus-broker.service` fixed the policy state; after reboot the policy remained
+correct. The `calibre` cache narinfo was also rejected by `nix path-info
+--store http://tiny1.tail7dfc7.ts.net:5751`; the other 12 workload targets
+validated.
