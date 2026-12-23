@@ -164,7 +164,7 @@ export FAKE_TIMEOUT_LOG="$tmp/timeout.log"
 
 toplevel="/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11"
 old_toplevel="/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-media-arr-24.10"
-copy_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix|--extra-experimental-features|nix-command|copy|--from|http://tiny1.tail7dfc7.ts.net:5751|$toplevel"
+copy_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix|--extra-experimental-features|nix-command|--option|narinfo-cache-negative-ttl|0|copy|--from|http://tiny1.tail7dfc7.ts.net:5751|$toplevel"
 profile_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix-env|--profile|/nix/var/nix/profiles/system|--set|$toplevel"
 switch_cmd="exec|--project|arr|tiny1:media-arr|--|$toplevel/bin/switch-to-configuration|switch"
 current_cmd="exec|--project|arr|tiny1:media-arr|--|readlink|-f|/run/current-system"

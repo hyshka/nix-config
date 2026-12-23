@@ -74,6 +74,7 @@ ns_to_seconds() {
 
 if incus_exec /run/current-system/sw/bin/nix \
 	--extra-experimental-features nix-command \
+	--option narinfo-cache-negative-ttl 0 \
 	copy --from "$cache_url" "$toplevel"; then
 	:
 else

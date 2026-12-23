@@ -33,13 +33,16 @@ Every guest command runs directly through `incus exec --project <project>
 detached unit.
 
 1. **Copy the closure from the signed cache.** The guest runs
-   `/run/current-system/sw/bin/nix --extra-experimental-features nix-command copy
-   --from <cache-url> <toplevel>`. The explicit feature flag is required because
-   the guest Nix configuration does not enable the `nix-command` experimental
-   feature. The cache URL defaults to `http://tiny1.tail7dfc7.ts.net:5751` and
-   can be overridden with `UPGRADE_CACHE_URL`. The copy uses only the signed
-   cache; the guest's existing Nix configuration supplies cache trust. If the
-   copy fails, no profile or switch command runs.
+   `/run/current-system/sw/bin/nix --extra-experimental-features nix-command
+   --option narinfo-cache-negative-ttl 0 copy --from <cache-url> <toplevel>`.
+   The explicit feature flag is required because the guest Nix configuration
+   does not enable the `nix-command` experimental feature. Negative narinfo
+   caching is disabled for the copy so a closure published after an earlier
+   failed attempt is visible immediately. The cache URL defaults to
+   `http://tiny1.tail7dfc7.ts.net:5751` and can be overridden with
+   `UPGRADE_CACHE_URL`. The copy uses only the signed cache; the guest's
+   existing Nix configuration supplies cache trust. If the copy fails, no
+   profile or switch command runs.
 2. **Set the system profile.** The guest runs
    `/run/current-system/sw/bin/nix-env` with
    `--profile /nix/var/nix/profiles/system --set <toplevel>`. This is explicit
@@ -154,6 +157,6 @@ Validated on 2026-12-23 against the published workload closures on `tiny1`.
 Observation: the first VM upgrade attempt failed because its initial
 `dbus-broker` denied `org.freedesktop.systemd1.Manager.Subscribe`. Reloading
 `dbus-broker.service` fixed the policy state; after reboot the policy remained
-correct. The `calibre` cache narinfo was also rejected by `nix path-info
---store http://tiny1.tail7dfc7.ts.net:5751`; the other 12 workload targets
-validated.
+correct. An apparent invalid `calibre` cache entry was Nix's local negative
+narinfo cache from an earlier pre-publish lookup; bypassing negative caching
+made the valid, correctly signed narinfo resolve immediately.
