@@ -155,8 +155,9 @@ network identity, and the idmap survive. The instance references a stable base
 alias, never a fingerprint. Tofu declares no NixOS artifact revision, so a
 workload change produces an empty plan. `/nix` is not durable. It is rebuilt
 from the closure. Durable state is only what E2 declares. OCI instances carry a
-pinned digest and ignore it after create. There are no provider provisioners,
-no boot-time key generation, and no state edits during an update.
+pinned digest managed by tofu, and a digest change replaces the instance. There
+are no provider provisioners, no boot-time key generation, and no state edits
+during an update.
 
 **E4 (must). One activation verb, explicit activation.**
 `nix run .#upgrade <name>` is the only path that changes the running system. It
@@ -205,12 +206,13 @@ Publish builds `incusConfigurations.<name>.config.system.build.toplevel`, copies
 it to the signed cache, and logs the workload name, toplevel, git revision, and
 built or cached status to the job log; it keeps no persistent record. Tofu
 declares no per-workload `incus_image`, no `var.image_files`, and no NixOS
-artifact revision. Apply builds nothing and stays cheap. It never builds or
-realizes a closure. The generic base image is a platform artifact built from
-the flake. OpenTofu manages its `incus_image` and stable alias from the static
-opt-in list, and base images get no Niks3 pin. OCI images stay in
-the upstream registry, pinned by digest. They are not built or published by
-this pipeline. The digest is workload metadata. Tofu ignores it after creation.
+artifact revision. Apply builds no workload closure and never realizes one; it
+still builds the generic base artifacts from the flake. The generic base image
+is a platform artifact. OpenTofu manages its `incus_image` and stable alias
+from the static opt-in list, and base images get no Niks3 pin. OCI images stay
+in the upstream registry, pinned by digest. They are not built or published by
+this pipeline. Tofu declares the digest and replaces the OCI instance when it
+changes.
 
 ### Secrets in artifacts
 
@@ -454,10 +456,11 @@ snapshots:
 The image comes first, then the instance. The rebuild succeeded and replaced
 the scratch image while keeping its config. Import-then-rebuild is not needed.
 
-Current digest bumps still go through tofu replacement: `incus_instance.image`
-requires replacement and E3 ignore-after-create is not built. Accept the
-destroy/create downtime; volumes survive. Once E3 can ignore `image` after
-create, the tested rebuild command is the OCI `upgrade` verb.
+Digest bumps use tofu replacement by design: OCI instances keep their
+configured `incus_instance.image` with no `ignore_changes`, so a digest change
+replaces the instance. Accept the destroy/create downtime; volumes survive.
+The tested `incus rebuild` command is a manual recovery option, not an
+`upgrade` verb.
 
 ### Activation on main
 
@@ -657,18 +660,11 @@ The tree does not match the target yet.
 
 ### Artifacts and activation
 
-- Per-workload `incus_image` resources, `var.image_files`, and image GC roots
-  are still in tofu and the flake. Apply still builds images and the static
-  `sops` tools binary. Publish is implemented: it builds workload closures,
-  uploads cache misses to the signed cache, and rotates the pins. Per-workload
-  images and `var.image_files` remain until #146 and the upgrade work land.
-  `incusConfigurations` now exists for the eval gate.
-- Generic base image resources and project-scoped `nixos/base/<kind>` aliases
-  are managed by OpenTofu from the static target list. `incus_instance.image`
-  still references the per-workload image fingerprint, so an image change
-  replaces the whole fleet until #146 switches instances to the base alias and
-  adds `ignore_changes`. Do not merge a `flake.lock` PR until the closure path
-  can activate.
+- Apply builds generic base artifacts from the flake and no workload closure;
+  it still builds the static `sops` tools binary. Publish is implemented: it
+  builds workload closures, uploads cache misses to the signed cache, and
+  rotates the pins. `incusConfigurations` now exists for the eval gate. Do not
+  merge a `flake.lock` PR until the closure path can activate.
 - The uniform `healthcheck` scaffold exists (`system.healthcheck.command`
   installs `sw/bin/healthcheck` at the fixed path), and `upgrade` implements
   forward-only activation: cache-only copy, profile set,
@@ -686,7 +682,7 @@ The tree does not match the target yet.
   `decluttarr`, `homepage`, `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy`
   are the OCI workloads and stay hand-written Terranix.
 - `incus rebuild` accepts an OCI digest source directly (tested on `tiny1`);
-  digest bumps still use tofu replacement until E3 ignore-after-create exists.
+  digest bumps use tofu replacement by design.
 - `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
 - `prevent_destroy` guards make `destroy` fail by design. No decommission app
   exists.

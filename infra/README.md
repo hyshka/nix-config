@@ -12,19 +12,21 @@ model.
 ## A workload
 
 `infra/<name>/default.nix` sets `nixosImages.<name>`. `infra/config.nix`
-generates the workload's `incus_instance`, pointing at the project-scoped
-base alias `nixos/base/<kind>` and ignoring `image` after create. Add anything
-the generator does not cover as a plain `resource` block in the same file,
-such as storage volumes and extra devices. OpenTofu merges that block with
-the generated config.
+generates the workload's `incus_instance`, backed by the project-scoped base
+alias `nixos/base/<kind>` and ignoring `image` after create. Add anything the
+generator does not cover as a plain `resource` block in the same file, such as
+storage volumes and extra devices. OpenTofu merges that block with the
+generated config.
 
 An OCI workload sets no `nixosImages` entry: it is a hand-written
 `resource.incus_instance` with a configured OCI remote image (for example
-`oci-docker:` or `oci-github:`) plus its own volumes and devices, as `byparr`
-and `bindery` show. `infra/config.nix` generates an `incus_instance` only for
-`nixosImages` entries; generic base images come from `infra/base-targets.nix`.
-An OCI workload that needs a proxy listener declares its host firewall and
-listener ports in `workloadPorts.<name>`.
+`oci-docker:` or `oci-github:`) pinned by digest plus its own volumes and
+devices, as `byparr` and `bindery` show. OCI instances have no `ignore_changes`
+on `image`, so a digest bump replaces the instance through tofu.
+`infra/config.nix` generates an `incus_instance` only for `nixosImages`
+entries; generic base images come from `infra/base-targets.nix`. An OCI
+workload that needs a proxy listener declares its host firewall and listener
+ports in `workloadPorts.<name>`.
 
 | Field | Values |
 | --- | --- |
@@ -74,9 +76,10 @@ The host imports that module.
   paths are passed as `var.base_image_files`. OpenTofu creates one
   `incus_image` per opted-in `remote`/`project`/`kind` and sets the
   project-scoped alias `nixos/base/container` or
-  `nixos/base/virtual-machine`. They are bootstrap-only and get no Niks3 pin.
-  Generated NixOS instances point at the alias and ignore `image` after
-  create. See [`../docs/base-images.md`](../docs/base-images.md).
+  `nixos/base/virtual-machine`. Base images are the only `incus_image`
+  resources tofu owns. They are bootstrap-only and get no Niks3 pin. Generated
+  NixOS instances point at the alias and ignore `image` after create. See
+  [`../docs/base-images.md`](../docs/base-images.md).
 - The flake also exports `incusBaseSmoke` for manual bootstrap validation on
   disposable instances; the procedure is in
   [`../docs/base-images.md`](../docs/base-images.md).
@@ -87,8 +90,8 @@ The host imports that module.
   signed closure cache. `upgrade` copies and switches a NixOS workload closure
   and polls its healthcheck; see [`../docs/upgrade.md`](../docs/upgrade.md).
   There is no `conformance` app yet.
-- A `flake.lock` merge changes workload closures and base images; land it as
-  its own PR.
+- Closure activation must work before a `flake.lock` bump lands; a lock bump
+  changes workload closures and base images.
 
 ## State
 

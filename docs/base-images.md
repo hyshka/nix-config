@@ -26,22 +26,22 @@ output for that host architecture and kind, and sets the alias
 `nixos/base/container` or `nixos/base/virtual-machine`. Aliases are
 project-scoped, so the same name exists separately in each opted-in project.
 Every base resource sets `remote` and `project` explicitly; resource labels are
-static (`base-<kind>-<remote>-<project>`) and collide with no workload image.
+static (`base-<kind>-<remote>-<project>`).
 
 Adding a project to the list adds its own base image and alias. The project
 must also already be preseeded on that remote in
 `hosts/nixos/<host>/incus.nix`; a target here does not create the project.
 Removing a target removes that project's base image resource and alias.
 
-A workload that should use a base alias needs both:
+A generated NixOS instance (`nixosImages` entry in `infra/config.nix`)
+references the matching alias `nixos/base/<kind>` and depends on the base
+`incus_image` resource through the exported `incusBaseImageResources` map.
+Keyed by `<remote>/<project>/<kind>`, the map returns the `incus_image` resource
+address, so the dependency is explicit.
 
-1. Its project target present in `infra/base-targets.nix`.
-2. Its stack to reference the matching entry from the exported
-   `incusBaseImageResources` map. Keyed by `<remote>/<project>/<kind>`, the map
-   returns the `incus_image` resource address, so the dependency is explicit.
-
-Until #146 changes instance image references, workload instances still pin
-their own images and do not use these aliases.
+The instance's remote, project, and kind must appear as a target in
+`infra/base-targets.nix`. `infra/config.nix` asserts this and rejects a
+generated instance whose target is missing.
 
 ## Lifecycle and promotion
 
