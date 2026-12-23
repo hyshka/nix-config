@@ -10,7 +10,8 @@
     default = null;
     description = ''
       Shell command installed as sw/bin/healthcheck for workload activation
-      probes. When null, no healthcheck is installed.
+      probes. Every NixOS workload must set it. The command must be single-shot
+      and local-only. When null, no healthcheck is installed.
     '';
   };
 

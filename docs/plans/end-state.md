@@ -38,7 +38,6 @@ Decide these before starting the related migration.
 
 | Question | Why it matters | Blocks |
 | --- | --- | --- |
-| Uniform health contract: what path and command does every workload install? | `upgrade` gates rollback on it. | `upgrade` |
 | Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
 | Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the rollback promise. | Stateful migrations |
 | Who writes rotated OCI ciphertext to the secret volume: CI or the operator? | OCI ciphertext lives on a volume. | OCI secrets |
@@ -674,9 +673,9 @@ The tree does not match the target yet.
   installs `sw/bin/healthcheck` at the fixed path), and `upgrade` implements
   forward-only activation: cache-only copy, profile set,
   `switch-to-configuration switch`, `/run/current-system` verification, and
-  host polling of the healthcheck. No workload declares a healthcheck command
-  yet. Per-workload healthcheck checks and automatic rollback or
-  previous-generation selection remain future work; see
+  host polling of the healthcheck. Each NixOS workload declares a local
+  single-shot healthcheck. Automatic rollback or previous-generation selection
+  remains future work; see
   [`../upgrade.md`](../upgrade.md).
 - The cache is configured with Niks3, signing, pins, and GC. Host and guest
   pull, zstd storage, signatures, and unsigned rejection are verified. The

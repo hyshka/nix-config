@@ -62,8 +62,11 @@ Activation failure is not retried.
 The healthcheck is installed at the fixed path
 `/run/current-system/sw/bin/healthcheck`. Workload modules opt in by setting
 `system.healthcheck.command`; the module in `modules/nixos/healthcheck.nix`
-wraps it as a `writeShellScriptBin` at that path. When the option is null, no
-healthcheck is installed and activation fails at the health step.
+wraps it as a `writeShellScriptBin` at that path. Every NixOS workload in
+`infra/` sets `system.healthcheck.command`, and `nix run .#eval` asserts the
+command is non-null. Probes use local sockets, unit state, devices, and
+official local service endpoints. When the option is null, no healthcheck is
+installed and activation fails at the health step.
 
 The target closure must provide a script that:
 

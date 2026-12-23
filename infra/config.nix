@@ -37,6 +37,14 @@ let
       modules = [
         (baseModule name c.kind)
         c.configuration
+        ({ config, ... }: {
+          assertions = [
+            {
+              assertion = config.system.healthcheck.command != null;
+              message = "workload ${name} must set system.healthcheck.command";
+            }
+          ];
+        })
         { nixpkgs.overlays = builtins.attrValues (import ../overlays { inherit inputs; }); }
       ];
       specialArgs = {
