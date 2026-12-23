@@ -72,7 +72,9 @@ ns_to_seconds() {
 	printf '%d.%09d\n' $(($1 / 1000000000)) $(($1 % 1000000000))
 }
 
-if incus_exec /run/current-system/sw/bin/nix copy --from "$cache_url" "$toplevel"; then
+if incus_exec /run/current-system/sw/bin/nix \
+	--extra-experimental-features nix-command \
+	copy --from "$cache_url" "$toplevel"; then
 	:
 else
 	status=$?
