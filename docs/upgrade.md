@@ -1,0 +1,126 @@
+# Workload upgrade
+
+`nix run .#upgrade -- <name>` activates an existing NixOS workload closure on
+its running instance. It is the only activation verb and is forward-only: a
+failure stops and reports, and never rolls back or changes application data.
+The target model is in [plans/end-state.md](plans/end-state.md).
+
+## Command
+
+```bash
+nix run .#upgrade -- <name>
+```
+
+`<name>` must be a NixOS workload in `incusConfigurations`. OCI workloads and
+unknown names are rejected before any guest command runs. The command is run
+deliberately, one workload at a time, from a checkout or revision whose closure
+was published to the cache.
+
+The command uses existing flake outputs:
+
+- `workloadMetadata.<name>` gives `remote` and `project`.
+- `incusConfigurations.<name>.config.system.build.toplevel` gives the
+  content-addressed target toplevel.
+
+Nothing else is built. The command never builds a closure locally. The host
+needs `incus` access to the workload's remote; the operator is expected to hold
+it.
+
+## Procedure
+
+Every guest command runs directly through `incus exec --project <project>
+<remote>:<name> -- ...`. There is no guest helper script, status file, or
+detached unit.
+
+1. **Copy the closure from the signed cache.** The guest runs
+   `/run/current-system/sw/bin/nix copy --from <cache-url> <toplevel>`. The
+   cache URL defaults to `http://tiny1.tail7dfc7.ts.net:5751` and can be
+   overridden with `UPGRADE_CACHE_URL`. The copy uses only the signed cache;
+   the guest's existing Nix configuration supplies cache trust. If the copy
+   fails, no profile or switch command runs.
+2. **Set the system profile.** The guest runs
+   `/run/current-system/sw/bin/nix-env` with
+   `--profile /nix/var/nix/profiles/system --set <toplevel>`. This is explicit
+   because `switch-to-configuration` does not set the profile.
+3. **Switch.** The guest runs `<toplevel>/bin/switch-to-configuration switch`.
+   If it fails, the command stops and reports. It does not rerun profile-set
+   or switch. An exit status of 255 is reported as a transport failure so the
+   operator inspects the guest before retrying.
+4. **Check the live system.** The host reads
+   `readlink -f /run/current-system` inside the guest and requires equality with
+   the target toplevel. A mismatch fails the command.
+5. **Poll health.** The host runs
+   `/run/current-system/sw/bin/healthcheck` inside the guest until it exits 0
+   or the deadline passes. A missing healthcheck exits nonzero and fails the
+   poll; installation of the file is part of the closure.
+
+Copy, profile-set, and switch each happen once. Only health is polled.
+Activation failure is not retried.
+
+## Healthcheck contract
+
+The healthcheck is installed at the fixed path
+`/run/current-system/sw/bin/healthcheck`. Workload modules opt in by setting
+`system.healthcheck.command`; the module in `modules/nixos/healthcheck.nix`
+wraps it as a `writeShellScriptBin` at that path. When the option is null, no
+healthcheck is installed and activation fails at the health step.
+
+The target closure must provide a script that:
+
+- Exits 0 only when the workload is healthy and serving what the activation is
+  expected to deliver.
+- Exits nonzero when unhealthy, with any diagnostic text on stdout or stderr.
+  The host captures the last status and output for its failure message.
+- Is bounded and single-shot. It runs one check and exits; it must not wait,
+  loop, poll, or retry inside the script. The host owns the retry loop and the
+  deadline.
+- Runs its checks locally inside the guest: local probes, sockets, unit state,
+  or local HTTP calls. It does not depend on external reachability.
+
+On the host, the defaults are a 120-second deadline, a 2-second interval, and a
+10-second timeout per healthcheck call. The test suite overrides them with
+`UPGRADE_HEALTH_TIMEOUT`, `UPGRADE_POLL_INTERVAL`, and
+`UPGRADE_HEALTH_CALL_TIMEOUT`; operators may override them for a slow-starting
+workload. While the deadline remains, a nonzero healthcheck means retry health
+only. It never repeats profile-set or switch. At the deadline the command
+fails with the last healthcheck status and output.
+
+## Failure and recovery
+
+There is no automatic rollback at this stage. The command does not change
+application data, schema, or volumes. Fix-forward, or revert the configuration
+change and run `upgrade` again with the previous closure after it is published
+and cached. Selecting the previous generation by resolved toplevel path is
+described in the target model but is not automated yet.
+
+- **Cache copy fails:** the old system keeps running. Fix the cache or network
+  and rerun.
+- **Switch fails or is interrupted:** the running system may be mixed and the
+  profile may point at the new generation. Inspect the guest, then rerun or fix
+  forward. A transport error (exit 255) is reported without retry; inspect the
+  guest before rerunning.
+- **Current-system mismatch or health timeout:** the new generation may be
+  active but unhealthy. Inspect the guest and logs, then fix forward or revert.
+- **Reset a workload:** `incus rebuild <base-alias> <name>` restores the
+  generic base while keeping instance config, devices, volumes, and idmap.
+  Then run `nix run .#upgrade -- <name>` to copy the closure and switch again.
+  `/nix` is not durable, so closures must be re-pushed after a rebuild; durable
+  state is only the declared volumes.
+
+`incus exec` uses the Incus control path inside the guest, so a switch that
+restarts guest networking does not drop the command. An externally forced
+restart of the Incus agent or instance can drop the connection; the command
+reports the failure rather than assuming success, and the operator inspects
+the guest and reruns.
+
+## Tests
+
+```bash
+bash scripts/test-upgrade.sh          # all suites
+bash scripts/test-upgrade.sh health   # activation or health only
+```
+
+The test suite uses a fake `incus` and checks the command order, cache-only
+copy, stop-on-failure behavior, transport-error reporting, current-system
+verification, and health polling. The healthcheck module check is
+`nix build .#checks.x86_64-linux.healthcheck-module`.

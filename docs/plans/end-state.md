@@ -670,7 +670,14 @@ The tree does not match the target yet.
   replaces the whole fleet until #146 switches instances to the base alias and
   adds `ignore_changes`. Do not merge a `flake.lock` PR until the closure path
   can activate.
-- The uniform `healthcheck` module does not exist.
+- The uniform `healthcheck` scaffold exists (`system.healthcheck.command`
+  installs `sw/bin/healthcheck` at the fixed path), and `upgrade` implements
+  forward-only activation: cache-only copy, profile set,
+  `switch-to-configuration switch`, `/run/current-system` verification, and
+  host polling of the healthcheck. No workload declares a healthcheck command
+  yet. Per-workload healthcheck checks and automatic rollback or
+  previous-generation selection remain future work; see
+  [`../upgrade.md`](../upgrade.md).
 - The cache is configured with Niks3, signing, pins, and GC. Host and guest
   pull, zstd storage, signatures, and unsigned rejection are verified. The
   running guests still predate the cache client config and were tested with

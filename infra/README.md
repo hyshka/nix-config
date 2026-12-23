@@ -86,9 +86,10 @@ The host imports that module.
   build images or activation closures. CI runs it on pull requests. It is
   not a main-branch gate.
 - `publish` builds each workload toplevel and uploads cache misses to the
-  signed closure cache. There are no `upgrade` or `conformance` apps yet.
-  Per-workload images and `var.image_files` remain until #146 and the upgrade
-  work land.
+  signed closure cache. `upgrade` copies and switches a NixOS workload closure
+  and polls its healthcheck; see [`../docs/upgrade.md`](../docs/upgrade.md).
+  There is no `conformance` app yet. Per-workload images and `var.image_files`
+  remain until #146 and the upgrade work land.
 - A `flake.lock` merge rebuilds and replaces every workload image. Land it
   as its own PR.
 
@@ -146,5 +147,7 @@ from `TF_ENCRYPTION`.
 | `image-roots` | Creates or prunes the image GC roots for the next apply. |
 | `eval` | Evaluates every host, home, and image unit. |
 | `publish` | Builds workload closures, uploads cache misses, and rotates pins. |
+| `upgrade` | Copies and switches one NixOS workload closure, verifies `/run/current-system`, and polls its healthcheck. |
 
 Local runs authenticate with the CI client certificate through `$INCUS_CONF`.
+The upgrade script tests run locally with `bash scripts/test-upgrade.sh`.
