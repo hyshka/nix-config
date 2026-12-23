@@ -314,4 +314,19 @@
       "/var/lib/sabnzbd"
     ];
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet systemd-networkd || fail "systemd-networkd is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet qbittorrent || fail "qbittorrent is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet sabnzbd || fail "sabnzbd is not active"
+    addr="$(${pkgs.iproute2}/bin/ip -4 -o addr show dev wg0)"
+    ${pkgs.gnugrep}/bin/grep -qF '10.2.0.2/32' <<< "$addr" || fail "wg0 does not have address 10.2.0.2/32"
+    route="$(${pkgs.iproute2}/bin/ip -4 route show default dev wg0)"
+    [ -n "$route" ] || fail "wg0 has no default route"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/)"
+    [ "$status" = "200" ] || fail "qbittorrent returned HTTP $status"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' 'http://127.0.0.1:8085/api?mode=version&output=json')"
+    [ "$status" = "200" ] || fail "sabnzbd returned HTTP $status"
+  '';
 }

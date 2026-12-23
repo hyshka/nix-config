@@ -92,4 +92,15 @@
       });
     })
   ];
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet redis-paperless || fail "redis-paperless is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet paperless-web || fail "paperless-web is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet paperless-consumer || fail "paperless-consumer is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet paperless-task-queue || fail "paperless-task-queue is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet paperless-scheduler || fail "paperless-scheduler is not active"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:28981/accounts/login/)"
+    [ "$status" = "200" ] || fail "paperless login page returned HTTP $status"
+  '';
 }

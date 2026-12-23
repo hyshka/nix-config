@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 {
@@ -316,4 +317,20 @@
       "/var/lib/recyclarr"
     ];
   };
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet sonarr || fail "sonarr is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet radarr || fail "radarr is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet prowlarr || fail "prowlarr is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet seerr || fail "seerr is not active"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8989/ping)"
+    [ "$status" = "200" ] || fail "sonarr ping returned HTTP $status"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:7878/ping)"
+    [ "$status" = "200" ] || fail "radarr ping returned HTTP $status"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:9696/ping)"
+    [ "$status" = "200" ] || fail "prowlarr ping returned HTTP $status"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' 'http://127.0.0.1:5055/api/v1/status?checkUpdateAvailable=false')"
+    [ "$status" = "200" ] || fail "seerr status returned HTTP $status"
+  '';
 }

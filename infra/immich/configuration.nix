@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 {
@@ -68,4 +69,16 @@
     "video"
     "render"
   ];
+
+  system.healthcheck.command = ''
+    fail() { echo "healthcheck: $*" >&2; exit 1; }
+    ${config.systemd.package}/bin/systemctl is-active --quiet postgresql || fail "postgresql is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet redis-immich || fail "redis-immich is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet immich-server || fail "immich-server is not active"
+    ${config.systemd.package}/bin/systemctl is-active --quiet immich-machine-learning || fail "immich-machine-learning is not active"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:2283/api/server/ping)"
+    [ "$status" = "200" ] || fail "immich-server ping returned HTTP $status"
+    status="$(${lib.getExe pkgs.curl} --noproxy '*' --fail --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3003/ping)"
+    [ "$status" = "200" ] || fail "immich-machine-learning ping returned HTTP $status"
+  '';
 }
