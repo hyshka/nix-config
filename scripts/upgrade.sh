@@ -14,6 +14,9 @@ name="$1"
 }
 
 cache_url="${UPGRADE_CACHE_URL:-http://tiny1.tail7dfc7.ts.net:5751}"
+health_timeout="${UPGRADE_HEALTH_TIMEOUT:-120}"
+poll_interval="${UPGRADE_POLL_INTERVAL:-2}"
+health_call_timeout="${UPGRADE_HEALTH_CALL_TIMEOUT:-10}"
 
 metadata="$(nix eval --json "path:$PWD#workloadMetadata")" || {
 	echo "upgrade: failed to evaluate workloadMetadata" >&2
@@ -79,3 +82,43 @@ else
 	fi
 	exit 1
 fi
+
+if current_system="$(incus_exec readlink -f /run/current-system)"; then
+	:
+else
+	status=$?
+	echo "upgrade: current-system check failed for $name (exit $status)" >&2
+	exit 1
+fi
+if [ "$current_system" != "$toplevel" ]; then
+	echo "upgrade: current system mismatch for $name: expected $toplevel, got ${current_system:-<empty>}" >&2
+	exit 1
+fi
+
+deadline_ns=$(($(date +%s%N) + health_timeout * 1000000000))
+last_status=""
+last_output=""
+while :; do
+	if [ "$(date +%s%N)" -ge "$deadline_ns" ]; then
+		break
+	fi
+	if output="$(timeout "$health_call_timeout" incus exec --project "$project" "$remote:$name" -- /run/current-system/sw/bin/healthcheck 2>&1)"; then
+		printf 'upgrade: %s live %s\n' "$name" "$toplevel"
+		exit 0
+	else
+		status=$?
+	fi
+	last_status="$status"
+	last_output="$output"
+	if [ "$(date +%s%N)" -ge "$deadline_ns" ]; then
+		break
+	fi
+	sleep "$poll_interval"
+done
+
+if [ -n "$last_output" ]; then
+	echo "upgrade: healthcheck failed for $name (exit $last_status): $last_output" >&2
+else
+	echo "upgrade: healthcheck failed for $name (exit $last_status)" >&2
+fi
+exit 1

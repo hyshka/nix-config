@@ -2,16 +2,17 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-suite="${1:-activation}"
+suite="${1:-all}"
 
 usage() {
-	echo "usage: test-upgrade.sh [activation]" >&2
+	echo "usage: test-upgrade.sh [all|activation|health]" >&2
 	exit 2
 }
 
-if [ "$suite" != activation ]; then
-	usage
-fi
+case "$suite" in
+all | activation | health) ;;
+*) usage ;;
+esac
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -83,6 +84,8 @@ for arg in "$@"; do
 	*/bin/nix) operation=copy ;;
 	*/bin/nix-env) operation=profile ;;
 	*/bin/switch-to-configuration) operation=switch ;;
+	readlink) operation=current ;;
+	*/bin/healthcheck) operation=health ;;
 	esac
 done
 if [ -z "$operation" ]; then
@@ -93,6 +96,41 @@ case "${FAKE_INCUS_FAIL:-}:$operation" in
 copy:copy | profile:profile | switch:switch) exit 1 ;;
 transport:switch) exit 255 ;;
 esac
+case "$operation" in
+current)
+	printf '%s\n' "${FAKE_CURRENT_SYSTEM:-/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11}"
+	;;
+health)
+	calls="$(grep -c '/run/current-system/sw/bin/healthcheck' "$FAKE_INCUS_LOG" || true)"
+	mode="${FAKE_HEALTH_MODE:-success}"
+	case "$mode" in
+	success)
+		printf 'healthy\n'
+		;;
+	fail)
+		printf '%s attempt %s\n' "${FAKE_HEALTH_OUTPUT:-unhealthy}" "$calls" >&2
+		exit "${FAKE_HEALTH_EXIT:-1}"
+		;;
+	fail-once)
+		if [ "$calls" -eq 1 ]; then
+			printf 'unhealthy attempt %s\n' "$calls" >&2
+			exit "${FAKE_HEALTH_EXIT:-1}"
+		fi
+		printf 'healthy\n'
+		;;
+	hang-once)
+		if [ "$calls" -eq 1 ]; then
+			exec sleep 5
+		fi
+		printf 'healthy\n'
+		;;
+	*)
+		echo "unknown FAKE_HEALTH_MODE: $mode" >&2
+		exit 98
+		;;
+	esac
+	;;
+esac
 EOF
 chmod +x "$tmp/bin/incus"
 
@@ -101,9 +139,13 @@ export FAKE_NIX_LOG="$tmp/nix.log"
 export FAKE_INCUS_LOG="$tmp/incus.log"
 
 toplevel="/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11"
+old_toplevel="/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-media-arr-24.10"
 copy_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix|copy|--from|http://tiny1.tail7dfc7.ts.net:5751|$toplevel"
 profile_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix-env|--profile|/nix/var/nix/profiles/system|--set|$toplevel"
 switch_cmd="exec|--project|arr|tiny1:media-arr|--|$toplevel/bin/switch-to-configuration|switch"
+current_cmd="exec|--project|arr|tiny1:media-arr|--|readlink|-f|/run/current-system"
+health_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/healthcheck"
+live_line="upgrade: media-arr live $toplevel"
 
 pass=0
 fail=0
@@ -111,7 +153,9 @@ fail=0
 reset_case() {
 	: >"$FAKE_NIX_LOG"
 	: >"$FAKE_INCUS_LOG"
-	unset FAKE_INCUS_FAIL UPGRADE_CACHE_URL
+	unset FAKE_INCUS_FAIL UPGRADE_CACHE_URL \
+		FAKE_CURRENT_SYSTEM FAKE_HEALTH_MODE FAKE_HEALTH_EXIT FAKE_HEALTH_OUTPUT \
+		UPGRADE_HEALTH_TIMEOUT UPGRADE_POLL_INTERVAL UPGRADE_HEALTH_CALL_TIMEOUT
 }
 
 run_upgrade() {
@@ -119,6 +163,17 @@ run_upgrade() {
 	output="$("$root/scripts/upgrade.sh" "$@" 2>&1)"
 	status=$?
 	set -e
+}
+
+run_upgrade_timed() {
+	local started_ns
+	started_ns="$(date +%s%N)"
+	run_upgrade "$@"
+	elapsed_ns=$(($(date +%s%N) - started_ns))
+}
+
+count_incus() {
+	grep -cF -- "$1" "$FAKE_INCUS_LOG" || true
 }
 
 assert_eq() {
@@ -169,75 +224,183 @@ assert_not_contains() {
 	fi
 }
 
-reset_case
-run_upgrade 'bad/name'
-assert_nonzero "invalid name fails" "$status"
-assert_empty "invalid name fails before nix evaluation" "$(cat "$FAKE_NIX_LOG")"
-assert_empty "invalid name fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+assert_at_least() {
+	local desc="$1" minimum="$2" actual="$3"
+	if [ "$actual" -ge "$minimum" ]; then
+		pass=$((pass + 1))
+		printf 'ok - %s\n' "$desc"
+	else
+		fail=$((fail + 1))
+		printf 'FAIL - %s\n  expected at least: %s\n  actual: %s\n' "$desc" "$minimum" "$actual" >&2
+	fi
+}
 
-reset_case
-run_upgrade missing
-assert_nonzero "unknown name fails" "$status"
-assert_empty "unknown name fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+assert_less_than() {
+	local desc="$1" maximum="$2" actual="$3"
+	if [ "$actual" -lt "$maximum" ]; then
+		pass=$((pass + 1))
+		printf 'ok - %s\n' "$desc"
+	else
+		fail=$((fail + 1))
+		printf 'FAIL - %s\n  expected less than: %s\n  actual: %s\n' "$desc" "$maximum" "$actual" >&2
+	fi
+}
 
-reset_case
-run_upgrade oci-svc
-assert_nonzero "OCI name fails" "$status"
-assert_empty "OCI name fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+run_activation_suite() {
+	reset_case
+	run_upgrade 'bad/name'
+	assert_nonzero "invalid name fails" "$status"
+	assert_empty "invalid name fails before nix evaluation" "$(cat "$FAKE_NIX_LOG")"
+	assert_empty "invalid name fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
 
-reset_case
-run_upgrade bad-path
-assert_nonzero "invalid toplevel fails" "$status"
-assert_empty "invalid toplevel fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+	reset_case
+	run_upgrade missing
+	assert_nonzero "unknown name fails" "$status"
+	assert_empty "unknown name fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
 
-reset_case
-run_upgrade media-arr
-assert_eq "valid workload exits zero" "0" "$status"
-assert_contains "metadata is evaluated as one attrset" "#workloadMetadata" "$(cat "$FAKE_NIX_LOG")"
-assert_contains "configurations are evaluated as one attrset" "#incusConfigurations" "$(cat "$FAKE_NIX_LOG")"
-assert_contains "toplevel evaluation enables IFD" "allow-import-from-derivation true" "$(cat "$FAKE_NIX_LOG")"
-assert_contains "remote and project resolve from workloadMetadata" "exec|--project|arr|tiny1:media-arr|--|" "$(cat "$FAKE_INCUS_LOG")"
-assert_contains "toplevel resolves from incusConfigurations" "$toplevel" "$(cat "$FAKE_INCUS_LOG")"
+	reset_case
+	run_upgrade oci-svc
+	assert_nonzero "OCI name fails" "$status"
+	assert_empty "OCI name fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
 
-reset_case
-run_upgrade media-arr
-assert_eq "activation commands and order" "$(printf '%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd")" "$(cat "$FAKE_INCUS_LOG")"
+	reset_case
+	run_upgrade bad-path
+	assert_nonzero "invalid toplevel fails" "$status"
+	assert_empty "invalid toplevel fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
 
-reset_case
-export FAKE_INCUS_FAIL=copy
-run_upgrade media-arr
-assert_nonzero "cache failure exits nonzero" "$status"
-assert_eq "cache failure stops before profile set and switch" "$copy_cmd" "$(cat "$FAKE_INCUS_LOG")"
-assert_contains "cache failure message" "cache copy failed" "$output"
+	reset_case
+	run_upgrade media-arr
+	assert_eq "valid workload exits zero" "0" "$status"
+	assert_contains "metadata is evaluated as one attrset" "#workloadMetadata" "$(cat "$FAKE_NIX_LOG")"
+	assert_contains "configurations are evaluated as one attrset" "#incusConfigurations" "$(cat "$FAKE_NIX_LOG")"
+	assert_contains "toplevel evaluation enables IFD" "allow-import-from-derivation true" "$(cat "$FAKE_NIX_LOG")"
+	assert_contains "remote and project resolve from workloadMetadata" "exec|--project|arr|tiny1:media-arr|--|" "$(cat "$FAKE_INCUS_LOG")"
+	assert_contains "toplevel resolves from incusConfigurations" "$toplevel" "$(cat "$FAKE_INCUS_LOG")"
 
-reset_case
-export FAKE_INCUS_FAIL=profile
-run_upgrade media-arr
-assert_nonzero "profile-set failure exits nonzero" "$status"
-assert_eq "profile-set failure stops before switch" "$(printf '%s\n%s' "$copy_cmd" "$profile_cmd")" "$(cat "$FAKE_INCUS_LOG")"
-assert_contains "profile-set failure message" "profile set failed" "$output"
+	reset_case
+	run_upgrade media-arr
+	assert_eq "activation, verification, and health commands and order" "$(printf '%s\n%s\n%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd" "$current_cmd" "$health_cmd")" "$(cat "$FAKE_INCUS_LOG")"
 
-reset_case
-export FAKE_INCUS_FAIL=switch
-run_upgrade media-arr
-assert_nonzero "switch failure exits nonzero" "$status"
-assert_eq "switch failure runs activation exactly once" "$(printf '%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd")" "$(cat "$FAKE_INCUS_LOG")"
-assert_not_contains "switch failure does not run healthcheck" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
-assert_contains "switch failure message" "switch failed" "$output"
+	reset_case
+	export FAKE_INCUS_FAIL=copy
+	run_upgrade media-arr
+	assert_nonzero "cache failure exits nonzero" "$status"
+	assert_eq "cache failure stops before profile set and switch" "$copy_cmd" "$(cat "$FAKE_INCUS_LOG")"
+	assert_contains "cache failure message" "cache copy failed" "$output"
 
-reset_case
-export FAKE_INCUS_FAIL=transport
-run_upgrade media-arr
-assert_nonzero "transport failure exits nonzero" "$status"
-assert_eq "transport failure runs activation exactly once" "$(printf '%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd")" "$(cat "$FAKE_INCUS_LOG")"
-assert_not_contains "transport failure does not run healthcheck" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
-assert_contains "transport failure asks operator to inspect the guest" "inspect the guest" "$output"
+	reset_case
+	export FAKE_INCUS_FAIL=profile
+	run_upgrade media-arr
+	assert_nonzero "profile-set failure exits nonzero" "$status"
+	assert_eq "profile-set failure stops before switch" "$(printf '%s\n%s' "$copy_cmd" "$profile_cmd")" "$(cat "$FAKE_INCUS_LOG")"
+	assert_contains "profile-set failure message" "profile set failed" "$output"
 
-reset_case
-export UPGRADE_CACHE_URL="http://cache.example:5000"
-run_upgrade media-arr
-assert_eq "cache URL override exits zero" "0" "$status"
-assert_contains "cache URL override reaches copy" "copy|--from|http://cache.example:5000|$toplevel" "$(cat "$FAKE_INCUS_LOG")"
+	reset_case
+	export FAKE_INCUS_FAIL=switch
+	run_upgrade media-arr
+	assert_nonzero "switch failure exits nonzero" "$status"
+	assert_eq "switch failure runs activation exactly once" "$(printf '%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd")" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "switch failure does not verify current system" "readlink" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "switch failure does not run healthcheck" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
+	assert_contains "switch failure message" "switch failed" "$output"
+
+	reset_case
+	export FAKE_INCUS_FAIL=transport
+	run_upgrade media-arr
+	assert_nonzero "transport failure exits nonzero" "$status"
+	assert_eq "transport failure runs activation exactly once" "$(printf '%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd")" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "transport failure does not verify current system" "readlink" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "transport failure does not run healthcheck" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
+	assert_contains "transport failure asks operator to inspect the guest" "inspect the guest" "$output"
+
+	reset_case
+	export UPGRADE_CACHE_URL="http://cache.example:5000"
+	run_upgrade media-arr
+	assert_eq "cache URL override exits zero" "0" "$status"
+	assert_contains "cache URL override reaches copy" "copy|--from|http://cache.example:5000|$toplevel" "$(cat "$FAKE_INCUS_LOG")"
+}
+
+run_health_suite() {
+	reset_case
+	export FAKE_CURRENT_SYSTEM="$old_toplevel"
+	run_upgrade media-arr
+	assert_nonzero "current-system mismatch exits nonzero" "$status"
+	assert_contains "current-system mismatch reports expected and actual" "current system mismatch" "$output"
+	assert_contains "current-system mismatch reports actual path" "$old_toplevel" "$output"
+	assert_contains "current-system mismatch checks after switch" "$current_cmd" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "current-system mismatch stops before health" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "current-system mismatch does not print live line" "$live_line" "$output"
+
+	reset_case
+	run_upgrade media-arr
+	assert_eq "healthcheck success exits zero" "0" "$status"
+	assert_eq "healthcheck success prints live line once" "$live_line" "$output"
+	assert_eq "healthcheck runs directly through incus exec" "$health_cmd" "$(grep healthcheck "$FAKE_INCUS_LOG")"
+
+	reset_case
+	export UPGRADE_HEALTH_TIMEOUT=1 UPGRADE_POLL_INTERVAL=0.1
+	export FAKE_HEALTH_MODE=fail-once FAKE_HEALTH_EXIT=7
+	run_upgrade media-arr
+	assert_eq "transient health failure recovers" "0" "$status"
+	assert_eq "transient health failure prints live line once" "$live_line" "$output"
+	assert_eq "transient health failure polls twice" "2" "$(count_incus '/run/current-system/sw/bin/healthcheck')"
+	assert_eq "transient health failure runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
+	assert_eq "transient health failure runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
+
+	reset_case
+	export UPGRADE_HEALTH_TIMEOUT=1 UPGRADE_POLL_INTERVAL=0.1
+	export FAKE_HEALTH_MODE=fail FAKE_HEALTH_EXIT=7 FAKE_HEALTH_OUTPUT="probe not ready"
+	run_upgrade_timed media-arr
+	assert_nonzero "persistent health failure exits nonzero" "$status"
+	assert_at_least "persistent health failure waits for deadline" 900000000 "$elapsed_ns"
+	assert_contains "persistent health failure reports last status" "exit 7" "$output"
+	health_calls="$(count_incus '/run/current-system/sw/bin/healthcheck')"
+	assert_contains "persistent health failure reports last captured output" "probe not ready attempt $health_calls" "$output"
+	assert_not_contains "persistent health failure does not print live line" "$live_line" "$output"
+	assert_at_least "persistent health failure polls repeatedly" 2 "$health_calls"
+	assert_eq "persistent health failure runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
+	assert_eq "persistent health failure runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
+
+	reset_case
+	export UPGRADE_HEALTH_TIMEOUT=1 UPGRADE_POLL_INTERVAL=0.1
+	export FAKE_HEALTH_MODE=fail FAKE_HEALTH_EXIT=127 FAKE_HEALTH_OUTPUT="healthcheck missing"
+	run_upgrade_timed media-arr
+	assert_nonzero "missing healthcheck exits nonzero" "$status"
+	assert_at_least "missing healthcheck fails after deadline" 900000000 "$elapsed_ns"
+	assert_contains "missing healthcheck reports exit 127" "exit 127" "$output"
+	health_calls="$(count_incus '/run/current-system/sw/bin/healthcheck')"
+	assert_contains "missing healthcheck reports last captured output" "healthcheck missing attempt $health_calls" "$output"
+	assert_not_contains "missing healthcheck does not print live line" "$live_line" "$output"
+	assert_at_least "missing healthcheck polls until deadline" 2 "$health_calls"
+	assert_eq "missing healthcheck runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
+	assert_eq "missing healthcheck runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
+
+	reset_case
+	export UPGRADE_HEALTH_TIMEOUT=1 UPGRADE_POLL_INTERVAL=0.1 UPGRADE_HEALTH_CALL_TIMEOUT=0.2
+	export FAKE_HEALTH_MODE=hang-once
+	run_upgrade_timed media-arr
+	assert_eq "health call timeout is retried and succeeds" "0" "$status"
+	assert_eq "health call timeout success prints live line once" "$live_line" "$output"
+	assert_eq "health call timeout is retried once" "2" "$(count_incus '/run/current-system/sw/bin/healthcheck')"
+	assert_less_than "health call timeout does not wait for hung call" 2000000000 "$elapsed_ns"
+	assert_eq "health call timeout runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
+	assert_eq "health call timeout runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
+
+	reset_case
+	export FAKE_INCUS_FAIL=switch
+	run_upgrade media-arr
+	assert_nonzero "switch failure stops before verification and health" "$status"
+	assert_eq "switch failure leaves no state-changing or probe commands" "$(printf '%s\n%s\n%s' "$copy_cmd" "$profile_cmd" "$switch_cmd")" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "switch failure never verifies current system" "readlink" "$(cat "$FAKE_INCUS_LOG")"
+	assert_not_contains "switch failure never polls healthcheck" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
+}
+
+if [ "$suite" = all ] || [ "$suite" = activation ]; then
+	run_activation_suite
+fi
+if [ "$suite" = all ] || [ "$suite" = health ]; then
+	run_health_suite
+fi
 
 if [ "$fail" -ne 0 ]; then
 	echo "upgrade tests failed: $fail failed, $pass passed" >&2
