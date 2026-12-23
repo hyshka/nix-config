@@ -1,6 +1,7 @@
 {
   nixosImages.caddy = {
     configuration = ./configuration.nix;
+    critical = true;
     ports = [
       { port = 80; }
       { port = 443; }

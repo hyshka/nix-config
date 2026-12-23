@@ -357,11 +357,18 @@ let
     inherit message;
   }) allViolations;
 
+  upgradeTiers = import ./upgrade-tiers.nix {
+    workloads = lib.mapAttrs (_: c: {
+      inherit (c) critical hold;
+    }) config.nixosImages;
+  };
+
   checkedMeta = lib.asserts.checkAssertWarn unitAssertions [ ] {
     incusUnits = units;
     inherit exposedPorts;
     inherit workloadMetadata;
     inherit incusBaseImageResources;
+    inherit upgradeTiers;
   };
 
   portDeclarations =
@@ -482,6 +489,14 @@ in
             description = "Host firewall ports for services this workload publishes.";
             type = lib.types.listOf portType;
             default = [ ];
+          };
+          critical = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+          hold = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
           };
         };
       }

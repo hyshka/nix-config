@@ -273,7 +273,7 @@
       inherit incusConfigurations;
       inherit incusBaseImages;
       inherit incusBaseSmoke;
-      inherit (infra) workloadMetadata incusBaseImageResources;
+      inherit (infra) workloadMetadata incusBaseImageResources upgradeTiers;
 
       # Reusable modules you might want to export
       # These are usually stuff you would upstream
@@ -406,6 +406,7 @@
             inherit lib pkgs;
             module = ./modules/nixos/healthcheck.nix;
           };
+          upgrade-tiers = import ./tests/upgrade-tiers.nix { inherit lib pkgs; };
         }
       );
 

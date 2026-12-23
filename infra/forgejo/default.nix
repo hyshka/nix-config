@@ -3,6 +3,7 @@
 
   nixosImages.forgejo = {
     configuration = ./configuration.nix;
+    critical = true;
     ports = [ { port = 2222; } ];
   };
 
