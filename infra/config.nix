@@ -461,7 +461,7 @@ in
         options = {
           configuration = lib.mkOption {
             type = lib.types.deferredModule;
-            description = "NixOS module for this image. Can be a path or an inline module.";
+            description = "NixOS module for this workload. Can be a path or an inline module.";
           };
           kind = lib.mkOption {
             type = lib.types.enum [

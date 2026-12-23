@@ -726,8 +726,9 @@ These are acceptance tests for the closure path.
    toplevel.
 3. Cache: `file://` with `?compression=zstd`, signed, and GC'd on `tiny1`.
    Run `nix copy` from both hosts.
-4. Tofu: base alias plus `ignore_changes`, no per-workload `incus_image`. A
-   closure change produces an empty plan.
+4. Tofu: generated NixOS instances use the base alias plus `ignore_changes` and
+   OCI instances keep tofu-managed digests without `ignore_changes`, with no
+   per-workload `incus_image`. A closure change produces an empty plan.
 5. PR gate: `nix eval` and `validate` without building a closure.
 6. `conformance`: `/run/current-system` equals the expected toplevel.
 7. Recovery and rollback drills on one leaf, then one stateful service.
