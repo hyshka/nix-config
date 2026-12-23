@@ -564,6 +564,23 @@
             meta.description = "Build and publish workload closures";
             program = "${publish}/bin/publish";
           };
+          upgrade = {
+            type = "app";
+            meta.description = "Copy and switch a workload to its evaluated closure";
+            program = "${
+              pkgs.writeShellApplication {
+                name = "upgrade";
+                runtimeInputs = with pkgs; [
+                  bash
+                  coreutils
+                  incus
+                  jq
+                  nix
+                ];
+                text = builtins.readFile ./scripts/upgrade.sh;
+              }
+            }/bin/upgrade";
+          };
           eval = {
             type = "app";
             meta.description = "Evaluate every host, home, and image unit";
