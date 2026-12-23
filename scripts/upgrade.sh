@@ -72,47 +72,56 @@ ns_to_seconds() {
 	printf '%d.%09d\n' $(($1 / 1000000000)) $(($1 % 1000000000))
 }
 
-if incus_exec /run/current-system/sw/bin/nix \
-	--extra-experimental-features nix-command \
-	--option narinfo-cache-negative-ttl 0 \
-	copy --from "$cache_url" "$toplevel"; then
-	:
-else
-	status=$?
-	echo "upgrade: cache copy failed for $name (exit $status)" >&2
-	exit 1
-fi
-
-if incus_exec /run/current-system/sw/bin/nix-env --profile /nix/var/nix/profiles/system --set "$toplevel"; then
-	:
-else
-	status=$?
-	echo "upgrade: profile set failed for $name (exit $status)" >&2
-	exit 1
-fi
-
-if incus_exec "$toplevel/bin/switch-to-configuration" switch; then
-	:
-else
-	status=$?
-	if [ "$status" -eq 255 ]; then
-		echo "upgrade: switch transport failed for $name (exit 255); inspect the guest before retrying" >&2
-	else
-		echo "upgrade: switch failed for $name (exit $status); inspect the guest" >&2
+already_live=0
+if initial_current="$(incus_exec readlink -f /run/current-system)"; then
+	if [ "$initial_current" = "$toplevel" ]; then
+		already_live=1
 	fi
-	exit 1
 fi
 
-if current_system="$(incus_exec readlink -f /run/current-system)"; then
-	:
-else
-	status=$?
-	echo "upgrade: current-system check failed for $name (exit $status)" >&2
-	exit 1
-fi
-if [ "$current_system" != "$toplevel" ]; then
-	echo "upgrade: current system mismatch for $name: expected $toplevel, got ${current_system:-<empty>}" >&2
-	exit 1
+if [ "$already_live" -eq 0 ]; then
+	if incus_exec /run/current-system/sw/bin/nix \
+		--extra-experimental-features nix-command \
+		--option narinfo-cache-negative-ttl 0 \
+		copy --from "$cache_url" "$toplevel"; then
+		:
+	else
+		status=$?
+		echo "upgrade: cache copy failed for $name (exit $status)" >&2
+		exit 1
+	fi
+
+	if incus_exec /run/current-system/sw/bin/nix-env --profile /nix/var/nix/profiles/system --set "$toplevel"; then
+		:
+	else
+		status=$?
+		echo "upgrade: profile set failed for $name (exit $status)" >&2
+		exit 1
+	fi
+
+	if incus_exec "$toplevel/bin/switch-to-configuration" switch; then
+		:
+	else
+		status=$?
+		if [ "$status" -eq 255 ]; then
+			echo "upgrade: switch transport failed for $name (exit 255); inspect the guest before retrying" >&2
+		else
+			echo "upgrade: switch failed for $name (exit $status); inspect the guest" >&2
+		fi
+		exit 1
+	fi
+
+	if current_system="$(incus_exec readlink -f /run/current-system)"; then
+		:
+	else
+		status=$?
+		echo "upgrade: current-system check failed for $name (exit $status)" >&2
+		exit 1
+	fi
+	if [ "$current_system" != "$toplevel" ]; then
+		echo "upgrade: current system mismatch for $name: expected $toplevel, got ${current_system:-<empty>}" >&2
+		exit 1
+	fi
 fi
 
 health_timeout_ns="$(seconds_to_ns "$health_timeout")"
