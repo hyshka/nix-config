@@ -111,6 +111,26 @@ The host imports that module.
   workloads read the same tree. Bulk media stays on the bind for now.
   Moving it into a volume is an open option, not a settled decision.
 
+### Calibre user database
+
+`calibre-users.sqlite` is a sops binary secret. To regenerate it after a user
+change or password reset:
+
+1. Run `calibre-server` with auth disabled.
+
+2. Create or update the users database:
+
+   ```bash
+   calibre-server --userdb ./calibre-users.sqlite --manage-users
+   ```
+
+3. Encrypt the database:
+
+   ```bash
+   sops -e ./calibre-users.sqlite \
+     > workloads/calibre/secrets/calibre-users.sqlite
+   ```
+
 Networks, pools, profiles, and restricted-project settings belong to the
 host's `virtualisation.incus.preseed`, not to OpenTofu.
 
