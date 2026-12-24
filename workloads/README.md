@@ -186,9 +186,9 @@ them. Removing their last consumer also requires removing the shared volume's
 module, such as `workloads/oci-tools/`, in the same change; evaluation rejects the
 orphaned volume until then.
 
-Run `nix run .#eval`, then `nix run .#apply`; the apply drops the removed
-instance and its volumes. Do not run `nix run .#destroy` or delete guards
-separately.
+Run `nix run .#eval`, then `nix run .#workloads -- apply`; the apply drops the
+removed instance and its volumes. Do not run `nix run .#workloads -- destroy`
+or delete guards separately.
 
 Evaluation rejects any `incus_storage_volume` missing
 `lifecycle.prevent_destroy = true` or not attached to an `incus_instance`, so a

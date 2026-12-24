@@ -40,9 +40,9 @@ jobs:
           # Forgejo reports the base branch as ref_name on pull_request events,
           # so the event name is what tells a PR run apart from a main run.
           if [ "${{ forgejo.event_name }}" = pull_request ]; then
-            nix run .#plan
+            nix run .#workloads -- plan -refresh=false
           else
-            nix run .#apply
+            nix run .#workloads -- apply
           fi
   publish:
     name: Publish

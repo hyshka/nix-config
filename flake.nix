@@ -236,14 +236,16 @@
         }
       );
 
+      tofuRoots = {
+        workloads = {
+          config = terraformConfiguration;
+          varFile = tofuVarsFile;
+          description = "OpenTofu root for Incus workloads (CI-managed)";
+        };
+      };
+
       mkTofuApp =
-        {
-          pkgs,
-          name,
-          cmd,
-          varFile ? null,
-          description ? "Run OpenTofu ${cmd} against the Incus workload infrastructure",
-        }:
+        pkgs: name: root:
         let
           app = pkgs.writeShellApplication {
             inherit name;
@@ -252,19 +254,19 @@
               opentofu
             ];
             text = ''
-              export TOFU_CONFIG=${lib.escapeShellArg (toString terraformConfiguration)}
-              export TOFU_CMD=${lib.escapeShellArg cmd}
+              export TOFU_ROOT=${lib.escapeShellArg name}
+              export TOFU_CONFIG=${lib.escapeShellArg (toString root.config)}
               unset TOFU_VAR_FILE
             ''
-            + lib.optionalString (varFile != null) ''
-              export TOFU_VAR_FILE=${lib.escapeShellArg (toString varFile)}
+            + lib.optionalString ((root.varFile or null) != null) ''
+              export TOFU_VAR_FILE=${lib.escapeShellArg (toString root.varFile)}
             ''
             + builtins.readFile ./scripts/tofu.sh;
           };
         in
         {
           type = "app";
-          meta.description = description;
+          meta.description = root.description;
           program = "${app}/bin/${name}";
         };
     in
@@ -483,49 +485,11 @@
             ];
             text = builtins.readFile ./scripts/upgrade-tier.sh;
           };
+          rootApps = lib.mapAttrs (name: root: mkTofuApp pkgs name root) tofuRoots;
         in
-        {
-          plan = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "plan";
-            cmd = "plan";
-            varFile = tofuVarsFile;
-          };
-          apply = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "apply";
-            cmd = "apply";
-            varFile = tofuVarsFile;
-          };
-          destroy = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "destroy";
-            cmd = "destroy";
-            varFile = tofuVarsFile;
-          };
-          validate = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "validate";
-            cmd = "validate";
-          };
-          force-unlock = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "force-unlock";
-            cmd = "force-unlock";
-          };
-          import = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "import";
-            cmd = "import";
-            varFile = tofuVarsFile;
-          };
-          default = mkTofuApp {
-            pkgs = nixpkgs.legacyPackages.${system};
-            name = "plan";
-            cmd = "plan";
-            varFile = tofuVarsFile;
-            description = "Alias for the plan app";
-          };
+        rootApps
+        // {
+          default = rootApps.workloads;
           cache-pins = {
             type = "app";
             meta.description = "Rotate closure cache retention pins";

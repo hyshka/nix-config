@@ -8,7 +8,7 @@ in Incus containers and VMs. Secrets are sops-nix.
 ```bash
 nix run .#lint      # prek: treefmt, hygiene, secrets, tags, comments, shebangs
 nix run .#eval      # evaluate every host, home, and workload unit; fail on warnings
-nix run .#validate  # tofu validate; no credentials, no build
+nix run .#workloads -- validate  # tofu validate; no credentials, no build
 ```
 
 A change is done when `lint` and `eval` pass, plus `validate` for `workloads/`.

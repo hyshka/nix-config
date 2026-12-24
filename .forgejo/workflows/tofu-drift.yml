@@ -32,4 +32,4 @@ jobs:
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
 
           # exit 2 means the plan is non-empty, which fails the job
-          nix run .#plan -- -detailed-exitcode
+          nix run .#workloads -- plan -detailed-exitcode
