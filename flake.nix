@@ -300,8 +300,14 @@
         default = import ./shell.nix { pkgs = nixpkgs.legacyPackages.${system}; };
         ci = nixpkgs.legacyPackages.${system}.mkShellNoCC {
           packages = with nixpkgs.legacyPackages.${system}; [
+            bash
+            coreutils
+            diffutils
+            findutils
+            gawk
             git
             gnugrep
+            gnused
             jq
             opentofu
             prek

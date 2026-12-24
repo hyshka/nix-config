@@ -507,8 +507,9 @@ activation tiers in order on every push to `main` and on `workflow_dispatch`
 from `main`; a dispatch from a non-main ref runs no jobs. There is no paths
 filter: every main merge, including docs-only merges, runs the whole chain.
 Pull request runs opt in with the `tofu-plan` label and plan only, never
-publish or upgrade. `tofu-validate` runs `tofu validate` and `nix eval` on
-every pull request. It is credentialless and cheap.
+publish or upgrade. `tofu-validate` runs lint, shell tests, `tofu validate`,
+`nix eval`, `nix flake check --no-build`, and explicit checks on every pull
+request. It is credentialless and cheap.
 
 ### Concurrency
 
