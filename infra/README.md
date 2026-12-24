@@ -161,7 +161,10 @@ The upgrade script tests run locally with `bash scripts/test-upgrade.sh`.
 Remove `infra/<name>/` and every reference to it in one change. Deleting the
 module removes its `incus_instance`, the volumes declared there, and their
 `lifecycle.prevent_destroy` guards together. Shared volumes declared in their
-own module, such as `oci-tools-sops`, stay.
+own module, such as `oci-tools-sops`, stay while another workload consumes
+them. Removing their last consumer also requires removing the shared volume's
+module, such as `infra/oci-tools/`, in the same change; evaluation rejects the
+orphaned volume until then.
 
 Run `nix run .#eval`, then `nix run .#apply`; the apply drops the removed
 instance and its volumes. Do not run `nix run .#destroy` or delete guards
