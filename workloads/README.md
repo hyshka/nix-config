@@ -134,6 +134,11 @@ change or password reset:
 Networks, pools, profiles, and restricted-project settings belong to the
 host's `virtualisation.incus.preseed`, not to OpenTofu.
 
+Starship's live `default` storage pool is `btrfs` image-backed, while its
+preseed declares a `dir` pool. Preseed overwrites existing entities on every
+boot, so migrate or replace the existing `default` pool before deploying
+starship with this preseed entry, and verify the pool on deploy.
+
 ## VMs
 
 - Set `config."security.secureboot" = "false"`. The images carry an

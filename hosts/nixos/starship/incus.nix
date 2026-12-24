@@ -71,6 +71,15 @@
         }
       ];
 
+      storage_pools = [
+        {
+          name = "default";
+          driver = "dir";
+          description = "SSD-backed storage for databases and container state";
+          config.source = "/var/lib/incus/storage-pools/default";
+        }
+      ];
+
       profiles = [
         {
           name = "default";
