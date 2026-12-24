@@ -34,7 +34,7 @@ plan | destroy)
 	extraArgs=(-lock-timeout=5m)
 	;;
 apply)
-	extraArgs=(-auto-approve -lock-timeout=5m -parallelism=3)
+	extraArgs=(-auto-approve -lock-timeout=5m)
 	;;
 esac
 
