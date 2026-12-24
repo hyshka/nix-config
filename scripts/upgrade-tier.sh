@@ -21,5 +21,5 @@ fi
 
 while IFS= read -r name; do
 	[ -n "$name" ] || continue
-	upgrade "$name"
+	upgrade "$name" </dev/null
 done <<<"$names"

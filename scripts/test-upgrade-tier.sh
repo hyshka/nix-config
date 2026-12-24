@@ -40,6 +40,7 @@ if [ "$#" -ne 1 ]; then
 	exit 2
 fi
 name="$1"
+cat >/dev/null
 printf '%s\n' "$name" >>"$FAKE_UPGRADE_LOG"
 if [ "$name" = "${FAKE_UPGRADE_FAIL:-}" ]; then
 	exit "${FAKE_UPGRADE_FAIL_EXIT:-1}"
