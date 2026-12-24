@@ -4,12 +4,15 @@
   pkgs,
   ...
 }:
+let
+  platform = import ../../platform.nix;
+in
 {
   system.stateVersion = lib.mkForce "26.05";
 
   # Create mediacenter group matching host GID for storage access
   users.groups.mediacenter = {
-    gid = 13000;
+    gid = platform.ids.mediaGid;
   };
 
   # Sonarr - TV series management

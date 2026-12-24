@@ -1,3 +1,6 @@
+let
+  platform = import ../../platform.nix;
+in
 {
   workloadRoutes.pinchflat.pinchflat.port = 8945;
 
@@ -13,9 +16,9 @@
       "incus_storage_volume.oci-tools-sops"
     ];
     config = {
-      "raw.idmap" = "gid 13000 13000";
+      "raw.idmap" = "gid ${toString platform.ids.mediaGid} ${toString platform.ids.mediaGid}";
       "oci.uid" = "998";
-      "oci.gid" = "13000";
+      "oci.gid" = toString platform.ids.mediaGid;
       "oci.entrypoint" = "/tools/sops exec-env /persist/etc/sops/pinchflat.yaml /app/bin/docker_start";
       "environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
       "environment.ENABLE_PROMETHEUS" = "true";
@@ -81,7 +84,7 @@
     remote = "tiny1";
     config."security.shifted" = "true";
     config."initial.uid" = "998";
-    config."initial.gid" = "13000";
+    config."initial.gid" = toString platform.ids.mediaGid;
     config."initial.mode" = "0750";
     lifecycle.prevent_destroy = true;
   };

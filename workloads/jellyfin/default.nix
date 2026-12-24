@@ -1,3 +1,6 @@
+let
+  platform = import ../../platform.nix;
+in
 {
   workloadRoutes.jellyfin.jellyfin.port = 8096;
 
@@ -8,7 +11,7 @@
 
   resource.incus_instance.jellyfin = {
     depends_on = [ "incus_storage_volume.jellyfin-persist" ];
-    config."raw.idmap" = "gid 13000 13000";
+    config."raw.idmap" = "gid ${toString platform.ids.mediaGid} ${toString platform.ids.mediaGid}";
     device = [
       {
         name = "persist";

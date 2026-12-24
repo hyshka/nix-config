@@ -422,6 +422,14 @@
           };
           upgrade-tiers = import ./tests/upgrade-tiers.nix { inherit lib pkgs; };
           platform = import ./tests/platform.nix { inherit lib pkgs; };
+          identity-allowlists = import ./tests/identity-allowlists.nix {
+            inherit
+              lib
+              pkgs
+              inputs
+              terranix
+              ;
+          };
         }
       );
 

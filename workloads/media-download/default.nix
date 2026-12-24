@@ -1,3 +1,6 @@
+let
+  platform = import ../../platform.nix;
+in
 {
   workloadRoutes.media-download = {
     qbittorrent.port = 8080;
@@ -10,7 +13,7 @@
 
   resource.incus_instance.media-download = {
     depends_on = [ "incus_storage_volume.media-download-persist" ];
-    config."raw.idmap" = "gid 13000 13000";
+    config."raw.idmap" = "gid ${toString platform.ids.mediaGid} ${toString platform.ids.mediaGid}";
     device = [
       {
         name = "persist";

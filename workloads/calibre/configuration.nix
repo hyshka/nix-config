@@ -5,6 +5,7 @@
   ...
 }:
 let
+  platform = import ../../platform.nix;
   library = "/mnt/books";
 in
 {
@@ -17,7 +18,7 @@ in
   # is what grants access, ownership is irrelevant.
 
   users.users.calibre-server.isSystemUser = true;
-  users.groups.mediacenter.gid = 13000;
+  users.groups.mediacenter.gid = platform.ids.mediaGid;
 
   sops.secrets."calibre-users.sqlite" = {
     sopsFile = ./secrets/calibre-users.sqlite;

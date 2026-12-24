@@ -53,6 +53,15 @@ ranges. Each `listen` port and protocol must be declared in the workload's
 `ports`; `workloads/config.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed endpoints, and undeclared listen ports.
 
+`workloads/config.nix` also validates workload identities. Every `raw.idmap`
+entry (`uid`, `gid`, `both`) must map host ids allowed by the project's
+`restricted.idmap.uid`/`restricted.idmap.gid` preseed values, stay inside root's
+`subUidRanges`/`subGidRanges`, avoid host and container id `0`, and match the
+workload's pinned mappings. tiny1's ranges and project allowlists live in
+`hosts/nixos/tiny1/incus-ids.nix` and feed both host preseed and this check.
+Container `oci.uid`/`oci.gid` and volume `initial.uid`/`initial.gid` are checked
+against per-workload allowed values when set, not host subuid ranges.
+
 Each workload declares its HTTP ingress in `workloadRoutes.<name>`, mapping
 a DNS label under `home.hyshka.com` to the HTTP port the workload listens on
 inside the local Incus bridge. Routes belong in the workload module, not in

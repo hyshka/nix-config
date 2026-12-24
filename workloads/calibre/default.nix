@@ -1,3 +1,6 @@
+let
+  platform = import ../../platform.nix;
+in
 {
   workloadRoutes.calibre.library.port = 8083;
 
@@ -7,7 +10,7 @@
 
   resource.incus_instance.calibre = {
     depends_on = [ "incus_storage_volume.calibre-persist" ];
-    config."raw.idmap" = "gid 13000 13000";
+    config."raw.idmap" = "gid ${toString platform.ids.mediaGid} ${toString platform.ids.mediaGid}";
     device = [
       {
         name = "persist";

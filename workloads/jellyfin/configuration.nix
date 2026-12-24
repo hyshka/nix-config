@@ -4,10 +4,13 @@
   pkgs,
   ...
 }:
+let
+  platform = import ../../platform.nix;
+in
 {
   # Create mediacenter group matching host GID for storage access
   users.groups.mediacenter = {
-    gid = 13000;
+    gid = platform.ids.mediaGid;
   };
 
   services.jellyfin = {

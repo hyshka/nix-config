@@ -6,6 +6,7 @@
 }:
 let
   platform = import ../../../../platform.nix;
+  incusIds = import ../incus-ids.nix;
   hostFacts = platform.hosts.tiny1;
   inherit (hostFacts) bridge;
 in
@@ -38,8 +39,8 @@ in
             "features.networks" = "false"; # share the default project's networks
 
             "restricted.containers.nesting" = "allow";
-            "restricted.idmap.uid" = "274,275,997,998,999,61654";
-            "restricted.idmap.gid" = "13000";
+            "restricted.idmap.uid" = incusIds.idmapAllowlists.lab-default.uid;
+            "restricted.idmap.gid" = incusIds.idmapAllowlists.lab-default.gid;
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/mnt/storage/mediacenter,/mnt/storage/hyshka";
             "restricted.devices.proxy" = "allow"; # instance: forgejo's ssh proxy
@@ -55,8 +56,8 @@ in
             "features.networks" = "false";
 
             "restricted.containers.nesting" = "block";
-            "restricted.idmap.uid" = "999";
-            "restricted.idmap.gid" = "13000,999";
+            "restricted.idmap.uid" = incusIds.idmapAllowlists.lab-gpu.uid;
+            "restricted.idmap.gid" = incusIds.idmapAllowlists.lab-gpu.gid;
             "restricted.devices.disk" = "allow";
             "restricted.devices.disk.paths" = "/mnt/storage/mediacenter,/mnt/storage/immich";
             "restricted.devices.gpu" = "allow";
@@ -135,54 +136,7 @@ in
   networking.firewall.trustedInterfaces = [ bridge.name ];
 
   users.users.root = {
-    subUidRanges = [
-      # hyshka user
-      {
-        count = 1;
-        startUid = 1000;
-      }
-      # media-arr container
-      {
-        startUid = 274;
-        count = 1;
-      }
-      {
-        startUid = 275;
-        count = 1;
-      }
-      {
-        startUid = 997;
-        count = 1;
-      }
-      {
-        startUid = 998;
-        count = 1;
-      }
-      {
-        startUid = 61654;
-        count = 1;
-      }
-      {
-        startUid = 999;
-        count = 1;
-      }
-    ];
-    subGidRanges = [
-      # users group
-      {
-        count = 1;
-        startGid = 100;
-      }
-      # mediacenter group
-      {
-        count = 1;
-        startGid = 13000;
-      }
-      {
-        count = 1;
-        startGid = 999;
-      }
-    ];
+    inherit (incusIds) subUidRanges subGidRanges;
   };
 
   # Temp fix for "Failed getting os.UserHomeDir(): $HOME is not defined"

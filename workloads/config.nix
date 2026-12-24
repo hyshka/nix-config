@@ -16,6 +16,7 @@ let
 
   hostRegistry = import ../hosts/registry.nix;
   platform = import ../platform.nix;
+  tiny1IncusIds = import ../hosts/nixos/tiny1/incus-ids.nix;
   incusRemotes = lib.filterAttrs (_: host: host.incusRemote != null) hostRegistry;
 
   folders = lib.attrNames (
@@ -419,6 +420,372 @@ let
     ) "incus_storage_volume.${key} is not attached to any incus_instance; remove it with its workload"
   ) (builtins.attrNames storageVolumes);
 
+  identityMediaGid = platform.ids.mediaGid;
+
+  workloadIdmapAllowlists = {
+    media-arr = [
+      "uid 274 274"
+      "uid 275 275"
+      "uid 997 997"
+      "uid 998 998"
+      "uid 61654 61654"
+      "gid ${toString identityMediaGid} ${toString identityMediaGid}"
+    ];
+    calibre = [ "gid ${toString identityMediaGid} ${toString identityMediaGid}" ];
+    media-download = [ "gid ${toString identityMediaGid} ${toString identityMediaGid}" ];
+    jellyfin = [ "gid ${toString identityMediaGid} ${toString identityMediaGid}" ];
+    bindery = [
+      "uid 999 999"
+      "gid ${toString identityMediaGid} ${toString identityMediaGid}"
+    ];
+    pinchflat = [ "gid ${toString identityMediaGid} ${toString identityMediaGid}" ];
+    immich = [ "both 999 999" ];
+  };
+
+  workloadAccountIds = {
+    bindery = {
+      ociUid = [ 999 ];
+      ociGid = [ identityMediaGid ];
+      initialUid = [ 999 ];
+      initialGid = [ identityMediaGid ];
+    };
+    pinchflat = {
+      ociUid = [ 998 ];
+      ociGid = [ identityMediaGid ];
+      initialUid = [ 998 ];
+      initialGid = [ identityMediaGid ];
+    };
+    immich-kiosk = {
+      ociUid = [ 65532 ];
+      ociGid = [ 65532 ];
+    };
+  };
+
+  hostIdmapPolicies = {
+    tiny1 = {
+      allowlists = tiny1IncusIds.idmapAllowlists;
+      subUidRanges = map (r: {
+        first = r.startUid;
+        last = r.startUid + r.count - 1;
+      }) tiny1IncusIds.subUidRanges;
+      subGidRanges = map (r: {
+        first = r.startGid;
+        last = r.startGid + r.count - 1;
+      }) tiny1IncusIds.subGidRanges;
+    };
+  };
+
+  parseIdentityDecimal =
+    s:
+    if builtins.isInt s then
+      if s >= 0 then s else null
+    else if builtins.isString s then
+      let
+        m = builtins.match "0*([0-9]+)" s;
+      in
+      if m == null then null else builtins.fromJSON (builtins.head m)
+    else
+      null;
+
+  parseIdentityRange =
+    s:
+    if !builtins.isString s then
+      null
+    else
+      let
+        single = builtins.match "([0-9]+)" s;
+        pair = builtins.match "([0-9]+)-([0-9]+)" s;
+      in
+      if single != null then
+        let
+          n = parseIdentityDecimal (builtins.head single);
+        in
+        {
+          first = n;
+          last = n;
+          count = 1;
+        }
+      else if pair != null then
+        let
+          a = parseIdentityDecimal (builtins.elemAt pair 0);
+          b = parseIdentityDecimal (builtins.elemAt pair 1);
+        in
+        if a != null && b != null && a <= b then
+          {
+            first = a;
+            last = b;
+            count = b - a + 1;
+          }
+        else
+          null
+      else
+        null;
+
+  parseIdmapAllowlist =
+    text:
+    if !builtins.isString text then
+      null
+    else
+      let
+        tokens = builtins.filter (t: t != "") (map lib.trim (lib.splitString "," text));
+        ranges = map parseIdentityRange tokens;
+      in
+      if builtins.any (r: r == null) ranges then null else ranges;
+
+  parseRawIdmapLine =
+    rawLine:
+    let
+      line = lib.trim rawLine;
+      tokens = lib.splitString " " line;
+      kind = if builtins.length tokens > 0 then builtins.elemAt tokens 0 else "";
+      hostRange =
+        if builtins.length tokens >= 2 then parseIdentityRange (builtins.elemAt tokens 1) else null;
+      nsRange =
+        if builtins.length tokens >= 3 then parseIdentityRange (builtins.elemAt tokens 2) else null;
+    in
+    if line == "" then
+      null
+    else if builtins.length tokens != 3 then
+      {
+        error = "expected 3 fields '<uid|gid|both> <host> <container>'";
+        inherit line;
+      }
+    else if
+      !(builtins.elem kind [
+        "uid"
+        "gid"
+        "both"
+      ])
+    then
+      {
+        error = "type must be uid, gid, or both";
+        inherit line;
+      }
+    else if hostRange == null || nsRange == null then
+      {
+        error = "invalid id or range (expected non-negative N or A-B with A <= B)";
+        inherit line;
+      }
+    else if hostRange.count != nsRange.count then
+      {
+        error = "host and container ranges have different sizes";
+        inherit line;
+      }
+    else
+      {
+        value = {
+          inherit kind line;
+          hostFirst = hostRange.first;
+          hostLast = hostRange.last;
+          containerFirst = nsRange.first;
+          containerLast = nsRange.last;
+        };
+      };
+
+  parseRawIdmap =
+    text:
+    if !builtins.isString text then
+      [
+        {
+          error = "raw.idmap must be a string";
+          line = builtins.toJSON text;
+        }
+      ]
+    else
+      builtins.filter (x: x != null) (map parseRawIdmapLine (lib.splitString "\n" text));
+
+  expandRawIdmapEntry =
+    entry:
+    let
+      base = builtins.removeAttrs entry [
+        "kind"
+        "line"
+      ];
+    in
+    if entry.kind == "both" then
+      [
+        (base // { kind = "uid"; })
+        (base // { kind = "gid"; })
+      ]
+    else
+      [ (base // { inherit (entry) kind; }) ];
+
+  idmapRangeCoveredByAny =
+    inner: ranges: builtins.any (r: inner.first >= r.first && inner.last <= r.last) ranges;
+
+  allowedAccountIdsFor = workload: field: lib.attrByPath [ workload field ] [ ] workloadAccountIds;
+
+  checkNonZeroAllowedNumber =
+    targetLabel: workloadName: fieldLabel: allowed: value:
+    let
+      n = parseIdentityDecimal value;
+    in
+    if n == null then
+      [
+        "identity: ${targetLabel} ${fieldLabel} ${builtins.toJSON value} is not a non-negative integer for workload ${workloadName}"
+      ]
+    else
+      lib.optional (n == 0 || !(builtins.elem n allowed))
+        "identity: ${targetLabel} ${fieldLabel} ${toString n} is not an allowed non-zero value for workload ${workloadName} (allowed: ${lib.concatStringsSep "," (map toString allowed)})";
+
+  instanceIdentityViolations =
+    instanceName: instance:
+    if !builtins.isAttrs instance then
+      [ ]
+    else
+      let
+        instanceConfig = if builtins.isAttrs (instance.config or null) then instance.config else { };
+        target = "incus_instance.${instanceName}";
+        project = if builtins.isString (instance.project or null) then instance.project else "default";
+        remote = if builtins.isString (instance.remote or null) then instance.remote else "tiny1";
+        hostPolicy = lib.attrByPath [ remote ] null hostIdmapPolicies;
+        projectAllowlist =
+          if hostPolicy != null then lib.attrByPath [ "allowlists" project ] null hostPolicy else null;
+
+        uidAllow = if projectAllowlist != null then parseIdmapAllowlist projectAllowlist.uid else null;
+        gidAllow = if projectAllowlist != null then parseIdmapAllowlist projectAllowlist.gid else null;
+
+        allowedIdmapEntries = lib.concatMap (
+          line:
+          lib.concatMap (item: if item ? value then expandRawIdmapEntry item.value else [ ]) (
+            parseRawIdmap line
+          )
+        ) (lib.attrByPath [ instanceName ] [ ] workloadIdmapAllowlists);
+
+        hostRangeText =
+          e:
+          if e.hostFirst == e.hostLast then
+            toString e.hostFirst
+          else
+            "${toString e.hostFirst}-${toString e.hostLast}";
+
+        checkExpanded =
+          entry:
+          lib.concatMap (
+            sub:
+            let
+              isUid = sub.kind == "uid";
+              allowRanges = if isUid then uidAllow else gidAllow;
+              subRanges =
+                if hostPolicy == null then
+                  null
+                else if isUid then
+                  hostPolicy.subUidRanges
+                else
+                  hostPolicy.subGidRanges;
+              allowKey = if isUid then "restricted.idmap.uid" else "restricted.idmap.gid";
+              subKey = if isUid then "subUidRanges" else "subGidRanges";
+              kindLabel = if isUid then "uid" else "gid";
+              subHost = {
+                first = sub.hostFirst;
+                last = sub.hostLast;
+              };
+            in
+            lib.optional (allowRanges != null && !(idmapRangeCoveredByAny subHost allowRanges))
+              "identity: ${target} raw.idmap line \"${entry.line}\" host ${kindLabel} range ${hostRangeText sub} is outside ${allowKey} for project ${project}"
+            ++
+              lib.optional (subRanges != null && !(idmapRangeCoveredByAny subHost subRanges))
+                "identity: ${target} raw.idmap line \"${entry.line}\" host ${kindLabel} range ${hostRangeText sub} is outside root ${subKey}"
+            ++
+              lib.optional (!(builtins.elem sub allowedIdmapEntries))
+                "identity: ${target} raw.idmap line \"${entry.line}\" mapping ${sub.kind} ${hostRangeText sub} -> ${toString sub.containerFirst} is not allowed for workload ${instanceName}"
+          ) (expandRawIdmapEntry entry);
+
+        idmapViolations =
+          if !(builtins.hasAttr "raw.idmap" instanceConfig) then
+            [ ]
+          else
+            let
+              parsed = parseRawIdmap instanceConfig."raw.idmap";
+              itemViolations = lib.concatMap (
+                item:
+                if item ? error then
+                  [ "identity: ${target} raw.idmap invalid line \"${item.line}\": ${item.error}" ]
+                else
+                  lib.optional (
+                    item.value.hostFirst == 0
+                  ) "identity: ${target} raw.idmap line \"${item.value.line}\" maps host id 0"
+                  ++ lib.optional (
+                    item.value.containerFirst == 0
+                  ) "identity: ${target} raw.idmap line \"${item.value.line}\" maps container id 0"
+                  ++ checkExpanded item.value
+              ) parsed;
+            in
+            lib.optional (projectAllowlist == null)
+              "identity: ${target} raw.idmap has no host-owned restricted.idmap allowlist for remote ${remote} project ${project}"
+            ++ itemViolations;
+
+        checkInstanceField =
+          fieldKey: allowedField:
+          if !(builtins.hasAttr fieldKey instanceConfig) then
+            [ ]
+          else
+            checkNonZeroAllowedNumber target instanceName fieldKey
+              (allowedAccountIdsFor instanceName allowedField)
+              instanceConfig.${fieldKey};
+
+        ociViolations = checkInstanceField "oci.uid" "ociUid" ++ checkInstanceField "oci.gid" "ociGid";
+      in
+      idmapViolations ++ ociViolations;
+
+  volumeIdentityViolations =
+    key: volume:
+    if !builtins.isAttrs volume then
+      [ ]
+    else
+      let
+        volumeConfig = if builtins.isAttrs (volume.config or null) then volume.config else { };
+        volumeName = if builtins.isString (volume.name or null) then volume.name else key;
+        target = "incus_storage_volume.${key}";
+        instances = config.resource.incus_instance or { };
+        attachedNames = builtins.filter (
+          iname:
+          let
+            inst = instances.${iname};
+            devices =
+              if builtins.isAttrs inst && builtins.isList (inst.device or null) then inst.device else [ ];
+          in
+          builtins.any (
+            d:
+            builtins.isAttrs d
+            && (d.type or null) == "disk"
+            && builtins.isAttrs (d.properties or null)
+            && (d.properties.source or null) == volumeName
+          ) devices
+        ) (builtins.attrNames instances);
+
+        checkVolumeField =
+          fieldKey: allowedField:
+          if !(builtins.hasAttr fieldKey volumeConfig) then
+            [ ]
+          else
+            let
+              allowedPerInstance = map (iname: allowedAccountIdsFor iname allowedField) attachedNames;
+              value = builtins.getAttr fieldKey volumeConfig;
+              n = parseIdentityDecimal value;
+              displayAllowed = lib.unique (lib.concatLists allowedPerInstance);
+            in
+            if n == null then
+              [
+                "identity: ${target} ${fieldKey} ${builtins.toJSON value} is not a non-negative integer"
+              ]
+            else
+              lib.optional
+                (
+                  n == 0
+                  || attachedNames == [ ]
+                  || !(builtins.all (allowed: builtins.elem n allowed) allowedPerInstance)
+                )
+                "identity: ${target} ${fieldKey} ${toString n} is not an allowed non-zero value for attached workload(s) ${lib.concatStringsSep "," attachedNames} (allowed: ${lib.concatStringsSep "," (map toString displayAllowed)})";
+      in
+      checkVolumeField "initial.uid" "initialUid" ++ checkVolumeField "initial.gid" "initialGid";
+
+  identityAllowlistViolations =
+    lib.concatLists (
+      lib.mapAttrsToList instanceIdentityViolations (config.resource.incus_instance or { })
+    )
+    ++ lib.concatLists (lib.mapAttrsToList volumeIdentityViolations storageVolumes);
+
   allViolations =
     unixCharViolations
     ++ proxyViolations
@@ -429,7 +796,8 @@ let
     ++ imageAliasViolations
     ++ baseTargetViolations
     ++ volumeGuardViolations
-    ++ volumeAttachmentViolations;
+    ++ volumeAttachmentViolations
+    ++ identityAllowlistViolations;
 
   unitAssertions = map (message: {
     assertion = false;

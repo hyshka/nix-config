@@ -1,3 +1,6 @@
+let
+  platform = import ../../platform.nix;
+in
 {
   workloadRoutes.media-arr = {
     jellyseerr.port = 5055;
@@ -13,7 +16,7 @@
   resource.incus_instance.media-arr = {
     depends_on = [ "incus_storage_volume.media-arr-persist" ];
     config."raw.idmap" =
-      "uid 274 274\nuid 275 275\nuid 997 997\nuid 998 998\nuid 61654 61654\ngid 13000 13000";
+      "uid 274 274\nuid 275 275\nuid 997 997\nuid 998 998\nuid 61654 61654\ngid ${toString platform.ids.mediaGid} ${toString platform.ids.mediaGid}";
     config."security.nesting" = "true";
     device = [
       {

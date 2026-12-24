@@ -5,7 +5,8 @@
   ...
 }:
 let
-  bridge = (import ../../platform.nix).hosts.tiny1.bridge;
+  platform = import ../../platform.nix;
+  bridge = platform.hosts.tiny1.bridge;
 in
 {
   # Disable rp_filter to allow return traffic from VPN via eth0.
@@ -124,7 +125,7 @@ in
 
   # Create mediacenter group matching host GID for shared storage access.
   users.groups.mediacenter = {
-    gid = 13000;
+    gid = platform.ids.mediaGid;
   };
 
   users.users.qbittorrent.uid = 998;
