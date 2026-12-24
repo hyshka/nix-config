@@ -611,9 +611,10 @@ PR runs only plan. There is no `workflow_dispatch.action` input.
 | `upgrade default` | after publish on main | project certificate; runner also holds other credentials | Tier stops; no automatic rollback |
 | `upgrade critical` | after default on main | project certificate; runner also holds other credentials | Tier stops; no automatic rollback |
 
-`validate` runs `tofu validate` and evaluates workload configurations with
-`nix eval`. It does not build closures. A build failure lands on main after
-merge. That is accepted.
+`validate` runs lint, shell tests, `tofu validate`, `nix eval`, and
+`nix flake check --no-build`, then builds the explicit check derivations
+(including the base images). It does not build workload closures. A closure
+build failure lands on main after merge. That is accepted.
 
 Upgrade jobs do not export or use AWS, S3, encryption, or Niks3 credentials.
 They run on the same trusted runner service whose shared credentials directory
@@ -771,7 +772,9 @@ These are acceptance tests for the closure path.
 4. Tofu: generated NixOS instances use the base alias plus `ignore_changes` and
    OCI instances keep tofu-managed digests without `ignore_changes`, with no
    per-workload `incus_image`. A closure change produces an empty plan.
-5. PR gate: `nix eval` and `validate` without building a closure.
+5. PR gate: lint, shell tests, `nix eval`, `nix flake check --no-build`,
+   `tofu validate`, and explicit check builds, including base images, without
+   building a workload closure.
 6. `conformance`: `/run/current-system` equals the expected toplevel.
 7. Recovery drills on one leaf, then one stateful service.
 
