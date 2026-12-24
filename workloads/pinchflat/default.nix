@@ -6,7 +6,7 @@
     project = "lab-default";
     remote = "tiny1";
     type = "container";
-    image = "oci-github:kieraneglin/pinchflat:latest@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202";
+    image = "oci-github:kieraneglin/pinchflat@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202";
     depends_on = [
       "incus_storage_volume.pinchflat-config"
       "incus_storage_volume.pinchflat-persist"

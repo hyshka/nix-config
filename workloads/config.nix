@@ -323,6 +323,16 @@ let
       lib.filterAttrs (_: group: builtins.length group > 1) (lib.groupBy (label: label) labels)
     );
 
+  imageTagViolations = lib.concatMap (
+    instanceName:
+    let
+      instance = (config.resource.incus_instance or { }).${instanceName} or { };
+      image = if builtins.isAttrs instance then instance.image or null else null;
+    in
+    lib.optional (builtins.isString image && lib.hasInfix ":latest" image)
+      "incus_instance.${instanceName} image ${builtins.toJSON image} must not use the :latest tag; pin a version tag or digest only"
+  ) (builtins.attrNames (config.resource.incus_instance or { }));
+
   imageLifecycleViolations =
     let
       ignoresImage =
@@ -423,6 +433,7 @@ let
     ++ proxyViolations
     ++ routeViolations
     ++ baseViolations
+    ++ imageTagViolations
     ++ imageLifecycleViolations
     ++ imageAliasViolations
     ++ baseTargetViolations
