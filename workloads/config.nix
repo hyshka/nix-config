@@ -15,6 +15,7 @@ let
   defaultProject = "lab-default";
 
   hostRegistry = import ../hosts/registry.nix;
+  platform = import ../platform.nix;
   incusRemotes = lib.filterAttrs (_: host: host.incusRemote != null) hostRegistry;
 
   folders = lib.attrNames (
@@ -266,15 +267,6 @@ let
         ) "workloadRoutes.${name} does not match any resource.incus_instance"
       ) (builtins.attrNames config.workloadRoutes);
 
-      inlineLabels = {
-        tiny1 = [
-          "hass"
-          "grafana"
-          "syncthing"
-          "incus"
-        ];
-      };
-
       entries =
         lib.concatLists (
           lib.mapAttrsToList (
@@ -286,15 +278,10 @@ let
             }) workload.routes
           ) workloadMetadata
         )
-        ++ lib.concatLists (
-          lib.mapAttrsToList (
-            remote: labels:
-            map (label: {
-              inherit remote label;
-              source = "inline Caddy";
-            }) labels
-          ) inlineLabels
-        );
+        ++ map (route: {
+          inherit (route) remote label;
+          source = "inline Caddy";
+        }) platform.inlineRoutes;
 
       duplicates =
         lib.mapAttrsToList
@@ -374,7 +361,7 @@ let
       key = "${c.remote}/${c.project}/${c.kind}";
     in
     lib.optional ((incusBaseImageResources.${key} or null) == null)
-      "nixosImages.${name} targets ${key}, which has no base target in workloads/base-targets.nix; add a matching remote/project/kind entry or change the workload"
+      "nixosImages.${name} targets ${key}, which has no base target in platform.baseTargets (platform.nix); add a matching remote/project/kind entry or change the workload"
   ) (builtins.attrNames config.nixosImages);
 
   storageVolumes = config.resource.incus_storage_volume or { };
@@ -500,7 +487,7 @@ let
     }) (config.workloadRoutes.${name} or { });
   }) config.resource.incus_instance;
 
-  baseTargets = import ./base-targets.nix;
+  inherit (platform) baseTargets;
 
   baseImageLabel = target: "base-${target.kind}-${target.remote}-${target.project}";
 
@@ -631,10 +618,10 @@ in
     # never from committed config. Native state/plan encryption is configured
     # separately via TF_ENCRYPTION so the passphrase never reaches the store.
     terraform.backend.s3 = {
-      bucket = "nix-config-tofu";
-      key = "infra/terraform.tfstate";
+      inherit (platform.state) bucket;
+      key = platform.state.key;
       region = "us-east-1";
-      endpoints.s3 = "http://tiny1.tail7dfc7.ts.net:8333";
+      endpoints.s3 = platform.state.endpoint;
       use_lockfile = true;
       use_path_style = true;
       skip_credentials_validation = true;

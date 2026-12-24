@@ -13,7 +13,7 @@ name="$1"
 	exit 2
 }
 
-cache_url="${UPGRADE_CACHE_URL:-http://tiny1.tail7dfc7.ts.net:5751}"
+cache_url="${UPGRADE_CACHE_URL:?UPGRADE_CACHE_URL is required}"
 health_timeout="${UPGRADE_HEALTH_TIMEOUT:-120}"
 poll_interval="${UPGRADE_POLL_INTERVAL:-2}"
 health_call_timeout="${UPGRADE_HEALTH_CALL_TIMEOUT:-10}"

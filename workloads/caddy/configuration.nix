@@ -7,8 +7,7 @@
   ...
 }:
 let
-  # Host bridge IP for proxying services on the host
-  host_ip = "10.223.27.1";
+  platform = import ../../platform.nix;
 
   routeBlocks = lib.concatStringsSep "\n" (
     lib.concatLists (
@@ -24,6 +23,22 @@ let
         )
       ) workloadMetadata
     )
+  );
+
+  indentExtra =
+    extra: lib.concatMapStringsSep "\n" (line: "    ${line}") (lib.splitString "\n" extra);
+
+  inlineRouteBlock = route: ''
+    @${route.label} host ${route.host}
+    handle @${route.label} {
+      reverse_proxy ${route.upstream}${
+        lib.optionalString (route.extra != "") " {\n${indentExtra route.extra}\n  }"
+      }
+    }
+  '';
+
+  inlineRouteBlocks = lib.concatStringsSep "\n" (
+    map inlineRouteBlock (builtins.filter (route: route.remote == workloadRemote) platform.inlineRoutes)
   );
 in
 {
@@ -73,34 +88,7 @@ in
         }
 
         ${routeBlocks}
-        @hass host hass.home.hyshka.com
-        handle @hass {
-          reverse_proxy http://haos.incus:8123
-        }
-
-        @grafana host grafana.home.hyshka.com
-        handle @grafana {
-          reverse_proxy http://${host_ip}:3002
-        }
-
-        @syncthing host syncthing.home.hyshka.com
-        handle @syncthing {
-          reverse_proxy http://syncthing.incus:8384 {
-            header_up Host {upstream_hostport}
-          }
-        }
-
-        @incus host incus.home.hyshka.com
-        handle @incus {
-          reverse_proxy https://${host_ip}:8443 {
-            # can't configure Incus public address, must pass correct forwarded headers for oidc callback to work
-            header_up Host incus.home.hyshka.com
-            transport http {
-              tls_insecure_skip_verify
-            }
-          }
-        }
-
+        ${inlineRouteBlocks}
         handle {
           abort
         }

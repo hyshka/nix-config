@@ -112,8 +112,9 @@
       ];
       forEachSystem = nixpkgs.lib.genAttrs systems;
       hostRegistry = import ./hosts/registry.nix;
+      platform = import ./platform.nix;
 
-      baseTargets = import ./workloads/base-targets.nix;
+      inherit (platform) baseTargets;
       baseMatrix = lib.unique (
         map (target: {
           system = hostRegistry.${target.remote}.system;
@@ -276,6 +277,7 @@
       inherit incusBaseImages;
       inherit incusBaseSmoke;
       inherit (infra) workloadMetadata incusBaseImageResources upgradeTiers;
+      upgradeTierOrder = platform.tiers;
 
       # Reusable modules you might want to export
       # These are usually stuff you would upstream
@@ -372,8 +374,8 @@
               test ! -e ${c.system.build.toplevel}/bin/switch-to-configuration
               test ! -e ${c.system.build.toplevel}/sw/bin/nixos-rebuild
               test ! -e ${c.system.build.toplevel}/sw/bin/healthcheck
-              grep -Fx 'extra-substituters = http://tiny1.tail7dfc7.ts.net:5751' ${nixConf}
-              grep -Fx 'extra-trusted-public-keys = nix-cache-1:7yLfCZE5Ne+JpeFrE0JbiqQsROI3wvutyhi2kB/927E=' ${nixConf}
+              grep -Fx 'extra-substituters = ${platform.cache.url}' ${nixConf}
+              grep -Fx 'extra-trusted-public-keys = ${platform.cache.publicKey}' ${nixConf}
               grep -Fx 'require-sigs = true' ${nixConf}
             '';
           checkWorkload =
@@ -473,7 +475,10 @@
               niks3
               cachePins
             ];
-            text = builtins.readFile ./scripts/publish.sh;
+            text = ''
+              export NIKS3_SERVER_URL="''${NIKS3_SERVER_URL:-${platform.cache.url}}"
+            ''
+            + builtins.readFile ./scripts/publish.sh;
           };
           upgrade = pkgs.writeShellApplication {
             name = "upgrade";
@@ -484,7 +489,10 @@
               jq
               nix
             ];
-            text = builtins.readFile ./scripts/upgrade.sh;
+            text = ''
+              export UPGRADE_CACHE_URL="''${UPGRADE_CACHE_URL:-${platform.cache.url}}"
+            ''
+            + builtins.readFile ./scripts/upgrade.sh;
           };
           upgradeTier = pkgs.writeShellApplication {
             name = "upgrade-tier";

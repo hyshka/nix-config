@@ -4,6 +4,9 @@
   pkgs,
   ...
 }:
+let
+  bridge = (import ../../platform.nix).hosts.tiny1.bridge;
+in
 {
   # Disable rp_filter to allow return traffic from VPN via eth0.
   # Per-interface entries are omitted: net.ipv4.conf.all overrides all interfaces.
@@ -84,7 +87,7 @@
         {
           # GatewayOnLink: gateway is on-link even without a static address on eth0
           Destination = "169.150.196.69/32";
-          Gateway = "10.223.27.1";
+          Gateway = bridge.gateway;
           GatewayOnLink = true;
         }
       ];

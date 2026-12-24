@@ -11,8 +11,8 @@ A base update is a platform event, not a workload rollout.
 
 ## Targets and aliases
 
-`workloads/base-targets.nix` is the static opt-in list. Each entry names one
-`remote`, `project`, and `kind` (`container` or `virtual-machine`):
+`platform.baseTargets` in `platform.nix` is the static opt-in list. Each entry
+names one `remote`, `project`, and `kind` (`container` or `virtual-machine`):
 
 | Remote | Project | Kinds |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ Keyed by `<remote>/<project>/<kind>`, the map returns the `incus_image` resource
 address, so the dependency is explicit.
 
 The instance's remote, project, and kind must appear as a target in
-`workloads/base-targets.nix`. `workloads/config.nix` asserts this and rejects a
-generated instance whose target is missing.
+`platform.baseTargets` (`platform.nix`). `workloads/config.nix` asserts this and
+rejects a generated instance whose target is missing.
 
 ## Lifecycle and promotion
 

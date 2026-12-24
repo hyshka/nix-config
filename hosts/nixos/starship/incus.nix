@@ -1,8 +1,14 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
+let
+  platform = import ../../../platform.nix;
+  hostFacts = platform.hosts.starship;
+  inherit (hostFacts) bridge;
+in
 {
   imports = [
     ../common/incus-ci.nix
@@ -58,12 +64,12 @@
       };
       networks = [
         {
-          name = "incusbr0";
+          inherit (bridge) name;
           project = "default";
           type = "bridge";
           description = "Bridge for NixOS LXC containers";
           config = {
-            "ipv4.address" = "10.166.156.1/24";
+            "ipv4.address" = bridge.ipv4;
             "ipv4.nat" = "true";
             "ipv6.address" = "fd42:6d20:ae61:7455::1/64";
             "ipv6.nat" = "true";
@@ -71,49 +77,36 @@
         }
       ];
 
-      storage_pools = [
-        {
-          name = "default";
-          driver = "dir";
-          description = "SSD-backed storage for databases and container state";
-          config.source = "/var/lib/incus/storage-pools/default";
-        }
-      ];
+      storage_pools = lib.mapAttrsToList (name: pool: {
+        inherit name;
+        inherit (pool) driver description;
+        config.source = pool.source;
+      }) hostFacts.pools;
 
-      profiles = [
-        {
-          name = "default";
-          project = "lab-default";
-          description = "Default profile for lab-default workloads";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
+      profiles = lib.concatLists (
+        lib.mapAttrsToList (
+          project: projectFacts:
+          map (name: {
+            inherit name project;
+            description =
+              if name == "nixos-container" then
+                "Standard profile for NixOS LXC containers"
+              else
+                "Default profile for ${project} workloads";
+            devices = {
+              eth0 = {
+                type = "nic";
+                network = bridge.name;
+              };
+              root = {
+                type = "disk";
+                path = "/";
+                pool = "default";
+              };
             };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-        {
-          name = "nixos-container";
-          project = "lab-ai";
-          description = "Standard profile for NixOS LXC containers";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-      ];
+          }) projectFacts.profiles
+        ) hostFacts.projects
+      );
     };
   };
 
@@ -126,5 +119,5 @@
   ];
   # Enable networking rules after initialization
   # Allowing the entire interface _should_ be safe as incus has its own firewall
-  networking.firewall.trustedInterfaces = [ "incusbr0" ];
+  networking.firewall.trustedInterfaces = [ bridge.name ];
 }

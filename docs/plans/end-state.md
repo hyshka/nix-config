@@ -385,9 +385,10 @@ root after the first switch. The base needs no fixed-path client and no second
 profile.
 
 OpenTofu owns one `incus_image` per opted-in remote, project, and kind from
-the static list in `workloads/base-targets.nix`, and sets the project-scoped alias
-`nixos/base/<kind>`. The base is bootstrap-only: apply replaces the image and
-alias, running instances keep their old base until an explicit rebuild, and
+the static list in `platform.baseTargets` (`platform.nix`), and sets the
+project-scoped alias `nixos/base/<kind>`. The base is bootstrap-only: apply
+replaces the image and alias, running instances keep their old base until an
+explicit rebuild, and
 the old image is deleted on replacement. Rollback is revert and apply. Base
 images are not workload closures and get no Niks3 pin. See
 [Base images](../base-images.md).

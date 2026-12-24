@@ -4,6 +4,10 @@
   pkgs,
   ...
 }:
+let
+  bridge = (import ../../platform.nix).hosts.tiny1.bridge;
+  bridgeSubnet = "${lib.concatStringsSep "." (lib.init (lib.splitString "." bridge.gateway))}.0/${lib.last (lib.splitString "/" bridge.ipv4)}";
+in
 {
   # Manual backup on NixOS host
   # sudo -u postgres pg_dumpall --clean --if-exists --username=postgres | gzip > "../immich-dump.sql.gz"
@@ -47,7 +51,7 @@
     host = "0.0.0.0";
     # https://immich.app/docs/install/environment-variables
     environment = {
-      IMMICH_TRUSTED_PROXIES = "127.0.0.1,10.223.27.0/24";
+      IMMICH_TRUSTED_PROXIES = "127.0.0.1,${bridgeSubnet}";
       IMMICH_METRICS = "true";
       IMMICH_TELEMETRY_INCLUDE = "all"; # enable prometheus metrics
       IMMICH_API_METRICS_PORT = "8091";

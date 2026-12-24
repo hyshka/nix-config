@@ -4,6 +4,10 @@
   config,
   ...
 }:
+let
+  bridge = (import ../../platform.nix).hosts.tiny1.bridge;
+  bridgePrefix = lib.concatStringsSep "." (lib.init (lib.splitString "." bridge.gateway));
+in
 {
   fileSystems."/persist".enable = lib.mkForce false;
   environment.persistence."/persist".directories = lib.mkForce [ ];
@@ -108,7 +112,7 @@
         "netbios name" = "tiny1";
         "server string" = "samba";
         "hosts allow" = [
-          "10.223.27."
+          "${bridgePrefix}."
           "192.168.1."
           "127."
           "100."

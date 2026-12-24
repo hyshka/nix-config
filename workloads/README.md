@@ -24,7 +24,8 @@ An OCI workload sets no `nixosImages` entry: it is a hand-written
 devices, as `byparr` and `bindery` show. OCI instances have no `ignore_changes`
 on `image`, so a digest bump replaces the instance through tofu.
 `workloads/config.nix` generates an `incus_instance` only for `nixosImages`
-entries; generic base images come from `workloads/base-targets.nix`. An OCI
+entries; generic base images come from `platform.baseTargets` in
+`platform.nix`. An OCI
 workload that needs a proxy listener declares its host firewall and listener
 ports in `workloadPorts.<name>`.
 
@@ -76,7 +77,7 @@ The host imports that module.
 - The flake projects these units as `incusConfigurations`, exposing the
   flattened NixOS system configuration plus `toplevel`.
 - Generic base images are built in `incusBaseImages` for each architecture and
-  kind present in the static target list `workloads/base-targets.nix`, and their
+  kind present in `platform.baseTargets` in `platform.nix`, and their
   paths are passed as `var.base_image_files`. OpenTofu creates one
   `incus_image` per opted-in `remote`/`project`/`kind` and sets the
   project-scoped alias `nixos/base/container` or

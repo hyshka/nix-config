@@ -1,10 +1,21 @@
 { workloads }:
 let
+  platform = import ../platform.nix;
   names = builtins.attrNames workloads;
   held = name: workloads.${name}.hold or false;
   critical = name: workloads.${name}.critical or false;
+  tierOf =
+    name:
+    if held name then
+      "hold"
+    else if critical name then
+      "critical"
+    else
+      "default";
 in
-{
-  default = builtins.filter (name: !critical name && !held name) names;
-  critical = builtins.filter (name: critical name && !held name) names;
-}
+builtins.listToAttrs (
+  map (tier: {
+    name = tier;
+    value = builtins.filter (name: tierOf name == tier) names;
+  }) platform.tiers
+)

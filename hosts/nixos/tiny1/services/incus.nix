@@ -1,8 +1,14 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
+let
+  platform = import ../../../../platform.nix;
+  hostFacts = platform.hosts.tiny1;
+  inherit (hostFacts) bridge;
+in
 {
   imports = [
     ../../common/incus-ci.nix
@@ -68,12 +74,12 @@
       };
       networks = [
         {
-          name = "incusbr0";
+          inherit (bridge) name;
           project = "default";
           type = "bridge";
           description = "Bridge for NixOS LXC containers";
           config = {
-            "ipv4.address" = "10.223.27.1/24";
+            "ipv4.address" = bridge.ipv4;
             "ipv4.nat" = "true";
             "ipv6.address" = "fd42:336e:13ec:f27d::1/64";
             "ipv6.nat" = "true";
@@ -81,108 +87,41 @@
         }
       ];
 
-      storage_pools = [
-        {
-          name = "default";
-          driver = "dir";
-          description = "SSD-backed storage for databases and container state";
-          config.source = "/var/lib/incus/storage-pools/default";
-        }
-        {
-          name = "storage";
-          driver = "dir";
-          description = "HDD-based bulk data for backups, media, etc";
-          config.source = "/mnt/storage/incus";
-        }
-      ];
+      storage_pools = lib.mapAttrsToList (name: pool: {
+        inherit name;
+        inherit (pool) driver description;
+        config.source = pool.source;
+      }) hostFacts.pools;
 
-      profiles = [
-        {
-          name = "nixos-container";
-          project = "default";
-          description = "Standard profile for NixOS LXC containers";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
+      profiles = lib.concatLists (
+        lib.mapAttrsToList (
+          project: projectFacts:
+          map (name: {
+            inherit name project;
+            description =
+              if name == "nixos-container" then
+                "Standard profile for NixOS LXC containers"
+              else
+                "Default profile for ${project} workloads";
+            devices = {
+              eth0 = {
+                type = "nic";
+                network = bridge.name;
+              };
+              root = {
+                type = "disk";
+                path = "/";
+                pool = "default";
+              };
             };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-        {
-          name = "nixos-container";
-          project = "lab-default";
-          description = "Standard profile for NixOS LXC containers";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-        {
-          name = "default";
-          project = "lab-default";
-          description = "Default profile for lab-default workloads";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-        {
-          name = "default";
-          project = "lab-gpu";
-          description = "Default profile for lab-gpu workloads";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-        {
-          name = "nixos-container";
-          project = "lab-gpu";
-          description = "Standard profile for NixOS LXC containers";
-          devices = {
-            eth0 = {
-              type = "nic";
-              network = "incusbr0";
-            };
-            root = {
-              type = "disk";
-              path = "/";
-              pool = "default";
-            };
-          };
-        }
-      ];
+          }) projectFacts.profiles
+        ) hostFacts.projects
+      );
     };
   };
 
   services.resolved.settings.Resolve = {
-    DNS = [ "10.223.27.1" ];
+    DNS = [ bridge.gateway ];
     Domains = [ "~incus" ];
   };
 
@@ -193,7 +132,7 @@
   networking.firewall.allowedTCPPorts = [ 8443 ];
   # Enable networking rules after initialization
   # Allowing the entire interface _should_ be safe as incus has its own firewall
-  networking.firewall.trustedInterfaces = [ "incusbr0" ];
+  networking.firewall.trustedInterfaces = [ bridge.name ];
 
   users.users.root = {
     subUidRanges = [

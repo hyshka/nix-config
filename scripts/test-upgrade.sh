@@ -191,7 +191,8 @@ export FAKE_TIMEOUT_LOG="$tmp/timeout.log"
 
 toplevel="/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11"
 old_toplevel="/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-media-arr-24.10"
-copy_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix|--extra-experimental-features|nix-command|--option|narinfo-cache-negative-ttl|0|copy|--from|http://tiny1.tail7dfc7.ts.net:5751|$toplevel"
+test_cache_url="http://cache.test:5751"
+copy_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix|--extra-experimental-features|nix-command|--option|narinfo-cache-negative-ttl|0|copy|--from|$test_cache_url|$toplevel"
 profile_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/nix-env|--profile|/nix/var/nix/profiles/system|--set|$toplevel"
 switch_cmd="exec|--project|arr|tiny1:media-arr|--|$toplevel/bin/switch-to-configuration|switch"
 current_cmd="exec|--project|arr|tiny1:media-arr|--|readlink|-f|/run/current-system"
@@ -208,11 +209,12 @@ reset_case() {
 	: >"$FAKE_NIX_LOG"
 	: >"$FAKE_INCUS_LOG"
 	: >"$FAKE_TIMEOUT_LOG"
-	unset FAKE_INCUS_FAIL UPGRADE_CACHE_URL \
+	unset FAKE_INCUS_FAIL \
 		FAKE_INITIAL_CURRENT_SYSTEM FAKE_CURRENT_SYSTEM \
 		FAKE_HEALTH_MODE FAKE_HEALTH_EXIT FAKE_HEALTH_OUTPUT \
 		FAKE_TIMEOUT_BYPASS \
 		UPGRADE_HEALTH_TIMEOUT UPGRADE_POLL_INTERVAL UPGRADE_HEALTH_CALL_TIMEOUT
+	export UPGRADE_CACHE_URL="$test_cache_url"
 }
 
 run_upgrade() {
@@ -415,6 +417,12 @@ run_activation_suite() {
 	run_upgrade media-arr
 	assert_eq "cache URL override exits zero" "0" "$status"
 	assert_contains "cache URL override reaches copy" "copy|--from|http://cache.example:5000|$toplevel" "$(cat "$FAKE_INCUS_LOG")"
+
+	reset_case
+	unset UPGRADE_CACHE_URL
+	run_upgrade media-arr
+	assert_nonzero "missing UPGRADE_CACHE_URL fails without wrapper default" "$status"
+	assert_empty "missing UPGRADE_CACHE_URL fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
 }
 
 run_health_suite() {
