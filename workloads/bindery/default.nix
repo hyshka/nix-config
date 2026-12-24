@@ -2,14 +2,18 @@ let
   platform = import ../../platform.nix;
 in
 {
-  workloadRoutes.bindery.bindery.port = 8787;
+  workloads.bindery = {
+    runtime = "oci";
+    remote = "tiny1";
+    project = "lab-default";
+    routes.bindery.port = 8787;
+    oci = {
+      image = "oci-github:vavallee/bindery:v1.57.0@sha256:6f07142bec247e27bcbfb764e3f10068f13ba80a879791e3119550e062fd247a";
+      type = "container";
+    };
+  };
 
   resource.incus_instance.bindery = {
-    name = "bindery";
-    project = "lab-default";
-    remote = "tiny1";
-    type = "container";
-    image = "oci-github:vavallee/bindery:v1.57.0@sha256:6f07142bec247e27bcbfb764e3f10068f13ba80a879791e3119550e062fd247a";
     depends_on = [ "incus_storage_volume.bindery-config" ];
     config = {
       "raw.idmap" =

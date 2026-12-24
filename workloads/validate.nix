@@ -109,7 +109,6 @@ let
     {
       instances ? { },
       workloads ? { },
-      workloadPorts ? { },
       ...
     }:
     let
@@ -117,9 +116,8 @@ let
         instanceName:
         let
           workload = workloads.${instanceName} or null;
-          contractPorts = if workload == null then [ ] else workload.ports or [ ];
         in
-        contractPorts ++ (workloadPorts.${instanceName} or [ ]);
+        if workload == null then [ ] else workload.ports or [ ];
       proxyDeviceViolations =
         instanceName: device:
         let
@@ -169,7 +167,7 @@ let
               in
               map (
                 port:
-                "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in workloads.${instanceName}.ports or workloadPorts.${instanceName}"
+                "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in workloads.${instanceName}.ports"
               ) undeclaredPorts;
         in
         bindViolations
@@ -197,25 +195,12 @@ let
 
   routeViolations =
     args@{
-      instances ? { },
       workloads ? { },
-      workloadRoutes ? { },
       inlineRoutes ? platform.inlineRoutes,
       ...
     }:
     let
-      workloadMetadata =
-        args.workloadMetadata
-          or (projectMod.workloadMetadata { inherit instances workloads workloadRoutes; });
-
-      instanceNames = builtins.attrNames instances;
-
-      orphaned = lib.concatMap (
-        name:
-        lib.optional (
-          !builtins.elem name instanceNames
-        ) "workloadRoutes.${name} does not match any resource.incus_instance"
-      ) (builtins.attrNames workloadRoutes);
+      workloadMetadata = args.workloadMetadata or (projectMod.workloadMetadata { inherit workloads; });
 
       entries =
         lib.concatLists (
@@ -250,7 +235,7 @@ let
             )
           );
     in
-    orphaned ++ duplicates;
+    duplicates;
 
   baseViolations =
     {
@@ -833,8 +818,6 @@ let
     {
       instances ? { },
       workloads ? { },
-      workloadPorts ? { },
-      workloadRoutes ? { },
       storageVolumes ? { },
       workloadMetadata ? null,
       inlineRoutes ? platform.inlineRoutes,
@@ -843,15 +826,10 @@ let
       ...
     }:
     unixCharViolations { inherit instances; }
-    ++ proxyViolations { inherit instances workloads workloadPorts; }
+    ++ proxyViolations { inherit instances workloads; }
     ++ routeViolations (
       {
-        inherit
-          instances
-          workloads
-          workloadRoutes
-          inlineRoutes
-          ;
+        inherit workloads inlineRoutes;
       }
       // lib.optionalAttrs (workloadMetadata != null) { inherit workloadMetadata; }
     )

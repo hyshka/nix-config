@@ -1,11 +1,13 @@
 {
-  workloadRoutes.silverbullet.silverbullet.port = 3000;
+  workloads.silverbullet = {
+    runtime = "oci";
+    remote = "tiny1";
+    project = "lab-default";
+    routes.silverbullet.port = 3000;
+    oci.image = "oci-github:silverbulletmd/silverbullet:3.0.1@sha256:c6604f0daef79a842bbee366abb843f88723c4b0504549078da56778a9d854b4";
+  };
 
   resource.incus_instance.silverbullet = {
-    name = "silverbullet";
-    project = "lab-default";
-    remote = "tiny1";
-    image = "oci-github:silverbulletmd/silverbullet:3.0.1@sha256:c6604f0daef79a842bbee366abb843f88723c4b0504549078da56778a9d854b4";
     config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
     config."oci.entrypoint" =
       "/tools/sops exec-env /persist/etc/sops/silverbullet.yaml "

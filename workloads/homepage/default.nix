@@ -15,14 +15,18 @@ let
   };
 in
 {
-  workloadRoutes.homepage.dashboard.port = 8082;
+  workloads.homepage = {
+    runtime = "oci";
+    remote = "tiny1";
+    project = "lab-default";
+    routes.dashboard.port = 8082;
+    oci = {
+      image = "oci-github:gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3";
+      type = "container";
+    };
+  };
 
   resource.incus_instance.homepage = {
-    name = "homepage";
-    project = "lab-default";
-    remote = "tiny1";
-    type = "container";
-    image = "oci-github:gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3";
     config = {
       "environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
       "environment.PORT" = "8082";

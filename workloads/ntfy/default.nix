@@ -7,14 +7,18 @@ let
   };
 in
 {
-  workloadRoutes.ntfy.ntfy.port = 2586;
+  workloads.ntfy = {
+    runtime = "oci";
+    remote = "tiny1";
+    project = "lab-default";
+    routes.ntfy.port = 2586;
+    oci = {
+      image = "oci-docker:binwiederhier/ntfy:v2.39.0@sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d";
+      type = "container";
+    };
+  };
 
   resource.incus_instance.ntfy = {
-    name = "ntfy";
-    project = "lab-default";
-    remote = "tiny1";
-    type = "container";
-    image = "oci-docker:binwiederhier/ntfy:v2.39.0@sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d";
     config = {
       "environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
       "oci.entrypoint" = "/tools/sops exec-env /persist/etc/sops/ntfy.yaml \"ntfy serve\"";

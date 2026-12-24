@@ -98,7 +98,6 @@ let
             ];
           };
         };
-        workloadPorts = { };
       }
       // extra
     );
@@ -111,19 +110,16 @@ let
 
   routeFixture =
     {
-      instances,
-      workloadRoutes,
-      workloadMetadata,
+      workloads ? { },
+      workloadMetadata ? null,
       inlineRoutes ? [ ],
     }:
-    routeViolations {
-      inherit
-        instances
-        workloadRoutes
-        workloadMetadata
-        inlineRoutes
-        ;
-    };
+    routeViolations (
+      {
+        inherit workloads inlineRoutes;
+      }
+      // lib.optionalAttrs (workloadMetadata != null) { inherit workloadMetadata; }
+    );
 
   baseTargetsSample = [
     {
@@ -238,10 +234,6 @@ let
         oci.image = "oci-docker:example.invalid/pinned:1.0";
       };
     };
-    workloadPorts = { };
-    workloadRoutes = {
-      "orphan-workload".app.port = 8080;
-    };
     storageVolumes = {
       "unguarded-vol" = {
         name = "unguarded-vol";
@@ -353,18 +345,44 @@ let
         connect = "tcp:10.0.0.9:9443";
       }) { }
     ))
-    (expectNoViolations "proxy workloadPorts declare OCI listener" (
+    (expectNoViolations "proxy OCI contract ports declare listener" (
       proxyFixture
         (proxyDevice {
           listen = "tcp:0.0.0.0:9090";
           connect = "tcp:127.0.0.1:9090";
         })
         {
-          workloadPorts = {
-            web = [ { port = 9090; } ];
+          workloads = {
+            web = {
+              runtime = "oci";
+              ports = [
+                { port = 8080; }
+                { port = 9090; }
+              ];
+              oci.image = "oci-docker:example.invalid/pinned:1.0";
+            };
           };
         }
     ))
+    (expectViolations "proxy OCI undeclared listen port rejected"
+      [ "proxy listen port tcp/9090 is not declared in workloads.web.ports" ]
+      (
+        proxyFixture
+          (proxyDevice {
+            listen = "tcp:0.0.0.0:9090";
+            connect = "tcp:127.0.0.1:9090";
+          })
+          {
+            workloads = {
+              web = {
+                runtime = "oci";
+                ports = [ { port = 8080; } ];
+                oci.image = "oci-docker:example.invalid/pinned:1.0";
+              };
+            };
+          }
+      )
+    )
     (expectViolations "proxy bind=instance rejected" [ ''proxy bind must be "host", got "instance"'' ] (
       proxyFixture (proxyDevice {
         listen = "tcp:0.0.0.0:8080";
@@ -517,14 +535,6 @@ let
     }))
 
     (expectNoViolations "routes distinct and cross-remote labels allowed" (routeFixture {
-      instances = {
-        a = { };
-        b = { };
-      };
-      workloadRoutes = {
-        a.app.port = 8080;
-        b.app.port = 8080;
-      };
       workloadMetadata = {
         a = {
           remote = "tiny1";
@@ -539,14 +549,6 @@ let
     (expectViolations "routes duplicate label on same remote rejected"
       [ "duplicate Caddy route label 'app' on remote 'tiny1'" ]
       (routeFixture {
-        instances = {
-          a = { };
-          b = { };
-        };
-        workloadRoutes = {
-          a.app.port = 8080;
-          b.app.port = 8081;
-        };
         workloadMetadata = {
           a = {
             remote = "tiny1";
@@ -562,8 +564,6 @@ let
     (expectViolations "routes duplicate against inline Caddy rejected"
       [ "duplicate Caddy route label 'inline-dup' on remote 'tiny1'" "inline Caddy" ]
       (routeFixture {
-        instances.a = { };
-        workloadRoutes.a.inline-dup.port = 8080;
         workloadMetadata.a = {
           remote = "tiny1";
           routes.inline-dup = { };
@@ -576,12 +576,25 @@ let
         ];
       })
     )
-    (expectViolations "routes orphan workloadRoutes rejected"
-      [ "workloadRoutes.ghost does not match any resource.incus_instance" ]
+    (expectViolations "routes duplicate labels from contract workloads rejected"
+      [
+        "duplicate Caddy route label 'app' on remote 'tiny1'"
+        "workload a"
+        "workload b"
+      ]
       (routeFixture {
-        instances = { };
-        workloadRoutes.ghost.app.port = 8080;
-        workloadMetadata = { };
+        workloads = {
+          a = {
+            runtime = "oci";
+            remote = "tiny1";
+            routes.app.port = 8080;
+          };
+          b = {
+            runtime = "nixos-container";
+            remote = "tiny1";
+            routes.app.port = 8081;
+          };
+        };
       })
     )
 
@@ -704,6 +717,18 @@ let
           remote = "tiny1";
           project = "lab-default";
           tier = "critical";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+      })
+    )
+    (expectViolations "contract OCI workload with hold tier rejected"
+      [ "workloads.oci-app runtime oci must not set tier; OCI workloads activate at apply time" ]
+      (contractViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          remote = "tiny1";
+          project = "lab-default";
+          tier = "hold";
           oci.image = "oci-docker:example.invalid/pinned:1.0";
         };
       })
@@ -1065,16 +1090,6 @@ let
 
     (expectEqual "project.workloadMetadata derives contract routes and activation"
       (projectMod.workloadMetadata {
-        instances = {
-          web = {
-            remote = "tiny1";
-            project = "lab-default";
-          };
-          legacy = {
-            remote = "tiny1";
-            project = "lab-default";
-          };
-        };
         workloads = {
           web = {
             runtime = "nixos-container";
@@ -1082,8 +1097,13 @@ let
             project = "lab-default";
             routes.app.port = 8080;
           };
+          oci-app = {
+            runtime = "oci";
+            remote = "tiny1";
+            project = "lab-default";
+            routes.app.port = 9090;
+          };
         };
-        workloadRoutes.legacy.app.port = 9090;
       })
       {
         web = {
@@ -1095,48 +1115,53 @@ let
             upstream = "http://web.incus:8080";
           };
         };
-        legacy = {
+        oci-app = {
           remote = "tiny1";
           project = "lab-default";
           activation = "tofu";
           routes.app = {
             host = "app.home.hyshka.com";
-            upstream = "http://legacy.incus:9090";
+            upstream = "http://oci-app.incus:9090";
           };
         };
       }
     )
-    (expectEqual "project.exposedPorts derives contract and legacy ports"
+    (expectEqual "project.exposedPorts derives contract ports only"
       (projectMod.exposedPorts {
-        instances.legacy.remote = "tiny1";
-        workloads.web = {
-          runtime = "nixos-container";
-          remote = "tiny1";
-          ports = [
-            {
-              port = 8080;
-              protocol = "tcp";
-              interfaces = [ ];
-            }
-          ];
+        workloads = {
+          web = {
+            runtime = "nixos-container";
+            remote = "tiny1";
+            ports = [
+              {
+                port = 8080;
+                protocol = "tcp";
+                interfaces = [ ];
+              }
+            ];
+          };
+          oci-app = {
+            runtime = "oci";
+            remote = "tiny1";
+            ports = [
+              {
+                port = 9090;
+                protocol = "tcp";
+                interfaces = [ ];
+              }
+            ];
+          };
         };
-        workloadPorts.legacy = [
-          {
-            port = 9090;
-            protocol = "tcp";
-            interfaces = [ ];
-          }
-        ];
       })
       {
         tiny1 = {
           tcp = [
             {
-              port = 8080;
+              port = 9090;
               interfaces = [ ];
             }
             {
-              port = 9090;
+              port = 8080;
               interfaces = [ ];
             }
           ];
@@ -1231,18 +1256,20 @@ let
     ++
       integrationFailureChecks "proxy invalid integration"
         {
-          workloadPorts."validation-proxy" = [
-            {
-              port = 12345;
-              protocol = "tcp";
-            }
-          ];
+          workloads."validation-proxy" = {
+            runtime = "oci";
+            ports = [
+              {
+                port = 12345;
+                protocol = "tcp";
+              }
+            ];
+            oci = {
+              image = "oci-docker:example.invalid/pinned:1.0";
+              type = "container";
+            };
+          };
           resource.incus_instance."validation-proxy" = {
-            name = "validation-proxy";
-            remote = "tiny1";
-            project = "lab-default";
-            type = "container";
-            image = "nixos/base/container";
             device = [
               {
                 name = "web";
@@ -1307,18 +1334,17 @@ let
     let
       evaluated = evaluate [
         {
-          workloadPorts."validation-ports-only" = [
-            {
-              port = 12346;
-              protocol = "tcp";
-            }
-          ];
+          workloads."validation-ports-only" = {
+            runtime = "oci";
+            ports = [
+              {
+                port = 12346;
+                protocol = "tcp";
+              }
+            ];
+            oci.image = "oci-docker:example.invalid/pinned:2.0";
+          };
           resource.incus_instance."validation-ports-only" = {
-            name = "validation-ports-only";
-            remote = "tiny1";
-            project = "lab-default";
-            type = "container";
-            image = "oci-docker:example.invalid/pinned:2.0";
             device = [
               {
                 name = "declared";
@@ -1333,11 +1359,9 @@ let
           };
         }
       ];
-      proxyMessages = lib.filter (m: lib.hasInfix "incus_instance.validation-ports-only" m) (
-        map (a: a.message) (builtins.filter (a: !a.assertion) evaluated.assertions)
-      );
+      failedMessages = map (a: a.message) (builtins.filter (a: !a.assertion) evaluated.assertions);
     in
-    expectEqual "workloadPorts option declares proxy listen ports through config.nix" proxyMessages [ ];
+    expectEqual "workloads.ports declares proxy listen ports through config.nix" failedMessages [ ];
 
   contractIntegrationAssertions =
     let
@@ -1399,14 +1423,150 @@ let
         remote = "tiny1";
         project = "lab-default";
       };
-    } [ "workloads.validation-no-nixos runtime nixos-vm must set nixos.configuration" ];
+    } [ "workloads.validation-no-nixos runtime nixos-vm must set nixos.configuration" ]
+    ++ integrationFailureChecks "contract OCI unknown project invalid integration" {
+      workloads."validation-oci-project" = {
+        runtime = "oci";
+        project = "no-such-project";
+        oci.image = "oci-docker:example.invalid/pinned:5.0";
+      };
+    } [ "workloads.validation-oci-project targets project no-such-project on tiny1" ]
+    ++
+      integrationFailureChecks "contract OCI latest image invalid integration"
+        {
+          workloads."validation-oci-latest" = {
+            runtime = "oci";
+            oci.image = "oci-docker:example.invalid/pinned:latest";
+          };
+        }
+        [
+          ''incus_instance.validation-oci-latest image "oci-docker:example.invalid/pinned:latest" must not use the :latest tag''
+        ];
+
+  ociNames = [
+    "bindery"
+    "byparr"
+    "decluttarr"
+    "homepage"
+    "immich-kiosk"
+    "ntfy"
+    "pinchflat"
+    "silverbullet"
+  ];
+
+  typedOciNames = [
+    "bindery"
+    "byparr"
+    "homepage"
+    "ntfy"
+    "pinchflat"
+  ];
+
+  untypedOciNames = [
+    "decluttarr"
+    "immich-kiosk"
+    "silverbullet"
+  ];
+
+  legacyOptionFails =
+    extra:
+    let
+      evaluated = evaluate [ extra ];
+    in
+    !(builtins.tryEval (builtins.deepSeq evaluated.config true)).success;
+
+  ociContractWorkloads =
+    (lib.evalModules {
+      specialArgs = { inherit inputs lib; };
+      modules = [
+        {
+          options = (import ../workloads/schema.nix { inherit lib; }) // {
+            resource = lib.mkOption {
+              default = { };
+              type = lib.types.attrsOf lib.types.anything;
+            };
+          };
+        }
+        ../workloads/bindery
+        ../workloads/byparr
+        ../workloads/decluttarr
+        ../workloads/homepage
+        ../workloads/immich-kiosk
+        ../workloads/ntfy
+        ../workloads/pinchflat
+        ../workloads/silverbullet
+      ];
+    }).config.workloads;
+
+  ociMigrationAssertions =
+    let
+      baselineInstances = baseline.config.resource.incus_instance;
+      tierNames = lib.concatLists (lib.attrValues baselineMeta.upgradeTiers);
+      unitNames = builtins.attrNames baselineMeta.incusUnits;
+    in
+    expectEqual "OCI contract modules declare exactly the 8 OCI workloads"
+      (builtins.attrNames ociContractWorkloads)
+      ociNames
+    ++ expectEqual "all 8 OCI contract entries use runtime oci and tiny1/lab-default" (builtins.filter (
+      name:
+      let
+        w = ociContractWorkloads.${name};
+      in
+      w.runtime != "oci" || w.remote != "tiny1" || w.project != "lab-default"
+    ) ociNames) [ ]
+    ++ expectEqual "OCI contract entries set no tier or profile" (builtins.filter (
+      name: ociContractWorkloads.${name}.tier != null || ociContractWorkloads.${name}.profile != null
+    ) ociNames) [ ]
+    ++ expectEqual "every production instance has contract metadata" (builtins.filter (
+      name: !(baselineMeta.workloadMetadata ? ${name})
+    ) (builtins.attrNames baselineInstances)) [ ]
+    ++ expectEqual "OCI workloads report tofu activation in workloadMetadata" (builtins.filter (
+      name: baselineMeta.workloadMetadata.${name}.activation != "tofu"
+    ) ociNames) [ ]
+    ++ expectEqual "OCI workloads have no closure unit" (builtins.filter (
+      name: builtins.elem name unitNames
+    ) ociNames) [ ]
+    ++ expectEqual "OCI workloads are in no upgrade tier" (builtins.filter (
+      name: builtins.elem name tierNames
+    ) ociNames) [ ]
+    ++ expectEqual "typed OCI instances set container type" (builtins.filter (
+      name: (baselineInstances.${name}.type or null) != "container"
+    ) typedOciNames) [ ]
+    ++ expectEqual "untyped OCI instances omit type" (builtins.filter (
+      name: baselineInstances.${name} ? type
+    ) untypedOciNames) [ ]
+    ++ expectEqual "OCI instances omit profiles and lifecycle" (builtins.filter (
+      name: baselineInstances.${name} ? profiles || baselineInstances.${name} ? lifecycle
+    ) ociNames) [ ]
+    ++ expectEqual "legacyOptionFails accepts a valid module (control)" (legacyOptionFails {
+      workloads."validation-control" = {
+        runtime = "oci";
+        oci.image = "oci-docker:example.invalid/pinned:6.0";
+      };
+    }) false
+    ++ expectEqual "workloadPorts option is removed" (legacyOptionFails {
+      workloadPorts.retired = [ { port = 12347; } ];
+    }) true
+    ++ expectEqual "workloadRoutes option is removed" (legacyOptionFails {
+      workloadRoutes.retired.app.port = 12347;
+    }) true
+    ++ expectEqual "invalid oci.type rejected by schema" (legacyOptionFails {
+      workloads."validation-oci-bad-type" = {
+        runtime = "oci";
+        oci = {
+          image = "oci-docker:example.invalid/pinned:6.0";
+          type = "vm";
+        };
+      };
+    }) true;
 
   failures =
     (lib.concatLists validatorChecks)
     ++ integrationChecks
     ++ extraIntegrationAssertions
     ++ contractIntegrationAssertions
-    ++ contractFailureAssertions;
+    ++ contractFailureAssertions
+    ++ ociMigrationAssertions;
 in
 if failures != [ ] then
   throw "workload-validation: ${lib.concatStringsSep "; " failures}"

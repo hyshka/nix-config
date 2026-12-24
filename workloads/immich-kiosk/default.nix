@@ -5,13 +5,15 @@ let
   );
 in
 {
-  workloadRoutes.immich-kiosk.immich-kiosk.port = 3000;
-
-  resource.incus_instance.immich-kiosk = {
-    name = "immich-kiosk";
-    project = "lab-default";
+  workloads."immich-kiosk" = {
+    runtime = "oci";
     remote = "tiny1";
-    image = "oci-github:damongolding/immich-kiosk:0.48.1@sha256:1ab6dde5900d73a71e5385f1d9b970d77dd3e96015d0a22ddd078b4b292122a1";
+    project = "lab-default";
+    routes.immich-kiosk.port = 3000;
+    oci.image = "oci-github:damongolding/immich-kiosk:0.48.1@sha256:1ab6dde5900d73a71e5385f1d9b970d77dd3e96015d0a22ddd078b4b292122a1";
+  };
+
+  resource.incus_instance."immich-kiosk" = {
     config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
     config."environment.TZ" = "America/Edmonton";
     config."oci.uid" = "65532";

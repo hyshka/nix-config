@@ -5,11 +5,14 @@ let
   );
 in
 {
-  resource.incus_instance.decluttarr = {
-    name = "decluttarr";
-    project = "lab-default";
+  workloads.decluttarr = {
+    runtime = "oci";
     remote = "tiny1";
-    image = "oci-github:manimatter/decluttarr:v2.2.0@sha256:fd3dc206c17df32190cda1bed2ef3ee1cb9726bd108aa7e97e83e47cb3e72d78";
+    project = "lab-default";
+    oci.image = "oci-github:manimatter/decluttarr:v2.2.0@sha256:fd3dc206c17df32190cda1bed2ef3ee1cb9726bd108aa7e97e83e47cb3e72d78";
+  };
+
+  resource.incus_instance.decluttarr = {
     config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
     config."environment.TZ" = "America/Edmonton";
     config."oci.entrypoint" =

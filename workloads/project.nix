@@ -12,20 +12,13 @@ let
 
   exposedPorts =
     {
-      instances ? { },
       workloads ? { },
-      workloadPorts ? { },
     }:
     let
-      portDeclarations =
-        lib.mapAttrsToList (_: workload: {
-          remote = workload.remote or "tiny1";
-          ports = workload.ports or [ ];
-        }) workloads
-        ++ lib.mapAttrsToList (name: ports: {
-          remote = (instances.${name} or { }).remote or "tiny1";
-          inherit ports;
-        }) workloadPorts;
+      portDeclarations = lib.mapAttrsToList (_: workload: {
+        remote = workload.remote or "tiny1";
+        ports = workload.ports or [ ];
+      }) workloads;
 
       exposedPorts = lib.foldl' (
         acc: declaration:
@@ -55,39 +48,17 @@ let
 
   workloadMetadata =
     {
-      instances ? { },
       workloads ? { },
-      workloadRoutes ? { },
     }:
-    let
-      routesOf =
-        name: workload:
-        lib.mapAttrs (label: route: {
-          host = "${label}.home.hyshka.com";
-          upstream = "http://${name}.incus:${toString route.port}";
-        }) (if workload == null then workloadRoutes.${name} or { } else workload.routes or { });
-
-      workloadMetadata = lib.mapAttrs (
-        name: instance:
-        let
-          workload = workloads.${name} or null;
-        in
-        if workload == null then
-          {
-            inherit (instance) remote project;
-            routes = routesOf name null;
-            activation = "tofu";
-          }
-        else
-          {
-            remote = workload.remote or "tiny1";
-            project = workload.project or "lab-default";
-            routes = routesOf name workload;
-            activation = contract.activationOf workload;
-          }
-      ) instances;
-    in
-    workloadMetadata;
+    lib.mapAttrs (name: workload: {
+      remote = workload.remote or "tiny1";
+      project = workload.project or "lab-default";
+      routes = lib.mapAttrs (label: route: {
+        host = "${label}.home.hyshka.com";
+        upstream = "http://${name}.incus:${toString route.port}";
+      }) (workload.routes or { });
+      activation = contract.activationOf workload;
+    }) workloads;
 in
 {
   inherit

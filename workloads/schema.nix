@@ -101,16 +101,4 @@ in
     description = "Typed workload contract, one entry per workload.";
     type = lib.types.attrsOf workloadType;
   };
-
-  workloadPorts = lib.mkOption {
-    default = { };
-    description = "Host firewall ports for OCI workloads, keyed by workload. Also declares their proxy listen ports for validation.";
-    type = lib.types.attrsOf (lib.types.listOf portType);
-  };
-
-  workloadRoutes = lib.mkOption {
-    default = { };
-    description = "HTTP routes exposed by each OCI workload through the host Caddy ingress, keyed by workload and DNS label.";
-    type = lib.types.attrsOf (lib.types.attrsOf routeType);
-  };
 }

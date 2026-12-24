@@ -18,12 +18,10 @@ let
 
   inherit (config) workloads;
   instances = config.resource.incus_instance or { };
-  inherit (config) workloadPorts;
-  inherit (config) workloadRoutes;
   storageVolumes = config.resource.incus_storage_volume or { };
 
-  workloadMetadata = project.workloadMetadata { inherit instances workloads workloadRoutes; };
-  exposedPorts = project.exposedPorts { inherit instances workloads workloadPorts; };
+  workloadMetadata = project.workloadMetadata { inherit workloads; };
+  exposedPorts = project.exposedPorts { inherit workloads; };
   upgradeTiers = project.upgradeTiers { inherit workloads; };
 
   inherit (resources) incusBaseImageResources;
@@ -35,8 +33,6 @@ let
     inherit
       instances
       workloads
-      workloadPorts
-      workloadRoutes
       storageVolumes
       workloadMetadata
       ;
