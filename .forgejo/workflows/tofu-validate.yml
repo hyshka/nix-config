@@ -36,4 +36,5 @@ jobs:
           nix build --no-link \
             .#checks.x86_64-linux.incus-base \
             .#checks.x86_64-linux.healthcheck-module \
+            .#checks.x86_64-linux.platform \
             .#checks.x86_64-linux.upgrade-tiers

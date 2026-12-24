@@ -419,6 +419,7 @@
             module = ./modules/nixos/healthcheck.nix;
           };
           upgrade-tiers = import ./tests/upgrade-tiers.nix { inherit lib pkgs; };
+          platform = import ./tests/platform.nix { inherit lib pkgs; };
         }
       );
 

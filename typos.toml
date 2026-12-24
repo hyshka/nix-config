@@ -16,6 +16,8 @@ extend-ignore-re = [
   "@hass host hass\\.home\\.hyshka\\.com",
   "handle @hass",
   "(?m)^\\s*\"hass\"$",
+  "(?m)^\\s*label = \"hass\";$",
+  "(?m)^\\s*host = \"hass\\.home\\.hyshka\\.com\";$",
   "https://hass\\.home\\.hyshka\\.com",
   # LUKS volume and Ollama tag.
   "name = \"crypted\";",
