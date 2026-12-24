@@ -42,6 +42,18 @@ c=/nix/store/cccccccccccccccccccccccccccccccc-c
 d=/nix/store/dddddddddddddddddddddddddddddddd-d
 e=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-e
 
+expect_usage_failure() {
+	local out
+	if out="$("$root/scripts/cache-pins.sh" "$@" 2>&1)"; then
+		echo "expected failure for: $*" >&2
+		exit 1
+	fi
+	[[ "$out" == *"usage: cache-pins workload <name> <toplevel>"* ]] || {
+		echo "expected usage for: $*, got: $out" >&2
+		exit 1
+	}
+}
+
 "$root/scripts/cache-pins.sh" workload app "$a"
 "$root/scripts/cache-pins.sh" workload app "$a"
 [ "$(jq '[.[] | select(.name | startswith("wl-app-"))] | length' "$FAKE_PINS_STATE")" -eq 1 ]
@@ -56,13 +68,11 @@ e=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-e
 [ "$(jq -r '.[] | select(.name == "wl-app-2") | .store_path' "$FAKE_PINS_STATE")" = "$b" ]
 [ "$(jq '[.[] | select(.store_path == "'"$a"'")] | length' "$FAKE_PINS_STATE")" -eq 0 ]
 
-"$root/scripts/cache-pins.sh" base container "$c"
-[ "$(jq -r '.[] | select(.name == "base-container") | .store_path' "$FAKE_PINS_STATE")" = "$c" ]
-
-"$root/scripts/cache-pins.sh" switched app "$c"
-"$root/scripts/cache-pins.sh" switched app "$d"
-[ "$(jq -r '.[] | select(.name == "wl-app-live") | .store_path' "$FAKE_PINS_STATE")" = "$d" ]
-[ "$(jq -r '.[] | select(.name == "wl-app-previous") | .store_path' "$FAKE_PINS_STATE")" = "$c" ]
+before="$(jq -c . "$FAKE_PINS_STATE")"
+expect_usage_failure base container "$c"
+expect_usage_failure base vm "$e"
+expect_usage_failure switched app "$c"
+[ "$(jq -c . "$FAKE_PINS_STATE")" = "$before" ]
 
 CACHE_RETENTION_N=2 "$root/scripts/cache-pins.sh" workload app "$e"
 [ "$(jq -r '.[] | select(.name == "wl-app-0") | .store_path' "$FAKE_PINS_STATE")" = "$e" ]
@@ -73,8 +83,5 @@ CACHE_RETENTION_N=1 "$root/scripts/cache-pins.sh" workload app "$e"
 [ "$(jq -r '.[] | select(.name == "wl-app-0") | .store_path' "$FAKE_PINS_STATE")" = "$e" ]
 [ "$(jq '[.[] | select(.name | test("^wl-app-[0-9]+$"))] | length' "$FAKE_PINS_STATE")" -eq 1 ]
 [ "$(jq '[.[] | select(.name == "wl-app-1")] | length' "$FAKE_PINS_STATE")" -eq 0 ]
-
-"$root/scripts/cache-pins.sh" base vm "$e"
-[ "$(jq -r '.[] | select(.name == "base-vm") | .store_path' "$FAKE_PINS_STATE")" = "$e" ]
 
 echo "cache-pins tests passed"

@@ -3,7 +3,7 @@ set -euo pipefail
 
 retention="${CACHE_RETENTION_N:-3}"
 usage() {
-	echo "usage: cache-pins workload <name> <toplevel> | base container|vm <toplevel> | switched <name> <toplevel>" >&2
+	echo "usage: cache-pins workload <name> <toplevel>" >&2
 	exit 2
 }
 
@@ -55,29 +55,6 @@ workload)
 			niks3 pins delete "$pin"
 		fi
 	done < <(pin_names)
-	;;
-base)
-	[ "$#" -eq 2 ] || usage
-	kind="$1"
-	path="$2"
-	case "$kind" in
-	container | vm) ;;
-	*) usage ;;
-	esac
-	[[ "$path" =~ ^/nix/store/[0-9a-z]{32}-.+ ]] || usage
-	set_pin "base-$kind" "$path"
-	;;
-switched)
-	[ "$#" -eq 2 ] || usage
-	name="$1"
-	path="$2"
-	[[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || usage
-	[[ "$path" =~ ^/nix/store/[0-9a-z]{32}-.+ ]] || usage
-	old_live="$(pin_path "wl-$name-live")"
-	if [ -n "$old_live" ] && [ "$old_live" != "$path" ]; then
-		set_pin "wl-$name-previous" "$old_live"
-	fi
-	set_pin "wl-$name-live" "$path"
 	;;
 *)
 	usage

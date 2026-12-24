@@ -496,7 +496,7 @@
           default = rootApps.workloads;
           cache-pins = {
             type = "app";
-            meta.description = "Rotate closure cache retention pins";
+            meta.description = "Rotate numbered workload retention pins";
             program = "${cachePins}/bin/cache-pins";
           };
           publish = {
