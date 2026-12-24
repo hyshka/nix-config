@@ -113,7 +113,7 @@
       forEachSystem = nixpkgs.lib.genAttrs systems;
       hostRegistry = import ./hosts/registry.nix;
 
-      baseTargets = import ./infra/base-targets.nix;
+      baseTargets = import ./workloads/base-targets.nix;
       baseMatrix = lib.unique (
         map (target: {
           system = hostRegistry.${target.remote}.system;
@@ -204,7 +204,7 @@
       pkgs = nixpkgs.legacyPackages."x86_64-linux";
       terraformConfiguration = terranix.lib.terranixConfiguration {
         system = "x86_64-linux";
-        modules = [ ./infra/config.nix ];
+        modules = [ ./workloads/config.nix ];
         extraArgs = { inherit inputs lib; };
       };
 
@@ -327,8 +327,8 @@
             };
           container = mkIncusBase system "container" [ ./modules/nixos/incus-base/image.nix ];
           virtualMachine = mkIncusBase system "virtual-machine" [ ./modules/nixos/incus-base/image.nix ];
-          workloadContainer = mkWorkloadBase ./infra/container.nix;
-          workloadVirtualMachine = mkWorkloadBase ./infra/virtual-machine.nix;
+          workloadContainer = mkWorkloadBase ./workloads/container.nix;
+          workloadVirtualMachine = mkWorkloadBase ./workloads/virtual-machine.nix;
           require =
             name: conditions:
             lib.concatMapStrings (item: if item.ok then "" else throw "${name}: ${item.message}") conditions;

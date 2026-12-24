@@ -16,13 +16,6 @@ in
   # matching jellyfin and pinchflat. The host tree is 1000:13000 775; group write
   # is what grants access, ownership is irrelevant.
 
-  # To generate user db:
-  # 1. Run calibre-server with auth disabled
-  # 2. Then, generate a users database:
-  #    calibre-server --userdb ./calibre-users.sqlite --manage-users
-  # 3. Finally, encrypt the binary as a secret:
-  #    sops -e ./calibre-users.sqlite > infra/calibre/secrets/calibre-users.sqlite
-
   users.users.calibre-server.isSystemUser = true;
   users.groups.mediacenter.gid = 13000;
 

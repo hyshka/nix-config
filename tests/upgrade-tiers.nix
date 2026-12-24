@@ -1,6 +1,6 @@
 { lib, pkgs }:
 let
-  tiers = import ../infra/upgrade-tiers.nix {
+  tiers = import ../workloads/upgrade-tiers.nix {
     workloads = {
       alpha = {
         critical = false;

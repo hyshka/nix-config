@@ -56,87 +56,87 @@ creation_rules:
           - *ashyn
         pgp:
           - *hyshka
-  - path_regex: infra/caddy/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/caddy/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *caddy
           - *operator
-  - path_regex: infra/calibre/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/calibre/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *calibre
           - *operator
-  - path_regex: infra/decluttarr/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/decluttarr/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *decluttarr
           - *operator
-  - path_regex: infra/forgejo/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/forgejo/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *forgejo
           - *operator
-  - path_regex: infra/forgejo-docker-runner/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/forgejo-docker-runner/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *forgejo-docker-runner
           - *operator
-  - path_regex: infra/homepage/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/homepage/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *homepage
           - *operator
-  - path_regex: infra/immich/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/immich/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *immich
           - *operator
-  - path_regex: infra/immich-kiosk/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/immich-kiosk/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *immich-kiosk
           - *operator
-  - path_regex: infra/media-arr/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/media-arr/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *media-arr
           - *operator
-  - path_regex: infra/media-download/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/media-download/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *media-download
           - *operator
-  - path_regex: infra/ntfy/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/ntfy/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *ntfy
           - *operator
-  - path_regex: infra/openchamber/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/openchamber/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *openchamber
           - *operator
-  - path_regex: infra/paperless/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/paperless/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *paperless
           - *operator
-  - path_regex: infra/pinchflat/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/pinchflat/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *pinchflat
           - *operator
-  - path_regex: infra/samba/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/samba/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *samba
           - *operator
-  - path_regex: infra/silverbullet/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/silverbullet/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *silverbullet
           - *operator
-  - path_regex: infra/syncthing/secrets/.*\.(ya?ml|sqlite|db)$
+  - path_regex: workloads/syncthing/secrets/.*\.(ya?ml|sqlite|db)$
     key_groups:
       - age:
           - *syncthing

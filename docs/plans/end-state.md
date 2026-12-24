@@ -7,7 +7,7 @@ This document defines the target for Incus workloads. It covers what "done"
 means, the invariant each workload must satisfy, the check that reports the
 gap, and the deliberate exemptions.
 
-The tree still differs from this target. `AGENTS.md` and `infra/README.md`
+The tree still differs from this target. `AGENTS.md` and `workloads/README.md`
 describe the workload layout and point here. The known gaps below list what is
 left.
 
@@ -385,7 +385,7 @@ root after the first switch. The base needs no fixed-path client and no second
 profile.
 
 OpenTofu owns one `incus_image` per opted-in remote, project, and kind from
-the static list in `infra/base-targets.nix`, and sets the project-scoped alias
+the static list in `workloads/base-targets.nix`, and sets the project-scoped alias
 `nixos/base/<kind>`. The base is bootstrap-only: apply replaces the image and
 alias, running instances keep their old base until an explicit rebuild, and
 the old image is deleted on replacement. Rollback is revert and apply. Base
@@ -574,7 +574,7 @@ These limit accidental blast radius. The certificate is trusted.
   bind.
 - `restricted.devices.proxy = allow` lets a project certificate create proxy
   devices. Keep it. samba, forgejo SSH, ntfy, and ingress need proxy devices,
-  and workload networking stays in the instance config. `infra/config.nix`
+  and workload networking stays in the instance config. `workloads/config.nix`
   enforces TCP/UDP `listen` and `connect` endpoints, comma-separated single
   listen ports declared in the workload's `ports` with a matching protocol,
   rejection of `bind=instance` and `unix:`, and loopback-scoped `ports`
@@ -808,4 +808,4 @@ These are acceptance tests for the closure path.
 - [Decisions](../decisions.md)
 - [Base images](../base-images.md)
 - [Activation models](activation-models.md)
-- [Workloads](../../infra/README.md)
+- [Workloads](../../workloads/README.md)

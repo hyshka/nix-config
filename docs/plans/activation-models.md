@@ -50,7 +50,7 @@ at the common operation, the update, and its cost does not depend on the pool.
   a supported verb.
 - The artifact is about a 1 GiB import and unpack per workload per revision,
   even with a CoW pool. The clone is only the last step.
-- `infra/config.nix` sets `incus_instance.image` to the image fingerprint, so
+- `workloads/config.nix` sets `incus_instance.image` to the image fingerprint, so
   an image change replaces every instance. That is the current fleet destroy
   and create, and it has hit rollout IO errors.
 

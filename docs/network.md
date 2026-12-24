@@ -13,14 +13,14 @@ Facts live in the files named below. This page is the map.
 
 Every NixOS host joins the tailnet as its hostname. Host Incus remote addresses
 are declared in `hosts/registry.nix`. The public `images`, `oci-docker`, and
-`oci-github` remotes stay in `infra/config.nix`.
+`oci-github` remotes stay in `workloads/config.nix`.
 
 ## Incus
 
 | Thing | Value | Owner |
 | --- | --- | --- |
 | Host remotes | `starship`, `tiny1` | `hosts/registry.nix` |
-| Public remotes | `images`, `oci-docker`, `oci-github` | `infra/config.nix` |
+| Public remotes | `images`, `oci-docker`, `oci-github` | `workloads/config.nix` |
 | Bridge on `tiny1` | `incusbr0` `10.223.27.1/24` | `hosts/nixos/tiny1/services/incus.nix` |
 | Bridge on `starship` | `incusbr0` `10.166.156.1/24` | `hosts/nixos/starship/incus.nix` |
 | Pool `default` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |
@@ -39,11 +39,11 @@ opens a host listener. Every proxy `listen` and `connect` endpoint must be
 comma-separated single ports and no ranges. Each `listen` port and protocol
 must be declared in the workload's `ports` list for a NixOS image or its
 `workloadPorts` list for an OCI workload; entries default to `tcp`.
-`infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
+`workloads/config.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed or non-TCP/UDP endpoints, and any listen port not
 declared there with the matching protocol. Host-local listeners declare the
 port with `interfaces = [ "lo" ]` so no external firewall exposure is added.
-Those lists also generate the host firewall entries. `infra/config.nix`
+Those lists also generate the host firewall entries. `workloads/config.nix`
 publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
 `tcp:80,443` and terminates `*.home.hyshka.com`, rendering workload routes from
@@ -52,15 +52,15 @@ the flake's `workloadMetadata` output derived from per-workload
 route stays inline in Caddy because `haos` is not a tofu workload. Other
 workloads publish their own ports. `samba` also declares UDP 5353 in its
 firewall list.
-`infra/samba/host.nix` runs Avahi on `tiny1` so clients discover the host's LAN
-address rather than the container's NATed one. NetBIOS is disabled.
+`workloads/samba/host.nix` runs Avahi on `tiny1` so clients discover the host's
+LAN address rather than the container's NATed one. NetBIOS is disabled.
 `syncthing` publishes TCP and UDP 22000 and exposes 8384 on the bridge so
 Prometheus scrapes
 `syncthing.incus:8384`.
 
 ## Control plane
 
-Everything needed to deploy and recover stays out of the CI/CD `infra/` root.
+Everything needed to deploy and recover stays out of the CI/CD `workloads/` root.
 
 | Thing | Value | Owner |
 | --- | --- | --- |

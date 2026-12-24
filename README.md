@@ -10,7 +10,7 @@ provisioned with Terranix and OpenTofu. Secrets are sops-encrypted.
 | `hosts/` | NixOS host configs |
 | `home/` | home-manager entrypoints and modules |
 | `modules/` | reusable NixOS and home-manager modules |
-| `infra/` | Incus workloads owned by Terranix/OpenTofu |
+| `workloads/` | Incus workloads owned by Terranix/OpenTofu |
 | `overlays/`, `pkgs/` | custom packages and overlays |
 | `docs/` | network, recovery, decisions |
 
@@ -34,6 +34,6 @@ nix run '.#lint'            # treefmt + hygiene hooks
 - [Network](docs/network.md)
 - [Recovery](docs/recovery.md)
 - [Decisions](docs/decisions.md)
-- [Workloads](infra/README.md)
+- [Workloads](workloads/README.md)
 - [Plans](docs/plans/end-state.md)
 - Agent rules: [AGENTS.md](AGENTS.md)

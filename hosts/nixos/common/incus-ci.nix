@@ -10,7 +10,7 @@ let
   # Mint a replacement with:
   #   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
   #     -keyout client.key -out client.crt -days 3650 -subj "/CN=forgejo-ci"
-  certificate = ../../../infra/ci-client.crt;
+  certificate = ../../../workloads/ci-client.crt;
 
   # Derived from the projects the importing host preseed, so the certificate
   # scope cannot drift from the host's own services/incus.nix.

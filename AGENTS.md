@@ -11,7 +11,7 @@ nix run .#eval      # evaluate every host, home, and workload unit; fail on warn
 nix run .#validate  # tofu validate; no credentials, no build
 ```
 
-A change is done when `lint` and `eval` pass, plus `validate` for `infra/`.
+A change is done when `lint` and `eval` pass, plus `validate` for `workloads/`.
 `nix flake check` only re-runs formatting; it is not the gate.
 
 | Rule | Enforced by |
@@ -38,15 +38,15 @@ action (default `switch`) through `nh os`. Extra arguments go to `nh os`.
 - `hosts/nixos/<host>/` - NixOS host config; `hosts/common/` is shared
 - `home/hyshka/<host>.nix` - home entry, required when `homeManager` is set
 - `modules/{nixos,home-manager}/` - reusable modules; register in `default.nix`
-- `infra/<name>/` - one Incus workload; `infra/README.md` has the model
+- `workloads/<name>/` - one Incus workload; `workloads/README.md` has the model
 - `scripts/` - shell wrapped by a flake app; `overlays/`, `pkgs/` - packages
 - `docs/` - network, recovery, decisions, plans; a new fact goes here, never
   into a second copy of an existing one
 - `hosts/nixos/tiny1/services/grafana/` - Prometheus jobs
   (`prometheus.nix`), alert rules, and dashboards
 
-Control-plane services live on `scadrial`, outside the `infra/` root; reasons in
-`docs/decisions.md`.
+Control-plane services live on `scadrial`, outside the `workloads/` root;
+reasons in `docs/decisions.md`.
 
 ## Flake wiring
 
@@ -58,8 +58,8 @@ Control-plane services live on `scadrial`, outside the `infra/` root; reasons in
 
 ## Workloads
 
-`infra/config.nix` discovers `infra/<name>/default.nix` into `nixosImages`.
-Read `infra/README.md` before adding or changing a workload. Start from
+`workloads/config.nix` discovers `workloads/<name>/default.nix` into `nixosImages`.
+Read `workloads/README.md` before adding or changing a workload. Start from
 `docs/plans/end-state.md`, the target where the two differ.
 
 ## Secrets
@@ -77,7 +77,7 @@ Read `infra/README.md` before adding or changing a workload. Start from
 - Rotate recipients: `sops --config ./.sops.yaml updatekeys <file>`
 
 - A VM's age identity is its SSH host key on `/persist` under
-  `sops.age.sshKeyPaths`; bootstrap steps live in `infra/virtual-machine.nix`.
+  `sops.age.sshKeyPaths`; bootstrap steps live in `workloads/virtual-machine.nix`.
 
 ## Hooks
 

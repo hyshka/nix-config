@@ -340,7 +340,7 @@ let
       key = "${c.remote}/${c.project}/${c.kind}";
     in
     lib.optional ((incusBaseImageResources.${key} or null) == null)
-      "nixosImages.${name} targets ${key}, which has no base target in infra/base-targets.nix; add a matching remote/project/kind entry or change the workload"
+      "nixosImages.${name} targets ${key}, which has no base target in workloads/base-targets.nix; add a matching remote/project/kind entry or change the workload"
   ) (builtins.attrNames config.nixosImages);
 
   storageVolumes = config.resource.incus_storage_volume or { };

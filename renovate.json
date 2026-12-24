@@ -17,7 +17,7 @@
       "customType": "regex",
       "description": "Incus Terraform provider version in Terranix config",
       "managerFilePatterns": [
-        "/(^|/)infra/config\\.nix$/"
+        "/(^|/)workloads/config\\.nix$/"
       ],
       "matchStrings": [
         "terraform\\.required_providers\\.incus = \\{[\\s\\S]*?source = \"(?<packageName>[^\"]+)\";[\\s\\S]*?version = \"(?<currentValue>[^\"]+)\";"
@@ -29,7 +29,7 @@
       "customType": "regex",
       "description": "OCI image tags and digests in Incus workload modules",
       "managerFilePatterns": [
-        "/(^|/)infra/[^/]+/default\\.nix$/"
+        "/(^|/)workloads/[^/]+/default\\.nix$/"
       ],
       "matchStrings": [
         "\"oci-github:(?<depName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""
@@ -43,7 +43,7 @@
       "customType": "regex",
       "description": "Docker Hub OCI image tags and digests in Incus workload modules",
       "managerFilePatterns": [
-        "/(^|/)infra/[^/]+/default\\.nix$/"
+        "/(^|/)workloads/[^/]+/default\\.nix$/"
       ],
       "matchStrings": [
         "\"oci-docker:(?<depName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""
@@ -57,7 +57,7 @@
       "customType": "regex",
       "description": "OCI image tags and digests in NixOS workload modules",
       "managerFilePatterns": [
-        "/(^|/)infra/[^/]+/configuration\\.nix$/"
+        "/(^|/)workloads/[^/]+/configuration\\.nix$/"
       ],
       "matchStrings": [
         "\"ghcr\\.io/(?<depName>[^:@\"]+)(?::(?<currentValue>[^@\"]+))?(?:@(?<currentDigest>sha256:[0-9a-f]{64}))?\""

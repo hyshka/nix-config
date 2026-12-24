@@ -62,7 +62,7 @@ in
       RuntimeDirectory = "forgejo-runner/incus";
       RuntimeDirectoryMode = "0700";
       LoadCredential = [
-        "client.crt:${../../../infra/ci-client.crt}"
+        "client.crt:${../../../workloads/ci-client.crt}"
         "client.key:${config.sops.secrets.incus-ci-client-key.path}"
         "aws-access-key:${config.sops.secrets.tofu-s3-access-key.path}"
         "aws-secret-key:${config.sops.secrets.tofu-s3-secret-key.path}"
@@ -93,8 +93,8 @@ in
     preStart = ''
       ln -sf "$CREDENTIALS_DIRECTORY/client.crt" "$RUNTIME_DIRECTORY/client.crt"
       ln -sf "$CREDENTIALS_DIRECTORY/client.key" "$RUNTIME_DIRECTORY/client.key"
-      install -D -m 0644 ${../../../infra/starship-server.crt} "$RUNTIME_DIRECTORY/servercerts/starship.crt"
-      install -D -m 0644 ${../../../infra/tiny1-server.crt} "$RUNTIME_DIRECTORY/servercerts/tiny1.crt"
+      install -D -m 0644 ${../../../workloads/starship-server.crt} "$RUNTIME_DIRECTORY/servercerts/starship.crt"
+      install -D -m 0644 ${../../../workloads/tiny1-server.crt} "$RUNTIME_DIRECTORY/servercerts/tiny1.crt"
       cat > "$RUNTIME_DIRECTORY/config.yml" <<'EOF'
       default-remote: tiny1
       remotes:

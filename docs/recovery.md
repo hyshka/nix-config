@@ -2,7 +2,7 @@
 
 This file lists what has to survive disk loss and where the copies are.
 Sources: `hosts/nixos/tiny1/services/restic.nix`, `snapraid.nix`,
-`infra/*/default.nix`, and `infra/virtual-machine.nix`.
+`workloads/*/default.nix`, and `workloads/virtual-machine.nix`.
 
 ## What matters
 

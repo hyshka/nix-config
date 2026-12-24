@@ -141,7 +141,7 @@ reason. Put details in the linked doc.
   dependency of the tofu config. The operator pushes ciphertext to the
   workload's persist volume and restarts the instance; CI holds no sops key.
   `silverbullet`, `decluttarr`, and `homepage` use this channel with their own
-  age identities and keep their ciphertext in `infra/*/secrets/*.yaml` as the
+  age identities and keep their ciphertext in `workloads/*/secrets/*.yaml` as the
   rotation source.
 - **2026-12:** Restic on `starship` covers all custom volumes as well as
   `/etc/ssh`, excluding Ollama model blobs that the workload re-pulls at boot.
@@ -167,7 +167,7 @@ reason. Put details in the linked doc.
   git and the job logs. See `docs/cache.md`.
 - **2026-12:** Generic Incus base images are bootstrap-only, not workload
   closures, and get no Niks3 pin. OpenTofu owns one `incus_image` per project
-  and kind in the static opt-in list (`infra/base-targets.nix`) and its
+  and kind in the static opt-in list (`workloads/base-targets.nix`) and its
   project-scoped `nixos/base/<kind>` alias. Apply replaces the image and alias;
   the old image is deleted, and rollback is revert and apply. Workload closures
   carry Nix as well, so the active system profile is the client's GC root and

@@ -2,7 +2,7 @@
 
 Each workload has one directory. Terranix renders these modules into
 OpenTofu JSON. OpenTofu owns instances, volumes, devices, and ingress
-wiring. OpenTofu does not own workload artifacts. `infra/oci-tools/` is shared
+wiring. OpenTofu does not own workload artifacts. `workloads/oci-tools/` is shared
 OCI tooling, not a workload.
 
 This file describes the current tree. See
@@ -11,7 +11,7 @@ model.
 
 ## A workload
 
-`infra/<name>/default.nix` sets `nixosImages.<name>`. `infra/config.nix`
+`workloads/<name>/default.nix` sets `nixosImages.<name>`. `workloads/config.nix`
 generates the workload's `incus_instance`, backed by the project-scoped base
 alias `nixos/base/<kind>` and ignoring `image` after create. Add anything the
 generator does not cover as a plain `resource` block in the same file, such as
@@ -23,8 +23,8 @@ An OCI workload sets no `nixosImages` entry: it is a hand-written
 `oci-docker:` or `oci-github:`) pinned by digest plus its own volumes and
 devices, as `byparr` and `bindery` show. OCI instances have no `ignore_changes`
 on `image`, so a digest bump replaces the instance through tofu.
-`infra/config.nix` generates an `incus_instance` only for `nixosImages`
-entries; generic base images come from `infra/base-targets.nix`. An OCI
+`workloads/config.nix` generates an `incus_instance` only for `nixosImages`
+entries; generic base images come from `workloads/base-targets.nix`. An OCI
 workload that needs a proxy listener declares its host firewall and listener
 ports in `workloadPorts.<name>`.
 
@@ -49,13 +49,13 @@ so no external firewall exposure is added. The generator does not create Incus
 endpoint must be `tcp:<address>:<port>[,<port>...]` or
 `udp:<address>:<port>[,<port>...]` with comma-separated single ports and no
 ranges. Each `listen` port and protocol must be declared in the workload's
-`ports`; `infra/config.nix` rejects `bind=instance`, `unix:` listen or connect
+`ports`; `workloads/config.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed endpoints, and undeclared listen ports.
 
 Each workload declares its HTTP ingress in `workloadRoutes.<name>`, mapping
 a DNS label under `home.hyshka.com` to the HTTP port the workload listens on
 inside the local Incus bridge. Routes belong in the workload module, not in
-`infra/caddy/configuration.nix`. The flake exports the derived
+`workloads/caddy/configuration.nix`. The flake exports the derived
 `workloadMetadata` output, and Caddy imports it without evaluating workload
 closures.
 
@@ -66,7 +66,7 @@ project on the workload's remote. A hand-written resource such as
 `incus_instance` inherits the workload's default project.
 
 Keep a module for host-side services beside `configuration.nix`. For
-example, `infra/samba/host.nix` provides discovery for a NATed container.
+example, `workloads/samba/host.nix` provides discovery for a NATed container.
 The host imports that module.
 
 ## Artifacts
@@ -76,7 +76,7 @@ The host imports that module.
 - The flake projects these units as `incusConfigurations`, exposing the
   flattened NixOS system configuration plus `toplevel`.
 - Generic base images are built in `incusBaseImages` for each architecture and
-  kind present in the static target list `infra/base-targets.nix`, and their
+  kind present in the static target list `workloads/base-targets.nix`, and their
   paths are passed as `var.base_image_files`. OpenTofu creates one
   `incus_image` per opted-in `remote`/`project`/`kind` and sets the
   project-scoped alias `nixos/base/container` or
@@ -158,12 +158,12 @@ The upgrade script tests run locally with `bash scripts/test-upgrade.sh`.
 
 ## Decommission
 
-Remove `infra/<name>/` and every reference to it in one change. Deleting the
+Remove `workloads/<name>/` and every reference to it in one change. Deleting the
 module removes its `incus_instance`, the volumes declared there, and their
 `lifecycle.prevent_destroy` guards together. Shared volumes declared in their
 own module, such as `oci-tools-sops`, stay while another workload consumes
 them. Removing their last consumer also requires removing the shared volume's
-module, such as `infra/oci-tools/`, in the same change; evaluation rejects the
+module, such as `workloads/oci-tools/`, in the same change; evaluation rejects the
 orphaned volume until then.
 
 Run `nix run .#eval`, then `nix run .#apply`; the apply drops the removed

@@ -27,11 +27,6 @@
   users.mutableUsers = false;
   services.userborn.importLegacyState = lib.mkDefault false;
 
-  # The data disk is attached by Incus at /persist (see each image's
-  # resource.incus_instance in infra/<name>/default.nix). Mount it in the
-  # initrd, otherwise the sops activation phase runs before Incus' agent mounts
-  # the share and cannot read the age identity. The agent skips a mount point
-  # that already exists.
   fileSystems."/persist" = {
     device = "incus_persist";
     fsType = "virtiofs";
