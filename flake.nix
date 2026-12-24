@@ -430,6 +430,14 @@
               terranix
               ;
           };
+          workload-validation = import ./tests/workload-validation.nix {
+            inherit
+              lib
+              pkgs
+              inputs
+              terranix
+              ;
+          };
         }
       );
 
