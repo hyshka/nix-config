@@ -30,7 +30,9 @@ it.
 
 A guest already on the target toplevel (`/run/current-system` equals the
 evaluated toplevel) skips copy, profile set, and switch, but still polls its
-healthcheck. An already-live but unhealthy workload therefore fails.
+healthcheck. An already-live but unhealthy workload therefore fails. On
+success it prints `upgrade: <name> unchanged <toplevel>`, while a workload
+that was switched prints `upgrade: <name> live <toplevel>`.
 
 Every guest command runs directly through `incus exec --project <project>
 <remote>:<name> -- ...`. There is no guest helper script, status file, or

@@ -184,6 +184,7 @@ initial_current_cmd="$current_cmd|current-initial"
 after_switch_current_cmd="$current_cmd|current-after-switch"
 health_cmd="exec|--project|arr|tiny1:media-arr|--|/run/current-system/sw/bin/healthcheck"
 live_line="upgrade: media-arr live $toplevel"
+unchanged_line="upgrade: media-arr unchanged $toplevel"
 
 pass=0
 fail=0
@@ -344,7 +345,8 @@ run_activation_suite() {
 	assert_count "already-live workload skips post-switch read" 'current-after-switch' 0
 	assert_count "already-live workload checks health once" '/run/current-system/sw/bin/healthcheck' 1
 	assert_count "already-live workload makes only initial-current and health calls" 'exec|' 2
-	assert_eq "already-live workload prints live line once" "$live_line" "$output"
+	assert_eq "already-live workload prints unchanged line once" "$unchanged_line" "$output"
+	assert_not_contains "already-live workload does not print live line" "$live_line" "$output"
 
 	reset_case
 	export FAKE_INCUS_FAIL=current-initial

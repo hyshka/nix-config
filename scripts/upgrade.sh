@@ -142,7 +142,11 @@ while :; do
 	call_timeout="$(ns_to_seconds "$call_timeout_ns")"
 	if output="$(timeout "$call_timeout" incus exec --project "$project" "$remote:$name" -- /run/current-system/sw/bin/healthcheck 2>&1)"; then
 		if [ "$(date +%s%N)" -lt "$deadline_ns" ]; then
-			printf 'upgrade: %s live %s\n' "$name" "$toplevel"
+			if [ "$already_live" -eq 1 ]; then
+				printf 'upgrade: %s unchanged %s\n' "$name" "$toplevel"
+			else
+				printf 'upgrade: %s live %s\n' "$name" "$toplevel"
+			fi
 			exit 0
 		fi
 		status=124
