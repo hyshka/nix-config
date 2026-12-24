@@ -23,6 +23,7 @@
   system.disableInstallerTools = true;
   system.tools.nixos-rebuild.enable = false;
   system.installer.channel.enable = false;
+  services.openssh.enable = lib.mkForce false;
 
   users.mutableUsers = false;
   services.userborn.importLegacyState = lib.mkDefault false;

@@ -40,8 +40,32 @@ let
         ({ config, ... }: {
           assertions = [
             {
+              assertion = !config.services.openssh.enable;
+              message = "workload ${name} must disable sshd";
+            }
+            {
+              assertion = config.nix.enable;
+              message = "workload ${name} must enable nix";
+            }
+            {
+              assertion = config.system.switch.enable;
+              message = "workload ${name} must enable system switch";
+            }
+            {
+              assertion = config.system.disableInstallerTools;
+              message = "workload ${name} must disable installer tools";
+            }
+            {
+              assertion = !config.system.tools.nixos-rebuild.enable;
+              message = "workload ${name} must disable nixos-rebuild";
+            }
+            {
               assertion = config.system.healthcheck.command != null;
               message = "workload ${name} must set system.healthcheck.command";
+            }
+            {
+              assertion = !(builtins.elem 22 config.networking.firewall.allowedTCPPorts);
+              message = "workload ${name} must not open TCP port 22";
             }
           ];
         })

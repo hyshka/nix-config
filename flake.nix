@@ -377,6 +377,10 @@
             in
             require name [
               {
+                ok = !c.services.openssh.enable;
+                message = "sshd must be disabled";
+              }
+              {
                 ok = c.nix.enable;
                 message = "nix must be enabled";
               }
