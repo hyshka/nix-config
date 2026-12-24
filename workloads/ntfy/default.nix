@@ -9,13 +9,6 @@ in
 {
   workloadRoutes.ntfy.ntfy.port = 2586;
 
-  workloadPorts.ntfy = [
-    {
-      port = 2586;
-      interfaces = [ "lo" ];
-    }
-  ];
-
   resource.incus_instance.ntfy = {
     name = "ntfy";
     project = "lab-default";
@@ -34,14 +27,6 @@ in
       "incus_storage_volume.oci-tools-sops"
     ];
     device = [
-      {
-        name = "http";
-        type = "proxy";
-        properties = {
-          listen = "tcp:0.0.0.0:2586";
-          connect = "tcp:127.0.0.1:2586";
-        };
-      }
       {
         name = "config";
         type = "disk";

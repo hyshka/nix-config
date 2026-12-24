@@ -136,7 +136,7 @@
                 type = "webhook";
                 disableResolveMessage = true;
                 settings = {
-                  url = "http://localhost:2586/grafana";
+                  url = "http://ntfy.incus:2586/grafana";
                   httpMethod = "POST";
                   authorization_credentials = "$__file{${config.sops.secrets.grafana-ntfy-access-token.path}}";
                 };
