@@ -144,7 +144,7 @@ from `TF_ENCRYPTION`.
 | --- | --- |
 | `plan` | Previews changes. CI also plans on pull requests labelled `tofu-plan`. |
 | `apply` | Applies changes. CI runs this on merge to `main`. |
-| `destroy` | Removes instances and volumes. |
+| `destroy` | Removes unguarded resources and fails on guarded volumes. |
 | `validate` | Runs `tofu validate`. Needs no credentials and builds no closure. |
 | `force-unlock` | Releases a stale state lock. |
 | `import` | Runs `tofu import` on one resource. |
@@ -155,3 +155,18 @@ from `TF_ENCRYPTION`.
 
 Local runs authenticate with the CI client certificate through `$INCUS_CONF`.
 The upgrade script tests run locally with `bash scripts/test-upgrade.sh`.
+
+## Decommission
+
+Remove `infra/<name>/` and every reference to it in one change. Deleting the
+module removes its `incus_instance`, the volumes declared there, and their
+`lifecycle.prevent_destroy` guards together. Shared volumes declared in their
+own module, such as `oci-tools-sops`, stay.
+
+Run `nix run .#eval`, then `nix run .#apply`; the apply drops the removed
+instance and its volumes. Do not run `nix run .#destroy` or delete guards
+separately.
+
+Evaluation rejects any `incus_storage_volume` missing
+`lifecycle.prevent_destroy = true` or not attached to an `incus_instance`, so a
+partial removal cannot leave a guarded volume orphaned.

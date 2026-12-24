@@ -728,8 +728,6 @@ The tree does not match the target yet.
 - `incus rebuild` accepts an OCI digest source directly (tested on `tiny1`);
   digest bumps use tofu replacement by design.
 - `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
-- `prevent_destroy` guards make `destroy` fail by design. No decommission app
-  exists.
 - `forgejo` still runs on `tiny1`. Moving it to `scadrial` is the target.
 
 ### Identity and secrets

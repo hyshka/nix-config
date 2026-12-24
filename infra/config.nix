@@ -343,6 +343,57 @@ let
       "nixosImages.${name} targets ${key}, which has no base target in infra/base-targets.nix; add a matching remote/project/kind entry or change the workload"
   ) (builtins.attrNames config.nixosImages);
 
+  storageVolumes = config.resource.incus_storage_volume or { };
+
+  storageVolumeAttached =
+    key: volume:
+    if !builtins.isAttrs volume then
+      false
+    else
+      let
+        volumeName = volume.name or key;
+        instances = config.resource.incus_instance or { };
+      in
+      lib.any (
+        instance:
+        builtins.isAttrs instance
+        && (
+          let
+            devices = instance.device or [ ];
+            deviceList = if builtins.isList devices then devices else [ ];
+          in
+          lib.any (
+            device:
+            let
+              properties = device.properties or null;
+            in
+            builtins.isAttrs device
+            && (device.type or null) == "disk"
+            && builtins.isAttrs properties
+            && (properties.source or null) == volumeName
+          ) deviceList
+        )
+      ) (builtins.attrValues instances);
+
+  volumeGuardViolations = lib.concatMap (
+    key:
+    let
+      volume = storageVolumes.${key};
+      guarded = builtins.isAttrs volume && ((volume.lifecycle or { }).prevent_destroy or null) == true;
+    in
+    lib.optional (!guarded) "incus_storage_volume.${key} must set lifecycle.prevent_destroy = true"
+  ) (builtins.attrNames storageVolumes);
+
+  volumeAttachmentViolations = lib.concatMap (
+    key:
+    let
+      volume = storageVolumes.${key};
+    in
+    lib.optional (
+      !storageVolumeAttached key volume
+    ) "incus_storage_volume.${key} is not attached to any incus_instance; remove it with its workload"
+  ) (builtins.attrNames storageVolumes);
+
   allViolations =
     unixCharViolations
     ++ proxyViolations
@@ -350,7 +401,9 @@ let
     ++ baseViolations
     ++ imageLifecycleViolations
     ++ imageAliasViolations
-    ++ baseTargetViolations;
+    ++ baseTargetViolations
+    ++ volumeGuardViolations
+    ++ volumeAttachmentViolations;
 
   unitAssertions = map (message: {
     assertion = false;
