@@ -11,6 +11,7 @@
     inputs.impermanence.nixosModules.impermanence
     ../modules/nixos/nix-cache.nix
     ../modules/nixos/healthcheck.nix
+    ../modules/nixos/workload-sops.nix
   ];
 
   services.nix-cache.enable = true;
@@ -33,8 +34,4 @@
     fsType = "virtiofs";
     neededForBoot = true;
   };
-
-  sops.age.keyFile = "/persist/etc/sops/age.key";
-
-  environment.persistence."/persist".enableWarnings = lib.mkDefault false;
 }

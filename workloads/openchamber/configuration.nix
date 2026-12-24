@@ -88,8 +88,6 @@ in
     mcp-grafana # MCP servers
   ];
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   sops.secrets.openchamber-password-file = {
     sopsFile = ./secrets/openchamber.yaml;
   };

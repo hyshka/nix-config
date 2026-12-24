@@ -16,7 +16,7 @@
     ./openssh.nix
     ./tailscale.nix
   ]
-  ++ (builtins.attrValues outputs.nixosModules);
+  ++ (builtins.attrValues (builtins.removeAttrs outputs.nixosModules [ "workload-sops" ]));
 
   hardware.enableRedistributableFirmware = true;
 

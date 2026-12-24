@@ -49,8 +49,6 @@ in
     ];
   };
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   sops.secrets.caddy-envFile = {
     sopsFile = ./secrets/caddy.yaml;
     owner = config.services.caddy.user;

@@ -12,6 +12,7 @@
     inputs.impermanence.nixosModules.impermanence
     ../modules/nixos/nix-cache.nix
     ../modules/nixos/healthcheck.nix
+    ../modules/nixos/workload-sops.nix
   ];
 
   services.nix-cache.enable = true;
@@ -36,8 +37,6 @@
   };
 
   services.userborn.importLegacyState = lib.mkDefault false;
-
-  environment.persistence."/persist".enableWarnings = lib.mkDefault false;
 
   # image-based-appliance.nix enforces networkd, only use resolved
   networking.useHostResolvConf = false;

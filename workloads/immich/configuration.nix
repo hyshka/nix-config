@@ -33,8 +33,6 @@ in
     8092
   ];
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   sops.secrets.secretsFile = {
     sopsFile = ./secrets/immich.yaml;
   };

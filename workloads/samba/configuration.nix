@@ -12,8 +12,6 @@ in
   fileSystems."/persist".enable = lib.mkForce false;
   environment.persistence."/persist".directories = lib.mkForce [ ];
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   sops.secrets."samba-passwords/bryan" = {
     sopsFile = ./secrets/samba.yaml;
     restartUnits = [ "update-samba-passwords.service" ];

@@ -286,8 +286,6 @@
     };
   };
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   # Set up all secrets
   sops.secrets.sonarr_api_key = {
     sopsFile = ./secrets/media-arr.yaml;

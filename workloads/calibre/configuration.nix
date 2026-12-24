@@ -19,8 +19,6 @@ in
   users.users.calibre-server.isSystemUser = true;
   users.groups.mediacenter.gid = 13000;
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   sops.secrets."calibre-users.sqlite" = {
     sopsFile = ./secrets/calibre-users.sqlite;
     format = "binary";

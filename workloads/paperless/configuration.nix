@@ -21,8 +21,6 @@ in
 
   networking.firewall.allowedTCPPorts = [ 28981 ];
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
-
   sops.secrets.paperless-passwordFile = {
     sopsFile = ./secrets/paperless.yaml;
   };

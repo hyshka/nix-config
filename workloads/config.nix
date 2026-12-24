@@ -68,6 +68,10 @@ let
               assertion = !(builtins.elem 22 config.networking.firewall.allowedTCPPorts);
               message = "workload ${name} must not open TCP port 22";
             }
+            {
+              assertion = config.sops.age.keyFile == platform.sopsKeyPath;
+              message = "workload ${name} must set sops.age.keyFile to ${platform.sopsKeyPath}";
+            }
           ];
         })
         { nixpkgs.overlays = builtins.attrValues (import ../overlays { inherit inputs; }); }

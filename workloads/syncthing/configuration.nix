@@ -7,7 +7,6 @@
 {
   networking.firewall.allowedTCPPorts = [ 8384 ];
 
-  sops.age.keyFile = lib.mkForce "/persist/etc/sops/age.key";
   sops.secrets = {
     syncthing_key = {
       sopsFile = ./secrets/syncthing.yaml;
