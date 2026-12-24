@@ -2,11 +2,12 @@ let
   platform = import ../../platform.nix;
 in
 {
-  workloadRoutes.jellyfin.jellyfin.port = 8096;
-
-  nixosImages.jellyfin = {
-    configuration = ./configuration.nix;
+  workloads.jellyfin = {
+    runtime = "nixos-container";
     project = "lab-gpu";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
+    routes.jellyfin.port = 8096;
   };
 
   resource.incus_instance.jellyfin = {

@@ -1,10 +1,11 @@
 {
-  workloadRoutes.forgejo.code.port = 3000;
-
-  nixosImages.forgejo = {
-    configuration = ./configuration.nix;
-    critical = true;
+  workloads.forgejo = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    tier = "critical";
+    nixos.configuration = ./configuration.nix;
     ports = [ { port = 2222; } ];
+    routes.code.port = 3000;
   };
 
   resource.incus_instance.forgejo = {

@@ -2,13 +2,14 @@ let
   platform = import ../../platform.nix;
 in
 {
-  workloadRoutes.media-download = {
-    qbittorrent.port = 8080;
-    sabnzbd.port = 8085;
-  };
-
-  nixosImages.media-download = {
-    configuration = ./configuration.nix;
+  workloads.media-download = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
+    routes = {
+      qbittorrent.port = 8080;
+      sabnzbd.port = 8085;
+    };
   };
 
   resource.incus_instance.media-download = {

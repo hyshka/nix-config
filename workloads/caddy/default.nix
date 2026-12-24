@@ -1,7 +1,9 @@
 {
-  nixosImages.caddy = {
-    configuration = ./configuration.nix;
-    critical = true;
+  workloads.caddy = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    tier = "critical";
+    nixos.configuration = ./configuration.nix;
     ports = [
       { port = 80; }
       { port = 443; }

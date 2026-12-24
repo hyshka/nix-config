@@ -6,6 +6,7 @@
 let
   system = "x86_64-linux";
   platform = import ../platform.nix;
+  contract = import ./contract.nix;
 
   baseModule = name: kind: {
     imports =
@@ -15,12 +16,12 @@ let
   };
 
   build =
-    name: c: workloadMetadata:
+    name: workload: workloadMetadata:
     lib.nixosSystem {
       inherit system;
       modules = [
-        (baseModule name c.kind)
-        c.configuration
+        (baseModule name (contract.nixosKind workload.runtime))
+        workload.nixos.configuration
         ({ config, ... }: {
           assertions = [
             {
@@ -62,26 +63,32 @@ let
       specialArgs = {
         inherit inputs;
         inherit workloadMetadata;
-        workloadRemote = c.remote;
+        workloadRemote = workload.remote;
       };
     };
 in
 {
   units =
     {
-      nixosImages ? { },
+      workloads ? { },
       workloadMetadata ? { },
     }:
-    lib.mapAttrs (
-      name: c:
-      let
-        nixos = build name c workloadMetadata;
-      in
-      {
-        system = nixos // {
-          __toString = _: nixos.config.system.build.toplevel.drvPath;
-        };
-        toplevel = nixos.config.system.build.toplevel;
-      }
-    ) nixosImages;
+    lib.mapAttrs
+      (
+        name: workload:
+        let
+          nixos = build name workload workloadMetadata;
+        in
+        {
+          system = nixos // {
+            __toString = _: nixos.config.system.build.toplevel.drvPath;
+          };
+          toplevel = nixos.config.system.build.toplevel;
+        }
+      )
+      (
+        lib.filterAttrs (
+          _: workload: contract.isClosure workload && (workload.nixos or null) != null
+        ) workloads
+      );
 }

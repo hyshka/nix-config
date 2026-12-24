@@ -2,10 +2,11 @@ let
   platform = import ../../platform.nix;
 in
 {
-  workloadRoutes.calibre.library.port = 8083;
-
-  nixosImages.calibre = {
-    configuration = ./configuration.nix;
+  workloads.calibre = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
+    routes.library.port = 8083;
   };
 
   resource.incus_instance.calibre = {

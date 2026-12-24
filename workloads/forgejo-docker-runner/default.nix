@@ -1,8 +1,8 @@
 {
-  nixosImages."forgejo-docker-runner" = {
-    configuration = ./configuration.nix;
-    kind = "virtual-machine";
-    remote = "tiny1";
+  workloads."forgejo-docker-runner" = {
+    runtime = "nixos-vm";
+    profile = null;
+    nixos.configuration = ./configuration.nix;
   };
 
   resource.incus_instance."forgejo-docker-runner" = {

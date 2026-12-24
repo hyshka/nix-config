@@ -1,26 +1,27 @@
 { lib }:
 let
+  contract = import ./contract.nix;
+
   upgradeTiers =
     {
-      nixosImages ? { },
+      workloads ? { },
     }:
     import ./upgrade-tiers.nix {
-      workloads = lib.mapAttrs (_: c: {
-        inherit (c) critical hold;
-      }) nixosImages;
+      workloads = lib.filterAttrs (_: workload: contract.isClosure workload) workloads;
     };
 
   exposedPorts =
     {
       instances ? { },
-      nixosImages ? { },
+      workloads ? { },
       workloadPorts ? { },
     }:
     let
       portDeclarations =
-        lib.mapAttrsToList (_: c: {
-          inherit (c) remote ports;
-        }) nixosImages
+        lib.mapAttrsToList (_: workload: {
+          remote = workload.remote or "tiny1";
+          ports = workload.ports or [ ];
+        }) workloads
         ++ lib.mapAttrsToList (name: ports: {
           remote = (instances.${name} or { }).remote or "tiny1";
           inherit ports;
@@ -55,16 +56,36 @@ let
   workloadMetadata =
     {
       instances ? { },
+      workloads ? { },
       workloadRoutes ? { },
     }:
     let
-      workloadMetadata = lib.mapAttrs (name: instance: {
-        inherit (instance) remote project;
-        routes = lib.mapAttrs (label: route: {
+      routesOf =
+        name: workload:
+        lib.mapAttrs (label: route: {
           host = "${label}.home.hyshka.com";
           upstream = "http://${name}.incus:${toString route.port}";
-        }) (workloadRoutes.${name} or { });
-      }) instances;
+        }) (if workload == null then workloadRoutes.${name} or { } else workload.routes or { });
+
+      workloadMetadata = lib.mapAttrs (
+        name: instance:
+        let
+          workload = workloads.${name} or null;
+        in
+        if workload == null then
+          {
+            inherit (instance) remote project;
+            routes = routesOf name null;
+            activation = "tofu";
+          }
+        else
+          {
+            remote = workload.remote or "tiny1";
+            project = workload.project or "lab-default";
+            routes = routesOf name workload;
+            activation = contract.activationOf workload;
+          }
+      ) instances;
     in
     workloadMetadata;
 in

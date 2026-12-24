@@ -1,9 +1,10 @@
 {
-  workloadRoutes.immich.immich.port = 2283;
-
-  nixosImages.immich = {
-    configuration = ./configuration.nix;
+  workloads.immich = {
+    runtime = "nixos-container";
     project = "lab-gpu";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
+    routes.immich.port = 2283;
   };
 
   resource.incus_instance.immich = {

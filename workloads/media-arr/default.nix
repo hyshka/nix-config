@@ -2,15 +2,16 @@ let
   platform = import ../../platform.nix;
 in
 {
-  workloadRoutes.media-arr = {
-    jellyseerr.port = 5055;
-    prowlarr.port = 9696;
-    radarr.port = 7878;
-    sonarr.port = 8989;
-  };
-
-  nixosImages.media-arr = {
-    configuration = ./configuration.nix;
+  workloads.media-arr = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
+    routes = {
+      jellyseerr.port = 5055;
+      prowlarr.port = 9696;
+      radarr.port = 7878;
+      sonarr.port = 8989;
+    };
   };
 
   resource.incus_instance.media-arr = {

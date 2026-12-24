@@ -1,8 +1,10 @@
 {
-  nixosImages.ai = {
-    configuration = ./configuration.nix;
+  workloads.ai = {
+    runtime = "nixos-container";
     remote = "starship";
     project = "lab-ai";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
     ports = [
       {
         port = 11434;

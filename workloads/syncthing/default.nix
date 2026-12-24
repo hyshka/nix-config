@@ -1,6 +1,8 @@
 {
-  nixosImages.syncthing = {
-    configuration = ./configuration.nix;
+  workloads.syncthing = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
     ports = [
       { port = 22000; }
       {

@@ -7,6 +7,7 @@
 let
   platform = import ../platform.nix;
   validate = import ../workloads/validate.nix { inherit lib; };
+  projectMod = import ../workloads/project.nix { inherit lib; };
 
   inherit (validate)
     parseProxyEndpoint
@@ -19,6 +20,7 @@ let
     imageAliasViolations
     imageTagViolations
     baseTargetViolations
+    contractViolations
     volumeGuardViolations
     volumeAttachmentViolations
     identityAllowlistViolations
@@ -81,8 +83,9 @@ let
         instances = {
           web = instanceWithDevice device;
         };
-        nixosImages = {
+        workloads = {
           web = {
+            runtime = "nixos-container";
             ports = [
               {
                 port = 8080;
@@ -220,11 +223,19 @@ let
         image = "oci-docker:example.invalid/pinned:1.0";
       };
     };
-    nixosImages = {
+    workloads = {
       "gen-bad" = {
-        kind = "container";
+        runtime = "nixos-container";
         remote = "tiny1";
         project = "no-such-project";
+      };
+      "contract-bad" = {
+        runtime = "oci";
+        remote = "tiny1";
+        project = "lab-default";
+        profile = "no-such-profile";
+        tier = "critical";
+        oci.image = "oci-docker:example.invalid/pinned:1.0";
       };
     };
     workloadPorts = { };
@@ -408,7 +419,7 @@ let
       )
     )
     (expectViolations "proxy undeclared listen port rejected"
-      [ "proxy listen port tcp/9090 is not declared in nixosImages.web.ports" ]
+      [ "proxy listen port tcp/9090 is not declared in workloads.web.ports" ]
       (
         proxyFixture (proxyDevice {
           listen = "tcp:0.0.0.0:9090";
@@ -584,28 +595,159 @@ let
       })
     )
     (expectNoViolations "baseTargetViolations valid target" (baseTargetViolations {
-      nixosImages.web = {
+      workloads.web = {
+        runtime = "nixos-container";
         remote = "tiny1";
         project = "lab-default";
-        kind = "container";
       };
       baseTargets = baseTargetsSample;
     }))
     (expectViolations "baseTargetViolations unknown target rejected"
-      [ "nixosImages.web targets tiny1/lab-missing/container" ]
+      [ "workloads.web targets tiny1/lab-missing/container" ]
       (baseTargetViolations {
-        nixosImages.web = {
+        workloads.web = {
+          runtime = "nixos-container";
           remote = "tiny1";
           project = "lab-missing";
-          kind = "container";
         };
         baseTargets = baseTargetsSample;
       })
     )
+    (expectNoViolations "baseTargetViolations ignores OCI contract workloads" (baseTargetViolations {
+      workloads.oci-app = {
+        runtime = "oci";
+        remote = "tiny1";
+        project = "lab-missing";
+        oci.image = "oci-docker:example.invalid/pinned:1.0";
+      };
+      baseTargets = baseTargetsSample;
+    }))
+
+    (expectNoViolations "contract valid closure workload" (contractViolations {
+      workloads.web = {
+        runtime = "nixos-container";
+        remote = "tiny1";
+        project = "lab-default";
+        profile = "nixos-container";
+        tier = "critical";
+        nixos.configuration = { };
+      };
+    }))
+    (expectNoViolations "contract closure workload may omit profile" (contractViolations {
+      workloads.web = {
+        runtime = "nixos-container";
+        remote = "starship";
+        project = "lab-default";
+        nixos.configuration = { };
+      };
+    }))
+    (expectNoViolations "contract valid OCI workload" (contractViolations {
+      workloads.oci-app = {
+        runtime = "oci";
+        remote = "tiny1";
+        project = "lab-default";
+        oci = {
+          image = "oci-docker:example.invalid/pinned:1.0";
+          type = "container";
+        };
+      };
+    }))
+    (expectViolations "contract closure workload without nixos rejected"
+      [ "workloads.web runtime nixos-container must set nixos.configuration" ]
+      (contractViolations {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "contract closure workload with oci rejected"
+      [ "workloads.web runtime nixos-container must not set oci" ]
+      (contractViolations {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+          nixos.configuration = { };
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+      })
+    )
+    (expectViolations "contract OCI workload without image rejected"
+      [ "workloads.oci-app runtime oci must set oci.image" ]
+      (contractViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "contract OCI workload with nixos rejected"
+      [ "workloads.oci-app runtime oci must not set nixos" ]
+      (contractViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          remote = "tiny1";
+          project = "lab-default";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+          nixos.configuration = { };
+        };
+      })
+    )
+    (expectViolations "contract OCI workload with tier rejected"
+      [ "workloads.oci-app runtime oci must not set tier" ]
+      (contractViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          remote = "tiny1";
+          project = "lab-default";
+          tier = "critical";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+      })
+    )
+    (expectViolations "contract unknown remote rejected"
+      [ "workloads.web targets remote no-such-remote, which platform.hosts does not declare" ]
+      (contractViolations {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "no-such-remote";
+          project = "lab-default";
+          nixos.configuration = { };
+        };
+      })
+    )
+    (expectViolations "contract unknown project rejected"
+      [ "workloads.web targets project no-such-project on tiny1, which platform.hosts does not declare" ]
+      (contractViolations {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "no-such-project";
+          nixos.configuration = { };
+        };
+      })
+    )
+    (expectViolations "contract profile outside project profiles rejected"
+      [
+        "workloads.web profile \"nixos-container\" is not in platform.hosts.starship.projects.lab-default.profiles"
+      ]
+      (contractViolations {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "starship";
+          project = "lab-default";
+          profile = "nixos-container";
+          nixos.configuration = { };
+        };
+      })
+    )
 
     (expectNoViolations "imageLifecycle generated with image ignore allowed" (imageLifecycleViolations {
-      nixosImages.gen = {
-        kind = "container";
+      workloads.gen = {
+        runtime = "nixos-container";
       };
       instances.gen = {
         image = "nixos/base/container";
@@ -613,14 +755,23 @@ let
       };
     }))
     (expectNoViolations "imageLifecycle OCI without image ignore allowed" (imageLifecycleViolations {
-      nixosImages = { };
+      workloads = { };
       instances.oci-app.image = "oci-docker:example.invalid/pinned:1.0";
     }))
+    (expectNoViolations "imageLifecycle OCI contract workload without image ignore allowed"
+      (imageLifecycleViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+        instances.oci-app.image = "oci-docker:example.invalid/pinned:1.0";
+      })
+    )
     (expectViolations "imageLifecycle generated missing image ignore rejected"
       [ ''generated NixOS instance gen must list "image" in lifecycle.ignore_changes'' ]
       (imageLifecycleViolations {
-        nixosImages.gen = {
-          kind = "container";
+        workloads.gen = {
+          runtime = "nixos-container";
         };
         instances.gen = {
           image = "nixos/base/container";
@@ -631,8 +782,8 @@ let
     (expectViolations "imageLifecycle generated non-list ignore_changes rejected"
       [ ''generated NixOS instance gen must list "image" in lifecycle.ignore_changes'' ]
       (imageLifecycleViolations {
-        nixosImages.gen = {
-          kind = "container";
+        workloads.gen = {
+          runtime = "nixos-container";
         };
         instances.gen.lifecycle.ignore_changes = "image";
       })
@@ -640,7 +791,20 @@ let
     (expectViolations "imageLifecycle OCI with image ignore rejected"
       [ "instance oci-app is not a generated NixOS instance and must not list" ]
       (imageLifecycleViolations {
-        nixosImages = { };
+        workloads = { };
+        instances.oci-app = {
+          image = "oci-docker:example.invalid/pinned:1.0";
+          lifecycle.ignore_changes = [ "image" ];
+        };
+      })
+    )
+    (expectViolations "imageLifecycle OCI contract workload with image ignore rejected"
+      [ "instance oci-app is not a generated NixOS instance and must not list" ]
+      (imageLifecycleViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
         instances.oci-app = {
           image = "oci-docker:example.invalid/pinned:1.0";
           lifecycle.ignore_changes = [ "image" ];
@@ -662,18 +826,35 @@ let
     )
 
     (expectNoViolations "imageAlias matching base alias allowed" (imageAliasViolations {
-      nixosImages.web = {
-        kind = "container";
+      workloads.web = {
+        runtime = "nixos-container";
       };
       instances.web.image = "nixos/base/container";
     }))
     (expectViolations "imageAlias wrong alias rejected"
       [ ''generated NixOS instance web must use image "nixos/base/container"'' ]
       (imageAliasViolations {
-        nixosImages.web = {
-          kind = "container";
+        workloads.web = {
+          runtime = "nixos-container";
         };
         instances.web.image = "nixos/base/virtual-machine";
+      })
+    )
+    (expectNoViolations "imageAlias OCI contract image allowed" (imageAliasViolations {
+      workloads.oci-app = {
+        runtime = "oci";
+        oci.image = "oci-docker:example.invalid/pinned:1.0";
+      };
+      instances.oci-app.image = "oci-docker:example.invalid/pinned:1.0";
+    }))
+    (expectViolations "imageAlias OCI contract image mismatch rejected"
+      [ ''generated OCI instance oci-app must use image "oci-docker:example.invalid/pinned:1.0"'' ]
+      (imageAliasViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+        instances.oci-app.image = "oci-docker:example.invalid/pinned:2.0";
       })
     )
 
@@ -849,6 +1030,7 @@ let
       ++ volumeGuardViolations kitchenSink
       ++ volumeAttachmentViolations kitchenSink
       ++ identityAllowlistViolations kitchenSink
+      ++ contractViolations kitchenSink
     ))
     (expectEqual "allViolations fixture hits unixCharViolations" (
       unixCharViolations kitchenSink != [ ]
@@ -877,6 +1059,112 @@ let
     (expectEqual "allViolations fixture hits identityAllowlistViolations" (
       identityAllowlistViolations kitchenSink != [ ]
     ) true)
+    (expectEqual "allViolations fixture hits contractViolations" (
+      contractViolations kitchenSink != [ ]
+    ) true)
+
+    (expectEqual "project.workloadMetadata derives contract routes and activation"
+      (projectMod.workloadMetadata {
+        instances = {
+          web = {
+            remote = "tiny1";
+            project = "lab-default";
+          };
+          legacy = {
+            remote = "tiny1";
+            project = "lab-default";
+          };
+        };
+        workloads = {
+          web = {
+            runtime = "nixos-container";
+            remote = "tiny1";
+            project = "lab-default";
+            routes.app.port = 8080;
+          };
+        };
+        workloadRoutes.legacy.app.port = 9090;
+      })
+      {
+        web = {
+          remote = "tiny1";
+          project = "lab-default";
+          activation = "closure";
+          routes.app = {
+            host = "app.home.hyshka.com";
+            upstream = "http://web.incus:8080";
+          };
+        };
+        legacy = {
+          remote = "tiny1";
+          project = "lab-default";
+          activation = "tofu";
+          routes.app = {
+            host = "app.home.hyshka.com";
+            upstream = "http://legacy.incus:9090";
+          };
+        };
+      }
+    )
+    (expectEqual "project.exposedPorts derives contract and legacy ports"
+      (projectMod.exposedPorts {
+        instances.legacy.remote = "tiny1";
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          ports = [
+            {
+              port = 8080;
+              protocol = "tcp";
+              interfaces = [ ];
+            }
+          ];
+        };
+        workloadPorts.legacy = [
+          {
+            port = 9090;
+            protocol = "tcp";
+            interfaces = [ ];
+          }
+        ];
+      })
+      {
+        tiny1 = {
+          tcp = [
+            {
+              port = 8080;
+              interfaces = [ ];
+            }
+            {
+              port = 9090;
+              interfaces = [ ];
+            }
+          ];
+          udp = [ ];
+        };
+      }
+    )
+    (expectEqual "project.upgradeTiers keeps only closure workloads"
+      (projectMod.upgradeTiers {
+        workloads = {
+          oci-app = {
+            runtime = "oci";
+            tier = null;
+          };
+          web = {
+            runtime = "nixos-container";
+            tier = "critical";
+          };
+          other = {
+            runtime = "nixos-container";
+          };
+        };
+      })
+      {
+        default = [ "other" ];
+        critical = [ "web" ];
+      }
+    )
   ];
 
   evaluate =
@@ -914,6 +1202,9 @@ let
     ++ (expectEqual "production _meta.incusBaseImageResources non-empty" (
       baselineMeta.incusBaseImageResources != { }
     ) true)
+    ++ (expectEqual "production units are all closure workloads" (builtins.filter (
+      name: baselineMeta.workloadMetadata.${name}.activation != "closure"
+    ) (builtins.attrNames baselineMeta.incusUnits)) [ ])
     ++ (expectEqual "workload ai NixOS assertions pass" (builtins.filter (
       a: !a.assertion
     ) aiSystemConfig.assertions) [ ])
@@ -1048,7 +1339,74 @@ let
     in
     expectEqual "workloadPorts option declares proxy listen ports through config.nix" proxyMessages [ ];
 
-  failures = (lib.concatLists validatorChecks) ++ integrationChecks ++ extraIntegrationAssertions;
+  contractIntegrationAssertions =
+    let
+      evaluated = evaluate [
+        {
+          workloads."validation-oci" = {
+            runtime = "oci";
+            oci = {
+              image = "oci-docker:example.invalid/pinned:3.0";
+              type = "container";
+            };
+          };
+        }
+      ];
+      instance = evaluated.config.resource.incus_instance."validation-oci";
+      unitNames = builtins.attrNames evaluated._meta.incusUnits;
+      tierNames = lib.concatLists (lib.attrValues evaluated._meta.upgradeTiers);
+      messages = map (a: a.message) (builtins.filter (a: !a.assertion) evaluated.assertions);
+    in
+    expectEqual "OCI contract workload has no failing assertions" messages [ ]
+    ++
+      expectEqual "OCI contract workload is not a closure unit" (builtins.elem "validation-oci" unitNames)
+        false
+    ++
+      expectEqual "OCI contract workload is in no upgrade tier" (builtins.elem "validation-oci" tierNames)
+        false
+    ++ expectEqual "OCI contract instance name" instance.name "validation-oci"
+    ++ expectEqual "OCI contract instance remote" instance.remote "tiny1"
+    ++ expectEqual "OCI contract instance project" instance.project "lab-default"
+    ++ expectEqual "OCI contract instance image" instance.image "oci-docker:example.invalid/pinned:3.0"
+    ++ expectEqual "OCI contract instance type" instance.type "container"
+    ++ expectEqual "OCI contract instance omits profiles" (instance ? profiles) false
+    ++ expectEqual "OCI contract instance does not ignore image changes" (instance ? lifecycle) false;
+
+  contractFailureAssertions =
+    integrationFailureChecks "contract profile invalid integration"
+      {
+        workloads."validation-profile" = {
+          runtime = "nixos-container";
+          remote = "starship";
+          project = "lab-default";
+          profile = "nixos-container";
+          nixos.configuration = { };
+        };
+      }
+      [
+        "workloads.validation-profile profile \"nixos-container\" is not in platform.hosts.starship.projects.lab-default.profiles"
+      ]
+    ++ integrationFailureChecks "contract OCI tier invalid integration" {
+      workloads."validation-oci-tier" = {
+        runtime = "oci";
+        tier = "critical";
+        oci.image = "oci-docker:example.invalid/pinned:4.0";
+      };
+    } [ "workloads.validation-oci-tier runtime oci must not set tier" ]
+    ++ integrationFailureChecks "contract closure without nixos invalid integration" {
+      workloads."validation-no-nixos" = {
+        runtime = "nixos-vm";
+        remote = "tiny1";
+        project = "lab-default";
+      };
+    } [ "workloads.validation-no-nixos runtime nixos-vm must set nixos.configuration" ];
+
+  failures =
+    (lib.concatLists validatorChecks)
+    ++ integrationChecks
+    ++ extraIntegrationAssertions
+    ++ contractIntegrationAssertions
+    ++ contractFailureAssertions;
 in
 if failures != [ ] then
   throw "workload-validation: ${lib.concatStringsSep "; " failures}"

@@ -3,22 +3,22 @@ let
   tiers = import ../workloads/upgrade-tiers.nix {
     workloads = {
       alpha = {
-        critical = false;
-        hold = false;
+        tier = null;
       };
       caddy = {
-        critical = true;
+        tier = "critical";
       };
       forgejo = {
-        critical = true;
-        hold = false;
+        tier = "critical";
       };
       paused = {
-        hold = true;
+        tier = "hold";
       };
       paused-critical = {
-        critical = true;
-        hold = true;
+        tier = [
+          "critical"
+          "hold"
+        ];
       };
       zeta = { };
     };

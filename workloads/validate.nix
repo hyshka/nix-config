@@ -4,6 +4,8 @@ let
   tiny1IncusIds = import ../hosts/nixos/tiny1/incus-ids.nix;
   resources = import ./resources.nix { inherit lib; };
   projectMod = import ./project.nix { inherit lib; };
+  contract = import ./contract.nix;
+  closureWorkloads = workloads: lib.filterAttrs (_: workload: contract.isClosure workload) workloads;
 
   unixCharViolations =
     {
@@ -106,7 +108,7 @@ let
   proxyViolations =
     {
       instances ? { },
-      nixosImages ? { },
+      workloads ? { },
       workloadPorts ? { },
       ...
     }:
@@ -114,10 +116,10 @@ let
       declaredPortsFor =
         instanceName:
         let
-          image = lib.attrByPath [ instanceName ] null nixosImages;
-          imagePorts = if builtins.isAttrs image && image ? ports then image.ports else [ ];
+          workload = workloads.${instanceName} or null;
+          contractPorts = if workload == null then [ ] else workload.ports or [ ];
         in
-        imagePorts ++ (workloadPorts.${instanceName} or [ ]);
+        contractPorts ++ (workloadPorts.${instanceName} or [ ]);
       proxyDeviceViolations =
         instanceName: device:
         let
@@ -167,7 +169,7 @@ let
               in
               map (
                 port:
-                "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in nixosImages.${instanceName}.ports"
+                "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in workloads.${instanceName}.ports or workloadPorts.${instanceName}"
               ) undeclaredPorts;
         in
         bindViolations
@@ -196,13 +198,15 @@ let
   routeViolations =
     args@{
       instances ? { },
+      workloads ? { },
       workloadRoutes ? { },
       inlineRoutes ? platform.inlineRoutes,
       ...
     }:
     let
       workloadMetadata =
-        args.workloadMetadata or (projectMod.workloadMetadata { inherit instances workloadRoutes; });
+        args.workloadMetadata
+          or (projectMod.workloadMetadata { inherit instances workloads workloadRoutes; });
 
       instanceNames = builtins.attrNames instances;
 
@@ -279,7 +283,7 @@ let
   imageLifecycleViolations =
     {
       instances ? { },
-      nixosImages ? { },
+      workloads ? { },
       ...
     }:
 
@@ -291,14 +295,16 @@ let
           ignoreChanges = lifecycle.ignore_changes or [ ];
         in
         builtins.isList ignoreChanges && lib.elem "image" ignoreChanges;
+      closureNames = builtins.attrNames (closureWorkloads workloads);
+      isClosureName = name: builtins.elem name closureNames;
       generatedViolations = lib.concatMap (
         name:
         lib.optional (!ignoresImage (instances.${name} or { }))
           "generated NixOS instance ${name} must list \"image\" in lifecycle.ignore_changes; add it so tofu does not replace the instance on image changes"
-      ) (builtins.attrNames nixosImages);
+      ) closureNames;
       nonGeneratedViolations = lib.concatMap (
         name:
-        lib.optional (!(nixosImages ? ${name}) && ignoresImage instances.${name})
+        lib.optional (!isClosureName name && ignoresImage instances.${name})
           "instance ${name} is not a generated NixOS instance and must not list \"image\" in lifecycle.ignore_changes; remove it so image changes still replace the instance"
       ) (builtins.attrNames instances);
     in
@@ -307,23 +313,32 @@ let
   imageAliasViolations =
     {
       instances ? { },
-      nixosImages ? { },
+      workloads ? { },
       ...
     }:
     lib.concatMap (
       name:
       let
-        c = nixosImages.${name};
-        expected = "nixos/base/${c.kind}";
+        workload = workloads.${name};
+        isClosure = contract.isClosure workload;
+        expected =
+          if isClosure then
+            "nixos/base/${contract.nixosKind workload.runtime}"
+          else if (workload.oci or null) == null then
+            null
+          else
+            workload.oci.image;
         actual = (instances.${name} or { }).image or null;
+        label = if isClosure then "generated NixOS instance" else "generated OCI instance";
       in
-      lib.optional (actual != expected)
-        "generated NixOS instance ${name} must use image ${builtins.toJSON expected}, got ${builtins.toJSON actual}"
-    ) (builtins.attrNames nixosImages);
+      lib.optional (
+        expected != null && actual != expected
+      ) "${label} ${name} must use image ${builtins.toJSON expected}, got ${builtins.toJSON actual}"
+    ) (builtins.attrNames workloads);
 
   baseTargetViolations =
     {
-      nixosImages ? { },
+      workloads ? { },
       baseTargets ? platform.baseTargets,
       ...
     }:
@@ -333,12 +348,58 @@ let
     lib.concatMap (
       name:
       let
-        c = nixosImages.${name};
-        key = "${c.remote}/${c.project}/${c.kind}";
+        workload = workloads.${name};
+        key = "${workload.remote or "tiny1"}/${
+          workload.project or "lab-default"
+        }/${contract.nixosKind workload.runtime}";
       in
       lib.optional (!(builtins.elem key validKeys))
-        "nixosImages.${name} targets ${key}, which has no base target in platform.baseTargets (platform.nix); add a matching remote/project/kind entry or change the workload"
-    ) (builtins.attrNames nixosImages);
+        "workloads.${name} targets ${key}, which has no base target in platform.baseTargets (platform.nix); add a matching remote/project/kind entry or change the workload"
+    ) (builtins.attrNames (closureWorkloads workloads));
+
+  contractViolations =
+    {
+      workloads ? { },
+      hosts ? platform.hosts,
+      ...
+    }:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: workload:
+        let
+          remote = workload.remote or "tiny1";
+          project = workload.project or "lab-default";
+          profile = workload.profile or null;
+          tier = workload.tier or null;
+          nixos = workload.nixos or null;
+          oci = workload.oci or null;
+          host = hosts.${remote} or null;
+          hostProject = if host == null then null else host.projects.${project} or null;
+          allowedProfiles = if hostProject == null then [ ] else hostProject.profiles;
+          isClosure = contract.isClosure workload;
+        in
+        lib.optional (
+          host == null
+        ) "workloads.${name} targets remote ${remote}, which platform.hosts does not declare"
+        ++ lib.optional (
+          host != null && hostProject == null
+        ) "workloads.${name} targets project ${project} on ${remote}, which platform.hosts does not declare"
+        ++
+          lib.optional (profile != null && !(builtins.elem profile allowedProfiles))
+            "workloads.${name} profile ${builtins.toJSON profile} is not in platform.hosts.${remote}.projects.${project}.profiles (allowed: ${lib.concatStringsSep ", " allowedProfiles})"
+        ++ lib.optional (
+          isClosure && nixos == null
+        ) "workloads.${name} runtime ${workload.runtime} must set nixos.configuration"
+        ++ lib.optional (
+          isClosure && oci != null
+        ) "workloads.${name} runtime ${workload.runtime} must not set oci"
+        ++ lib.optional (!isClosure && oci == null) "workloads.${name} runtime oci must set oci.image"
+        ++ lib.optional (!isClosure && nixos != null) "workloads.${name} runtime oci must not set nixos"
+        ++ lib.optional (
+          !isClosure && tier != null
+        ) "workloads.${name} runtime oci must not set tier; OCI workloads activate at apply time"
+      ) workloads
+    );
 
   volumeGuardViolations =
     {
@@ -771,21 +832,23 @@ let
   allViolations =
     {
       instances ? { },
-      nixosImages ? { },
+      workloads ? { },
       workloadPorts ? { },
       workloadRoutes ? { },
       storageVolumes ? { },
       workloadMetadata ? null,
       inlineRoutes ? platform.inlineRoutes,
       baseTargets ? platform.baseTargets,
+      hosts ? platform.hosts,
       ...
     }:
     unixCharViolations { inherit instances; }
-    ++ proxyViolations { inherit instances nixosImages workloadPorts; }
+    ++ proxyViolations { inherit instances workloads workloadPorts; }
     ++ routeViolations (
       {
         inherit
           instances
+          workloads
           workloadRoutes
           inlineRoutes
           ;
@@ -794,12 +857,13 @@ let
     )
     ++ baseViolations { inherit baseTargets; }
     ++ imageTagViolations { inherit instances; }
-    ++ imageLifecycleViolations { inherit instances nixosImages; }
-    ++ imageAliasViolations { inherit instances nixosImages; }
-    ++ baseTargetViolations { inherit nixosImages baseTargets; }
+    ++ imageLifecycleViolations { inherit instances workloads; }
+    ++ imageAliasViolations { inherit instances workloads; }
+    ++ baseTargetViolations { inherit workloads baseTargets; }
     ++ volumeGuardViolations { inherit storageVolumes; }
     ++ volumeAttachmentViolations { inherit instances storageVolumes; }
-    ++ identityAllowlistViolations { inherit instances storageVolumes; };
+    ++ identityAllowlistViolations { inherit instances storageVolumes; }
+    ++ contractViolations { inherit workloads hosts; };
 in
 {
   inherit
@@ -813,6 +877,7 @@ in
     imageAliasViolations
     imageTagViolations
     baseTargetViolations
+    contractViolations
     volumeGuardViolations
     volumeAttachmentViolations
     identityAllowlistViolations

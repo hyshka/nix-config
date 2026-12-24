@@ -2,13 +2,27 @@
 let
   platform = import ../platform.nix;
   names = builtins.attrNames workloads;
-  held = name: workloads.${name}.hold or false;
-  critical = name: workloads.${name}.critical or false;
+
+  declaredTiers =
+    name:
+    let
+      declared = workloads.${name}.tier or null;
+    in
+    if declared == null then
+      [ ]
+    else if builtins.isList declared then
+      declared
+    else
+      [ declared ];
+
   tierOf =
     name:
-    if held name then
+    let
+      tiers = declaredTiers name;
+    in
+    if builtins.elem "hold" tiers then
       "hold"
-    else if critical name then
+    else if builtins.elem "critical" tiers then
       "critical"
     else
       "default";

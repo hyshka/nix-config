@@ -1,8 +1,9 @@
 {
-  workloadRoutes.paperless.paperless.port = 28981;
-
-  nixosImages.paperless = {
-    configuration = ./configuration.nix;
+  workloads.paperless = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
+    routes.paperless.port = 28981;
   };
 
   resource.incus_instance.paperless = {

@@ -1,7 +1,9 @@
 {
-  nixosImages.openchamber = {
-    configuration = ./configuration.nix;
+  workloads.openchamber = {
+    runtime = "nixos-container";
     remote = "starship";
+    profile = null;
+    nixos.configuration = ./configuration.nix;
     ports = [
       {
         port = 8888;

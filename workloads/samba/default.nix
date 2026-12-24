@@ -1,6 +1,8 @@
 {
-  nixosImages.samba = {
-    configuration = ./configuration.nix;
+  workloads.samba = {
+    runtime = "nixos-container";
+    profile = "nixos-container";
+    nixos.configuration = ./configuration.nix;
     ports = [
       { port = 139; }
       { port = 445; }
