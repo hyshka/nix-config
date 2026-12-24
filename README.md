@@ -23,9 +23,9 @@ nh home switch              # standalone home-manager
 ./deploy.sh build tiny1     # build locally, copy to tiny1
 ./deploy.sh boot tiny1      # make the copied build the boot default
 
-nix run '.#plan'            # preview infra changes
-nix run '.#apply'           # apply infra (CI does this on main)
-nix run '.#validate'        # eval + validate, no credentials
+nix run '.#workloads' -- plan       # preview infra changes
+nix run '.#workloads' -- apply      # apply infra (CI does this on main)
+nix run '.#workloads' -- validate   # eval + validate, no credentials
 nix run '.#lint'            # treefmt + hygiene hooks
 ```
 

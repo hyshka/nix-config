@@ -79,12 +79,12 @@ write. `snapraid fix` rebuilds missing data. `snapraid sync` refreshes parity.
    `SOPS_AGE_SSH_PRIVATE_KEY_FILE=<key> sops decrypt --extract
    '["restic_password"]' <secrets.yaml>`.
 2. Add the age recipients back to `.sops.yaml` if a key changed. Then run
-   `nix run '.#apply'` to recreate instances and empty volumes.
+   `nix run '.#workloads' -- apply` to recreate instances and empty volumes.
 3. Stop the instance, restore its volume directory from restic, and start it.
    The directory is `custom/<project>_<volume>` under the `default` pool, for
    example `custom/lab-gpu_jellyfin-persist`.
 4. Rebuild media from parity, or restore the restic path list above.
-5. `nix run '.#plan'` should be empty when the lab matches the repo.
+5. `nix run '.#workloads' -- plan` should be empty when the lab matches the repo.
 
 ## Activation and rollback
 
