@@ -35,13 +35,14 @@ project="$(jq -er --arg name "$name" '.[$name].project' <<<"$metadata")" || {
 	exit 1
 }
 
-toplevels="$(nix eval --json --option allow-import-from-derivation true \
-	"path:$PWD#incusConfigurations" \
-	--apply 'cs: builtins.mapAttrs (_: c: c.config.system.build.toplevel.outPath) cs')" || {
-		echo "upgrade: failed to evaluate incusConfigurations" >&2
-		exit 1
-	}
-toplevel="$(jq -r --arg name "$name" '.[$name] // empty' <<<"$toplevels")"
+if ! toplevel="$(
+	nix eval --raw --option allow-import-from-derivation true \
+		"path:$PWD#incusConfigurations" \
+		--apply "cs: if builtins.hasAttr \"$name\" cs then (builtins.getAttr \"$name\" cs).config.system.build.toplevel.outPath else \"\""
+)"; then
+	echo "upgrade: failed to evaluate incusConfigurations" >&2
+	exit 1
+fi
 if [ -z "$toplevel" ]; then
 	echo "upgrade: not a NixOS workload: $name" >&2
 	exit 1

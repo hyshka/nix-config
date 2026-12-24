@@ -27,12 +27,14 @@ if [ "${1:-}" != eval ]; then
 	exit 1
 fi
 mode=""
+apply=""
+previous=""
 for arg in "$@"; do
+	if [ "$previous" = "--apply" ]; then
+		apply="$arg"
+	fi
+	previous="$arg"
 	case "$arg" in
-	*'#workloadMetadata.'* | *'#incusConfigurations.'*)
-		echo "nix eval must not index a workload attr by name: $arg" >&2
-		exit 1
-		;;
 	*'#workloadMetadata') mode=metadata ;;
 	*'#incusConfigurations') mode=configurations ;;
 	esac
@@ -48,12 +50,25 @@ metadata)
 JSON
 	;;
 configurations)
-	cat <<'JSON'
-{
-  "media-arr": "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11",
-  "bad-path": "not-a-store-path"
-}
-JSON
+	case "$apply" in
+	*mapAttrs*)
+		echo "nix eval must not evaluate every workload to get one toplevel" >&2
+		exit 1
+		;;
+	*'builtins.hasAttr "media-arr"'*)
+		printf '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-media-arr-24.11'
+		;;
+	*'builtins.hasAttr "bad-path"'*)
+		printf 'not-a-store-path'
+		;;
+	*'builtins.hasAttr "oci-svc"'*)
+		printf ''
+		;;
+	*)
+		echo "unexpected incusConfigurations apply expression: $apply" >&2
+		exit 1
+		;;
+	esac
 	;;
 *)
 	echo "unexpected nix eval invocation: $*" >&2
@@ -326,7 +341,9 @@ run_activation_suite() {
 	run_upgrade media-arr
 	assert_eq "valid workload exits zero" "0" "$status"
 	assert_contains "metadata is evaluated as one attrset" "#workloadMetadata" "$(cat "$FAKE_NIX_LOG")"
-	assert_contains "configurations are evaluated as one attrset" "#incusConfigurations" "$(cat "$FAKE_NIX_LOG")"
+	assert_contains "toplevel evaluation reads incusConfigurations" "#incusConfigurations" "$(cat "$FAKE_NIX_LOG")"
+	assert_contains "toplevel evaluation selects only the requested workload" 'builtins.hasAttr "media-arr"' "$(cat "$FAKE_NIX_LOG")"
+	assert_not_contains "toplevel evaluation does not force every workload" "mapAttrs" "$(cat "$FAKE_NIX_LOG")"
 	assert_contains "toplevel evaluation enables IFD" "allow-import-from-derivation true" "$(cat "$FAKE_NIX_LOG")"
 	assert_contains "remote and project resolve from workloadMetadata" "exec|--project|arr|tiny1:media-arr|--|" "$(cat "$FAKE_INCUS_LOG")"
 	assert_contains "toplevel resolves from incusConfigurations" "$toplevel" "$(cat "$FAKE_INCUS_LOG")"
