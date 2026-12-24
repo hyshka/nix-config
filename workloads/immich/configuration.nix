@@ -6,7 +6,7 @@
 }:
 let
   bridge = (import ../../platform.nix).hosts.tiny1.bridge;
-  bridgeSubnet = "${lib.concatStringsSep "." (lib.init (lib.splitString "." bridge.gateway))}.0/${lib.last (lib.splitString "/" bridge.ipv4)}";
+  bridgeSubnet = (import ../bridge-subnet.nix) bridge.ipv4;
 in
 {
   # Manual backup on NixOS host
@@ -51,7 +51,7 @@ in
     host = "0.0.0.0";
     # https://immich.app/docs/install/environment-variables
     environment = {
-      IMMICH_TRUSTED_PROXIES = "127.0.0.1,${bridgeSubnet}";
+      IMMICH_TRUSTED_PROXIES = "127.0.0.1,${bridgeSubnet.cidr}";
       IMMICH_METRICS = "true";
       IMMICH_TELEMETRY_INCLUDE = "all"; # enable prometheus metrics
       IMMICH_API_METRICS_PORT = "8091";

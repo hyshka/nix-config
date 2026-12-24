@@ -6,7 +6,7 @@
 }:
 let
   bridge = (import ../../platform.nix).hosts.tiny1.bridge;
-  bridgeSubnet = "${lib.concatStringsSep "." (lib.init (lib.splitString "." bridge.gateway))}.0/${lib.last (lib.splitString "/" bridge.ipv4)}";
+  bridgeSubnet = (import ../bridge-subnet.nix) bridge.ipv4;
   domain = "code.home.hyshka.com";
   oidcProvider = "PocketID";
   forgejoExe = lib.getExe config.services.forgejo.package;
@@ -74,7 +74,7 @@ in
       security = {
         LOGIN_REMEMBER_DAYS = 365;
         # Caddy is a sibling container on the bridge; trust its forwarded IPs.
-        REVERSE_PROXY_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,${bridgeSubnet}";
+        REVERSE_PROXY_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,${bridgeSubnet.cidr}";
       };
 
       # Pocket ID OIDC. First user to sign in becomes the admin.
