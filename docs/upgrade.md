@@ -122,8 +122,10 @@ On the host, the defaults are a 120-second deadline, a 2-second interval, and a
 `UPGRADE_HEALTH_TIMEOUT`, `UPGRADE_POLL_INTERVAL`, and
 `UPGRADE_HEALTH_CALL_TIMEOUT`; operators may override them for a slow-starting
 workload. While the deadline remains, a nonzero healthcheck means retry health
-only. It never repeats profile-set or switch. At the deadline the command
-fails with the last healthcheck status and output.
+only. It never repeats profile-set or switch. Each failed attempt that will be
+retried prints `upgrade: <name> healthcheck attempt <n> failed (exit <status>);
+retrying` so CI logs show progress. At the deadline the command fails with the
+last healthcheck status and output.
 
 ## Failure and recovery
 

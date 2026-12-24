@@ -130,7 +130,9 @@ health_call_timeout_ns="$(seconds_to_ns "$health_call_timeout")"
 deadline_ns=$(($(date +%s%N) + health_timeout_ns))
 last_status=""
 last_output=""
+attempt=0
 while :; do
+	attempt=$((attempt + 1))
 	remaining_ns=$((deadline_ns - $(date +%s%N)))
 	if [ "$remaining_ns" -le 0 ]; then
 		break
@@ -159,6 +161,7 @@ while :; do
 	if [ "$remaining_ns" -le 0 ]; then
 		break
 	fi
+	printf 'upgrade: %s healthcheck attempt %d failed (exit %s); retrying\n' "$name" "$attempt" "$status"
 	sleep_ns="$poll_interval_ns"
 	if [ "$remaining_ns" -lt "$sleep_ns" ]; then
 		sleep_ns="$remaining_ns"

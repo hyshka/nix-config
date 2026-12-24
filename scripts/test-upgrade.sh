@@ -435,7 +435,8 @@ run_health_suite() {
 	export FAKE_HEALTH_MODE=fail-once FAKE_HEALTH_EXIT=7
 	run_upgrade media-arr
 	assert_eq "transient health failure recovers" "0" "$status"
-	assert_eq "transient health failure prints live line once" "$live_line" "$output"
+	assert_contains "transient health failure prints live line" "$live_line" "$output"
+	assert_contains "transient health failure reports retry progress" "upgrade: media-arr healthcheck attempt 1 failed (exit 7); retrying" "$output"
 	assert_eq "transient health failure polls twice" "2" "$(count_incus '/run/current-system/sw/bin/healthcheck')"
 	assert_eq "transient health failure runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
 	assert_eq "transient health failure runs switch once" "1" "$(count_incus '/bin/switch-to-configuration|switch')"
@@ -473,7 +474,7 @@ run_health_suite() {
 	export FAKE_HEALTH_MODE=hang-once
 	run_upgrade_timed media-arr
 	assert_eq "health call timeout is retried and succeeds" "0" "$status"
-	assert_eq "health call timeout success prints live line once" "$live_line" "$output"
+	assert_contains "health call timeout success prints live line" "$live_line" "$output"
 	assert_eq "health call timeout is retried once" "2" "$(count_incus '/run/current-system/sw/bin/healthcheck')"
 	assert_less_than "health call timeout does not wait for hung call" 2000000000 "$elapsed_ns"
 	assert_eq "health call timeout runs profile set once" "1" "$(count_incus '--profile|/nix/var/nix/profiles/system')"
