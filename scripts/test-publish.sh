@@ -36,6 +36,44 @@ exit "${FAKE_EXIT:-0}"
 EOF
 chmod +x "$tmp/bin/nix-fast-build"
 
+cat >"$tmp/bin/nix" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"${FAKE_NIX_ARGS:?}"
+if [ "${1:-}" != eval ]; then
+	echo "unexpected nix invocation: $*" >&2
+	exit 1
+fi
+raw=0
+flake=""
+apply=""
+prev=""
+for arg in "$@"; do
+	if [ "$prev" = "--apply" ]; then
+		apply="$arg"
+	fi
+	case "$arg" in
+	--raw) raw=1 ;;
+	*'#incusConfigurations') flake="$arg" ;;
+	esac
+	prev="$arg"
+done
+[ "$raw" -eq 1 ] || {
+	echo "nix eval must pass --raw" >&2
+	exit 1
+}
+[ "$flake" = "path:$PWD#incusConfigurations" ] || {
+	echo "unexpected incusConfigurations flake reference: $flake" >&2
+	exit 1
+}
+[ "$apply" = 'cs: builtins.concatStringsSep "\n" (builtins.attrNames cs)' ] || {
+	echo "unexpected incusConfigurations apply expression: $apply" >&2
+	exit 1
+}
+printf '%s' "${FAKE_EXPECTED-}"
+EOF
+chmod +x "$tmp/bin/nix"
+
 cat >"$tmp/bin/cache-pins" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -45,7 +83,9 @@ chmod +x "$tmp/bin/cache-pins"
 
 export PATH="$tmp/bin:$PATH"
 export FAKE_ARGS="$tmp/args"
+export FAKE_NIX_ARGS="$tmp/nix-args"
 export FAKE_PINS="$tmp/pins"
+export FAKE_EXPECTED=$'alpha\nbeta'
 export FAKE_EXIT=0
 export FAKE_RESULT=""
 export NIKS3_SERVER_URL="http://cache.test"
@@ -57,9 +97,10 @@ cd "$root"
 
 a=/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-alpha
 b=/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-beta
+c=/nix/store/cccccccccccccccccccccccccccccccc-nixos-system-gamma
 
 run_publish() {
-	rm -f "$FAKE_ARGS" "$FAKE_PINS"
+	rm -f "$FAKE_ARGS" "$FAKE_NIX_ARGS" "$FAKE_PINS"
 	set +e
 	publish_out="$("$root/scripts/publish.sh" 2>"$tmp/stderr")"
 	publish_rc=$?
@@ -218,8 +259,47 @@ run_publish
 [ "$publish_rc" -ne 0 ] || fail "malformed result file: expected nonzero exit"
 assert_pins_empty
 
+missing_workload_result="$(
+	cat <<EOF
+{"results":[
+	{"type":"EVAL","attr":"alpha","success":true,"cacheStatus":"notBuilt","outputs":{"out":"$a"}}
+]}
+EOF
+)"
+export FAKE_RESULT="$missing_workload_result"
+run_publish
+[ "$publish_rc" -ne 0 ] || fail "missing workload: expected nonzero exit"
+grep -Fqx 'publish: missing workload beta' "$tmp/stderr" ||
+	fail "missing workload: unexpected stderr: $(cat "$tmp/stderr")"
+assert_pins_empty
+
+unexpected_workload_result="$(
+	cat <<EOF
+{"results":[
+	{"type":"EVAL","attr":"alpha","success":true,"cacheStatus":"notBuilt","outputs":{"out":"$a"}},
+	{"type":"EVAL","attr":"beta","success":true,"cacheStatus":"cached","outputs":{"out":"$b"}},
+	{"type":"EVAL","attr":"gamma","success":true,"cacheStatus":"notBuilt","outputs":{"out":"$c"}}
+]}
+EOF
+)"
+export FAKE_RESULT="$unexpected_workload_result"
+run_publish
+[ "$publish_rc" -ne 0 ] || fail "unexpected workload: expected nonzero exit"
+grep -Fqx 'publish: unexpected workload gamma' "$tmp/stderr" ||
+	fail "unexpected workload: unexpected stderr: $(cat "$tmp/stderr")"
+assert_pins_empty
+
+export FAKE_EXPECTED=""
 export FAKE_RESULT="$success_result"
-rm -f "$FAKE_ARGS" "$FAKE_PINS"
+run_publish
+[ "$publish_rc" -ne 0 ] || fail "empty expected list: expected nonzero exit"
+grep -Fqx 'publish: expected workload list is empty' "$tmp/stderr" ||
+	fail "empty expected list: unexpected stderr: $(cat "$tmp/stderr")"
+assert_pins_empty
+export FAKE_EXPECTED=$'alpha\nbeta'
+
+export FAKE_RESULT="$success_result"
+rm -f "$FAKE_ARGS" "$FAKE_NIX_ARGS" "$FAKE_PINS"
 set +e
 env -u NIKS3_AUTH_TOKEN_FILE "$root/scripts/publish.sh" >/dev/null 2>"$tmp/stderr"
 publish_rc=$?

@@ -39,6 +39,44 @@ if ! jq -e '
 	exit 1
 fi
 
+if ! expected_names="$(
+	nix eval --raw --option allow-import-from-derivation true \
+		"path:$PWD#incusConfigurations" \
+		--apply 'cs: builtins.concatStringsSep "\n" (builtins.attrNames cs)'
+)"; then
+	echo "publish: failed to evaluate expected workloads" >&2
+	exit 1
+fi
+
+if [ -z "$expected_names" ]; then
+	echo "publish: expected workload list is empty" >&2
+	exit 1
+fi
+
+actual_names="$(jq -r '
+	[.results[] | select(.type == "EVAL") | .attr]
+	| sort[]
+' "$result")"
+expected_sorted="$(printf '%s\n' "$expected_names" | LC_ALL=C sort)"
+actual_sorted="$(printf '%s\n' "$actual_names" | LC_ALL=C sort)"
+
+missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$expected_sorted") <(printf '%s\n' "$actual_sorted"))"
+unexpected="$(LC_ALL=C comm -13 <(printf '%s\n' "$expected_sorted") <(printf '%s\n' "$actual_sorted"))"
+
+if [ -n "$missing" ]; then
+	while IFS= read -r name; do
+		printf 'publish: missing workload %s\n' "$name" >&2
+	done <<<"$missing"
+fi
+if [ -n "$unexpected" ]; then
+	while IFS= read -r name; do
+		printf 'publish: unexpected workload %s\n' "$name" >&2
+	done <<<"$unexpected"
+fi
+if [ -n "$missing" ] || [ -n "$unexpected" ]; then
+	exit 1
+fi
+
 entries="$(jq -r '
 	[.results[] | select(.type == "EVAL")]
 	| sort_by(.attr)[]
