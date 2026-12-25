@@ -698,6 +698,88 @@ let
         routes = { };
       };
     }))
+    (expectNoViolations "platform inline routes resolve to declared instances" (routeFixture {
+      inherit (platform) inlineRoutes;
+      instances.syncthing = {
+        name = "syncthing";
+      };
+    }))
+    (expectNoViolations "inline route to an unmanaged instance is not orphan checked" (routeFixture {
+      inlineRoutes = builtins.filter (
+        route: lib.hasInfix "haos.incus" (route.upstream or "")
+      ) platform.inlineRoutes;
+    }))
+    (expectNoViolations "inline route to a host address is not orphan checked" (routeFixture {
+      inlineRoutes = builtins.filter (
+        route:
+        builtins.elem route.label [
+          "grafana"
+          "incus"
+        ]
+      ) platform.inlineRoutes;
+    }))
+    (expectViolations "inline route to a missing instance rejected"
+      [
+        "inline Caddy route 'ghost' on remote 'tiny1' points at ghost.incus, but there is no resource.incus_instance.ghost"
+      ]
+      (routeFixture {
+        inlineRoutes = [
+          {
+            remote = "tiny1";
+            label = "ghost";
+            host = "ghost.home.hyshka.com";
+            upstream = "http://ghost.incus:8080";
+            extra = "";
+          }
+        ];
+      })
+    )
+    (expectViolations "inline route to a decommissioned workload rejected"
+      [
+        "inline Caddy route 'syncthing' on remote 'tiny1' points at syncthing.incus, but there is no resource.incus_instance.syncthing"
+      ]
+      (routeFixture {
+        inherit (platform) inlineRoutes;
+      })
+    )
+    (expectViolations "inline route to a declared workload without instance rejected"
+      [ "there is no resource.incus_instance.media-arr" ]
+      (routeFixture {
+        inlineRoutes = [
+          {
+            remote = "tiny1";
+            label = "media";
+            host = "media.home.hyshka.com";
+            upstream = "http://media-arr.incus:8989";
+            extra = "";
+          }
+        ];
+        workloads.media-arr = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectNoViolations "inline route to a declared workload with instance allowed" (routeFixture {
+      inlineRoutes = [
+        {
+          remote = "tiny1";
+          label = "media";
+          host = "media.home.hyshka.com";
+          upstream = "http://media-arr.incus:8989";
+          extra = "";
+        }
+      ];
+      workloads.media-arr = {
+        runtime = "nixos-container";
+        remote = "tiny1";
+        project = "lab-default";
+      };
+      instances.media-arr = {
+        name = "media-arr";
+      };
+    }))
     (expectViolations "routes duplicate label on same remote rejected"
       [ "duplicate Caddy route label 'app' on remote 'tiny1'" ]
       (routeFixture {
@@ -1669,7 +1751,7 @@ let
       })
     )
 
-    (expectEqual "allViolations empty input" (allViolations { }) [ ])
+    (expectEqual "allViolations empty input" (allViolations { inlineRoutes = [ ]; }) [ ])
     (expectEqual "allViolations composes every named validator in order" (allViolations kitchenSink) (
       unixCharViolations kitchenSink
       ++ proxyViolations kitchenSink

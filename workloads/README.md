@@ -69,6 +69,14 @@ inside the local Incus bridge. Routes belong in the workload module, not in
 `workloadMetadata` output, and Caddy imports it without evaluating workload
 closures.
 
+Inline Caddy routes live in `platform.inlineRoutes` in `platform.nix` and
+are not derived from a workload. Evaluation rejects an inline route whose
+upstream host is `<name>.incus` when `<name>` is the route's own label or a
+declared workload and no `resource.incus_instance.<name>` exists, so
+removing a workload cannot leave its inline route dangling. An inline route
+that points at an instance this repository does not manage, such as the
+Home Assistant route to `haos.incus`, or at a host address is left alone.
+
 A device passthrough needs a project that allows the device. Use `lab-gpu`
 for a GPU on `tiny1` and `lab-ai` for `/dev/kfd` on `starship`. Preseed the
 project on the workload's remote. A hand-written resource such as

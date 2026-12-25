@@ -247,6 +247,41 @@ let
           "workloads.${name} declares Caddy route label(s) ${lib.concatStringsSep ", " (builtins.attrNames routes)} but there is no resource.incus_instance.${name}"
       ) (builtins.attrNames workloadMetadata);
 
+      inlineUpstreamHost =
+        route:
+        let
+          upstream = route.upstream or null;
+        in
+        if !builtins.isString upstream then
+          null
+        else
+          let
+            parts = builtins.match "^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:]+).*$" upstream;
+          in
+          if parts == null then null else builtins.head parts;
+
+      inlineInstanceTarget =
+        route:
+        let
+          host = inlineUpstreamHost route;
+        in
+        if host == null || !lib.hasSuffix ".incus" host then
+          null
+        else
+          let
+            name = lib.removeSuffix ".incus" host;
+          in
+          if name == (route.label or null) || (workloads ? ${name}) then name else null;
+
+      inlineOrphaned = lib.concatMap (
+        route:
+        let
+          target = inlineInstanceTarget route;
+        in
+        lib.optional (target != null && !(instances ? ${target}))
+          "inline Caddy route '${route.label}' on remote '${route.remote}' points at ${target}.incus, but there is no resource.incus_instance.${target}"
+      ) inlineRoutes;
+
       entries =
         lib.concatLists (
           lib.mapAttrsToList (
@@ -280,7 +315,7 @@ let
             )
           );
     in
-    orphaned ++ duplicates;
+    orphaned ++ inlineOrphaned ++ duplicates;
 
   baseViolations =
     {
