@@ -13,6 +13,13 @@ name="$1"
 	exit 2
 }
 
+if [ -n "${CI:-}" ]; then
+	if [ -z "${INCUS_CONF:-}" ] || [ ! -r "$INCUS_CONF/config.yml" ]; then
+		echo "upgrade: ${INCUS_CONF:-INCUS_CONF}/config.yml is not readable; the runner service is missing its Incus remote configuration" >&2
+		exit 1
+	fi
+fi
+
 cache_url="${UPGRADE_CACHE_URL:?UPGRADE_CACHE_URL is required}"
 health_timeout="${UPGRADE_HEALTH_TIMEOUT:-120}"
 poll_interval="${UPGRADE_POLL_INTERVAL:-2}"

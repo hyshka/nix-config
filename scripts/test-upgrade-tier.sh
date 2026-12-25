@@ -15,15 +15,35 @@ if [ "${FAKE_NIX_FAIL:-0}" = 1 ]; then
 	exit 1
 fi
 mode=""
+apply=""
+raw=0
+previous=""
 for arg in "$@"; do
+	if [ "$previous" = "--apply" ]; then
+		apply="$arg"
+	fi
+	previous="$arg"
 	case "$arg" in
+	--raw) raw=1 ;;
 	*'#upgradeTiers.default') mode=default ;;
 	*'#upgradeTiers.critical') mode=critical ;;
+	*'#upgradeTierOrder') mode=order ;;
 	esac
 done
 case "$mode" in
 default) printf 'alpha\nbeta\n' ;;
-critical) printf '' ;;
+critical) printf '%s' "${FAKE_CRITICAL_NAMES:-}" ;;
+order)
+	[ "$raw" -eq 1 ] || {
+		echo "tier order eval must pass --raw" >&2
+		exit 1
+	}
+	[ "$apply" = 'names: builtins.concatStringsSep " " names' ] || {
+		echo "unexpected tier order apply expression: $apply" >&2
+		exit 1
+	}
+	printf '%s' "${FAKE_TIER_ORDER:-default critical}"
+	;;
 *)
 	echo "unexpected nix invocation: $*" >&2
 	exit 1
@@ -60,12 +80,28 @@ fail=0
 reset_case() {
 	: >"$FAKE_NIX_LOG"
 	: >"$FAKE_UPGRADE_LOG"
-	unset FAKE_NIX_FAIL FAKE_UPGRADE_FAIL FAKE_UPGRADE_FAIL_EXIT
+	unset FAKE_NIX_FAIL FAKE_UPGRADE_FAIL FAKE_UPGRADE_FAIL_EXIT \
+		FAKE_CRITICAL_NAMES FAKE_TIER_ORDER
 }
 
 run_tier() {
 	set +e
 	output="$("$root/scripts/upgrade-tier.sh" "$@" 2>&1)"
+	status=$?
+	set -e
+}
+
+run_tier_loop() {
+	set +e
+	output="$(
+		exec 2>&1
+		set -euo pipefail
+		order="$(nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep " " names')"
+		read -ra tiers <<<"$order"
+		for tier in "${tiers[@]}"; do
+			"$root/scripts/upgrade-tier.sh" "$tier"
+		done
+	)"
 	status=$?
 	set -e
 }
@@ -138,6 +174,33 @@ run_tier critical
 assert_eq "empty critical tier exits zero" "0" "$status"
 assert_empty "empty critical tier calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
 assert_contains "critical tier evaluates upgradeTiers.critical" "path:$root#upgradeTiers.critical" "$(cat "$FAKE_NIX_LOG")"
+
+reset_case
+export FAKE_CRITICAL_NAMES=$'gamma\n'
+run_tier_loop
+assert_eq "tier loop exits zero" "0" "$status"
+assert_eq "tier loop activates every workload of every tier in order" "$(printf '%s\n%s\n%s' alpha beta gamma)" "$(cat "$FAKE_UPGRADE_LOG")"
+assert_contains "tier loop evaluates the tier order" "#upgradeTierOrder" "$(cat "$FAKE_NIX_LOG")"
+assert_eq "tier loop evaluates tiers in order" "$(printf 'default\ncritical')" "$(grep -o '#upgradeTiers\.[a-z]*' "$FAKE_NIX_LOG" | sed 's/#upgradeTiers\.//')"
+
+reset_case
+export FAKE_CRITICAL_NAMES=$'gamma\n'
+export FAKE_UPGRADE_FAIL=beta FAKE_UPGRADE_FAIL_EXIT=7
+run_tier_loop
+assert_eq "tier loop propagates the failed workload status" "7" "$status"
+assert_eq "tier loop stops at the failed workload" "$(printf '%s\n%s' alpha beta)" "$(cat "$FAKE_UPGRADE_LOG")"
+assert_empty "tier loop stops before evaluating the next tier" "$(grep -o '#upgradeTiers\.critical' "$FAKE_NIX_LOG" || true)"
+
+reset_case
+export FAKE_NIX_FAIL=1
+run_tier_loop
+assert_nonzero "tier loop fails when the tier order evaluation fails" "$status"
+assert_empty "tier loop order failure calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
+
+workflow="$root/.forgejo/workflows/deploy.yml"
+assert_eq "deploy workflow runs exactly one upgrade job" "1" "$(grep -c 'runs-on: upgrade' "$workflow" || true)"
+assert_eq "deploy workflow has no per-tier upgrade jobs" "0" "$(grep -c 'upgrade-default\|upgrade-critical' "$workflow" || true)"
+assert_contains "deploy workflow loops the platform tier order" "nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep \" \" names'" "$(cat "$workflow")"
 
 if [ "$fail" -ne 0 ]; then
 	echo "upgrade-tier tests failed: $fail failed, $pass passed" >&2

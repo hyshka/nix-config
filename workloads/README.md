@@ -169,7 +169,7 @@ starship with this preseed entry, and verify the pool on deploy.
 - `forgejo-docker-runner` keeps disposable scratch on the VM root disk under
   `/var/lib/forgejo-cache`. That scratch holds podman's graphroot and the
   Renovate cache. The VM runs only container jobs; Nix jobs such as lint and
-  tofu validate run on Starship's trusted host runner. tiny1's pools are `dir`,
+  tofu validate run on Starship's `validate` host runner. tiny1's pools are `dir`,
   and virtiofs is slow for many small files. `/persist` stays on virtiofs and
   is backup-worthy.
 

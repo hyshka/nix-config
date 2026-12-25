@@ -36,14 +36,13 @@ An unsigned or wrongly signed narinfo is rejected before import.
   and lifecycle access for aborting incomplete multipart uploads. Do not reuse
   the tofu-state identity.
 
-Add the same identity to the SeaweedFS `s3.json` secret. Publish jobs in the
-deploy workflow receive a Niks3 token through their runner credential; the
-token is not a sops key. Upgrade jobs do not export or use that token, but they
-run on the same trusted runner service whose shared credentials directory
-holds it, so there is no per-job credential isolation. The `trusted` runner on
-`starship` also needs a `niks3-api-token` entry in
+Add the same identity to the SeaweedFS `s3.json` secret. The publish job in the
+deploy workflow receives a Niks3 token through its runner credential; the
+token is not a sops key. It runs on the `publish` runner, which holds only that
+token, so no other job class can write to the cache. The `publish` runner on
+`starship` needs a `niks3-api-token` entry in
 `hosts/nixos/starship/secrets.yaml` with the same value as `tiny1` before
-deploying `starship`.
+deploying `starship`. See [`ci-runners.md`](ci-runners.md).
 
 ## Publish
 
@@ -58,14 +57,12 @@ The publish job runs `nix run .#publish`, which builds each
 `incusConfigurations.<name>.config.system.build.toplevel` with
 `nix-fast-build`, uploads cache misses to Niks3, and rotates the numbered
 workload pins through `cache-pins`. The job reads the `niks3-api-token`
-systemd credential from the `trusted` runner's `$CREDENTIALS_DIRECTORY`. It
+systemd credential from the `publish` runner's `$CREDENTIALS_DIRECTORY`. It
 holds no sops key and no signing key.
 
-Upgrade jobs run after publish and need only Incus access. They do not export
-or use AWS, S3, encryption, or Niks3 credentials, but they run on the same
-trusted runner service whose shared credentials directory still holds those
-credentials; this is not per-job credential isolation. They do not update the
-`wl-<name>-live` or `wl-<name>-previous` pins; recording those remains a
+The upgrade job runs after publish on the `upgrade` runner, which holds only
+Incus access: no AWS, S3, encryption, or Niks3 credential. It does not update
+the `wl-<name>-live` or `wl-<name>-previous` pins; recording those remains a
 separate `cache-pins switched` operation.
 
 Cache hits skip the build and upload. Publish still rotates the numbered pins

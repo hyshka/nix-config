@@ -5,12 +5,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 suite="${1:-all}"
 
 usage() {
-	echo "usage: test-upgrade.sh [all|activation|health]" >&2
+	echo "usage: test-upgrade.sh [all|activation|env|health]" >&2
 	exit 2
 }
 
 case "$suite" in
-all | activation | health) ;;
+all | activation | env | health) ;;
 *) usage ;;
 esac
 
@@ -213,7 +213,8 @@ reset_case() {
 		FAKE_INITIAL_CURRENT_SYSTEM FAKE_CURRENT_SYSTEM \
 		FAKE_HEALTH_MODE FAKE_HEALTH_EXIT FAKE_HEALTH_OUTPUT \
 		FAKE_TIMEOUT_BYPASS \
-		UPGRADE_HEALTH_TIMEOUT UPGRADE_POLL_INTERVAL UPGRADE_HEALTH_CALL_TIMEOUT
+		UPGRADE_HEALTH_TIMEOUT UPGRADE_POLL_INTERVAL UPGRADE_HEALTH_CALL_TIMEOUT \
+		CI INCUS_CONF
 	export UPGRADE_CACHE_URL="$test_cache_url"
 }
 
@@ -538,8 +539,57 @@ run_health_suite() {
 	assert_not_contains "switch failure never polls healthcheck" "healthcheck" "$(cat "$FAKE_INCUS_LOG")"
 }
 
+run_env_suite() {
+	reset_case
+	export CI=true
+	run_upgrade media-arr
+	assert_nonzero "CI without INCUS_CONF fails" "$status"
+	assert_contains "CI without INCUS_CONF reports the unreadable config" "INCUS_CONF/config.yml is not readable" "$output"
+	assert_empty "CI without INCUS_CONF fails before any nix evaluation" "$(cat "$FAKE_NIX_LOG")"
+	assert_empty "CI without INCUS_CONF fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+
+	reset_case
+	export CI=true
+	export INCUS_CONF="$tmp/incus-missing"
+	mkdir -p "$INCUS_CONF"
+	run_upgrade media-arr
+	assert_nonzero "CI with an unreadable config.yml fails" "$status"
+	assert_contains "CI with an unreadable config.yml names the path" "$INCUS_CONF/config.yml is not readable" "$output"
+	assert_empty "CI with an unreadable config.yml fails before any nix evaluation" "$(cat "$FAKE_NIX_LOG")"
+	assert_empty "CI with an unreadable config.yml fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+
+	reset_case
+	export CI=true
+	export INCUS_CONF="$tmp/incus-ready"
+	mkdir -p "$INCUS_CONF"
+	printf 'default-remote: tiny1\n' >"$INCUS_CONF/config.yml"
+	run_upgrade media-arr
+	assert_eq "CI with a readable config.yml activates" "0" "$status"
+	assert_count "CI with a readable config.yml runs the healthcheck" '/run/current-system/sw/bin/healthcheck' 1
+
+	reset_case
+	run_upgrade media-arr
+	assert_eq "local run without CI uses the normal Incus config" "0" "$status"
+	assert_count "local run without CI reaches incus" 'exec|' 6
+
+	reset_case
+	export INCUS_CONF="$tmp/incus-missing"
+	run_upgrade media-arr
+	assert_eq "local run without CI ignores an unreadable INCUS_CONF" "0" "$status"
+	assert_count "local run without CI still reaches incus" 'exec|' 6
+
+	reset_case
+	export CI=""
+	run_upgrade media-arr
+	assert_eq "an empty CI keeps the local behavior" "0" "$status"
+	assert_count "an empty CI still reaches incus" 'exec|' 6
+}
+
 if [ "$suite" = all ] || [ "$suite" = activation ]; then
 	run_activation_suite
+fi
+if [ "$suite" = all ] || [ "$suite" = env ]; then
+	run_env_suite
 fi
 if [ "$suite" = all ] || [ "$suite" = health ]; then
 	run_health_suite

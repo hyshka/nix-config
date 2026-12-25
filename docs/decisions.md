@@ -148,7 +148,7 @@ reason. Put details in the linked doc.
   `/etc/ssh`, excluding Ollama model blobs that the workload re-pulls at boot.
   The `ai` and `openchamber` volumes hold workload age keys and app state and
   need an offsite copy. `tiny1` still owns pruning.
-- **2026-12:** Nix jobs run on the trusted Starship host runner, not in
+- **2026-12:** Nix jobs run on Starship's host runners, not in
   `forgejo-docker-runner` containers. Nix cannot sandbox inside unprivileged job
   containers; root builders create `/homeless-shelter`, and per-job stores make
   container cleanup slow enough to wedge Podman. The VM keeps only container
@@ -181,3 +181,10 @@ reason. Put details in the linked doc.
   probe stops its tier, and recovery is an operator revert in git or
   fix-forward picked up by the next main-branch run. Schema compatibility
   cannot be inferred automatically, and git revert is the recovery path.
+- **2026-12:** CI runners are split by credential class on `starship`:
+  `validate`, `tofu`, `publish`, and `upgrade`. Validate and lint hold no
+  deployment credential, publish holds only the Niks3 write token, upgrade holds
+  only Incus access, and tofu holds the state, encryption, and Incus
+  credentials. Every job's `runs-on` label matches its runner label, and one
+  `upgrade` job loops `platform.tiers` through `upgradeTierOrder` instead of one
+  job per tier. See `docs/ci-runners.md`.

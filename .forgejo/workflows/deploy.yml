@@ -15,7 +15,7 @@ jobs:
     # A labelled pull request plans. A main push or dispatch applies.
     if: >-
       (forgejo.event_name == 'pull_request' && contains(forgejo.event.pull_request.labels.*.name, 'tofu-plan')) || ((forgejo.event_name == 'push' || forgejo.event_name == 'workflow_dispatch') && forgejo.ref == 'refs/heads/main')
-    runs-on: trusted
+    runs-on: tofu
     env:
       GC_INITIAL_HEAP_SIZE: 4G
     steps:
@@ -49,54 +49,31 @@ jobs:
     needs: apply
     if: >-
       forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
-    runs-on: trusted
+    runs-on: publish
     steps:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Publish closures
         run: |
           set -euo pipefail
-          if [ -z "${CREDENTIALS_DIRECTORY:-}" ]; then
-            echo "CREDENTIALS_DIRECTORY is not set; the runner service is missing its LoadCredential entries" >&2
-            exit 1
-          fi
-          export NIKS3_AUTH_TOKEN_FILE="$CREDENTIALS_DIRECTORY/niks3-api-token"
+          export NIKS3_AUTH_TOKEN_FILE="${CREDENTIALS_DIRECTORY:-}/niks3-api-token"
           export PUBLISH_REVISION="$(git rev-parse HEAD)"
           nix run .#publish
-  upgrade-default:
-    name: Upgrade default tier
+  upgrade:
+    name: Upgrade tiers
     needs: publish
     if: >-
       forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
-    runs-on: trusted
+    runs-on: upgrade
+    env:
+      CI: true
     steps:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Activate default tier
+      - name: Activate tiers
         run: |
           set -euo pipefail
 
           export INCUS_CONF="$RUNTIME_DIRECTORY"
-          if ! test -r "$INCUS_CONF/config.yml"; then
-            echo "$INCUS_CONF/config.yml is not readable; the runner service is missing its Incus remote configuration" >&2
-            exit 1
-          fi
 
-          nix run .#upgrade-tier -- default
-  upgrade-critical:
-    name: Upgrade critical tier
-    needs: upgrade-default
-    if: >-
-      forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
-    runs-on: trusted
-    steps:
-      - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Activate critical tier
-        run: |
-          set -euo pipefail
-
-          export INCUS_CONF="$RUNTIME_DIRECTORY"
-          if ! test -r "$INCUS_CONF/config.yml"; then
-            echo "$INCUS_CONF/config.yml is not readable; the runner service is missing its Incus remote configuration" >&2
-            exit 1
-          fi
-
-          nix run .#upgrade-tier -- critical
+          for tier in $(nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep " " names'); do
+            nix run .#upgrade-tier -- "$tier"
+          done

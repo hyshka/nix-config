@@ -11,7 +11,7 @@ jobs:
     name: Drift
     # ref_name is "main" for both push and schedule runs.
     if: forgejo.ref_name == 'main'
-    runs-on: trusted
+    runs-on: tofu
     steps:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Plan

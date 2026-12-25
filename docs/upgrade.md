@@ -72,10 +72,22 @@ Only health is polled. Activation failure is not retried.
 ## CI activation
 
 `.forgejo/workflows/deploy.yml` is the single main-branch chain. Every push
-to `main`, including docs-only merges, runs `apply`, then `publish`, then
-`upgrade-tier -- default`, then `upgrade-tier -- critical`; there is no paths
-filter. A `workflow_dispatch` from a non-main ref runs no jobs, and pull
-requests only plan.
+to `main`, including docs-only merges, runs `apply`, then `publish`, then one
+`upgrade` job; there is no paths filter. A `workflow_dispatch` from a non-main
+ref runs no jobs, and pull requests only plan.
+
+The `upgrade` job reads the tier order from the flake and runs each tier in
+turn:
+
+```bash
+for tier in $(nix eval --raw .#upgradeTierOrder \
+  --apply 'names: builtins.concatStringsSep " " names'); do
+  nix run .#upgrade-tier -- "$tier"
+done
+```
+
+`upgradeTierOrder` is `platform.tiers` (`platform.nix`), so adding a tier needs
+no workflow change.
 
 Tier membership comes from Nix metadata in `upgradeTiers`. The tiers are
 `default` first, then `critical` (`caddy` and `forgejo` today). Setting
@@ -89,11 +101,14 @@ failure. There is no automatic rollback: the failed job stops the chain, and
 the operator either reverts the change in git or fixes forward; the next
 main-branch run activates the result. A guest already on the target toplevel
 still has its healthcheck polled and fails the tier if it is unhealthy.
-Failed tiers stop the chain. Upgrade jobs do not export or use AWS, S3,
-encryption, or Niks3 credentials and do not update the live/previous cache
-pins. They run on the same trusted runner service whose shared credentials
-directory still holds those credentials, so there is no per-job credential
-isolation.
+Failed tiers stop the chain. The job runs on the `upgrade` runner, which holds
+only the Incus client certificate, key, and remote configuration, so it has no
+AWS, S3, encryption, or Niks3 credential and does not update the live/previous
+cache pins. See [`ci-runners.md`](ci-runners.md).
+
+`upgrade` requires a readable `$INCUS_CONF/config.yml` when `CI` is set, and
+fails before any Incus call when the runner did not provide one. A local run
+without `CI` keeps using the operator's normal Incus configuration.
 
 ## Healthcheck contract
 
@@ -159,16 +174,17 @@ the guest and reruns.
 
 ```bash
 bash scripts/test-upgrade.sh          # all suites
-bash scripts/test-upgrade.sh health   # activation or health only
+bash scripts/test-upgrade.sh health   # activation, env, or health only
 bash scripts/test-upgrade-tier.sh     # tier runner order and stop-on-failure
 nix build .#checks.x86_64-linux.upgrade-tiers
 ```
 
 The test suite uses a fake `incus` and checks the command order, cache-only
 copy, stop-on-failure behavior, already-live skip with health still polled,
-transport-error reporting, current-system verification, and health polling.
-`test-upgrade-tier.sh` checks tier evaluation and stop-on-failure with a fake
-`upgrade`. The tier membership check is
+transport-error reporting, current-system verification, health polling, and the
+`CI` environment check on `$INCUS_CONF/config.yml`.
+`test-upgrade-tier.sh` checks tier evaluation, the platform tier loop, and
+stop-on-failure with a fake `upgrade`. The tier membership check is
 `nix build .#checks.x86_64-linux.upgrade-tiers`. The healthcheck module check
 is `nix build .#checks.x86_64-linux.healthcheck-module`.
 
