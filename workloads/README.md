@@ -94,7 +94,11 @@ the unusual parts in raw resources in the same workload module:
   `disk` device on an instance in the same remote/project. A shared volume
   stays in its own module (for example `workloads/oci-tools/`) and must stay
   declared until its last consumer is removed. Evaluation rejects an
-  unattached volume, a missing guard, or a placement mismatch.
+  unattached volume, a missing guard, or a placement mismatch. Volumes created
+  before explicit `remote` was required keep
+  `lifecycle.ignore_changes = [ "remote" ]`: the Incus provider sees adding
+  `remote = "tiny1"` to a state without it as a replacement even when it
+  matches `default_remote`. Keep both fields on those volumes.
 
 ## Platform boundary
 

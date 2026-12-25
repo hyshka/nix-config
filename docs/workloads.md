@@ -99,7 +99,10 @@ invariants E1-E10 and their exemptions are in
   explicit `project`, and `lifecycle.prevent_destroy = true`. It must be
   attached to an instance; its placement must exist in `platform.hosts` and
   match every attaching instance. Removing the last consumer requires removing
-  the volume in the same change.
+  the volume in the same change. Volumes created before explicit `remote` was
+  required also keep `lifecycle.ignore_changes = [ "remote" ]`; without it the
+  provider replaces them when the explicit `tiny1` value matches
+  `default_remote`.
 - **Images.** Closure instances target a `platform.baseTargets` entry, use
   the alias `nixos/base/<kind>`, and list `"image"` in
   `lifecycle.ignore_changes`. OCI instances must not ignore `image`, must not
@@ -172,8 +175,9 @@ invariants E1-E10 and their exemptions are in
 - **Live plan check.** Before applying the renamed root or contract changes,
   run `nix run .#workloads -- plan` with live credentials and state. Resource
   addresses and volume names are preserved and the backend state key remains
-  `infra/terraform.tfstate`, so the plan must be empty before apply. Apply
-  builds generic base artifacts but no workload closure.
+  `infra/terraform.tfstate`; the plan must show no resource address or name
+  changes and no unexpected updates or replacements. Apply builds generic base
+  artifacts but no workload closure.
 
 ## Manual OCI secret rotation
 

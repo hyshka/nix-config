@@ -60,5 +60,6 @@ in
     config."initial.gid" = toString platform.ids.mediaGid;
     config."initial.mode" = "0750";
     lifecycle.prevent_destroy = true;
+    lifecycle.ignore_changes = [ "remote" ];
   };
 }

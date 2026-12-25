@@ -58,5 +58,6 @@
     remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
+    lifecycle.ignore_changes = [ "remote" ];
   };
 }

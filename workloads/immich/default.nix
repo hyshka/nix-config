@@ -56,6 +56,7 @@
     project = "lab-gpu";
     remote = "tiny1";
     lifecycle.prevent_destroy = true;
+    lifecycle.ignore_changes = [ "remote" ];
   };
 
   resource.incus_storage_volume."immich-persist" = {
@@ -65,5 +66,6 @@
     remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
+    lifecycle.ignore_changes = [ "remote" ];
   };
 }
