@@ -2,7 +2,8 @@
 
 Workload closures live in a Niks3 cache on `tiny1`. Publish writes them; hosts
 and guests read through the read proxy. The cache holds sops ciphertext, never
-plaintext secrets, and every narinfo is signed.
+plaintext secrets, and every narinfo is signed. Base images are not stored in
+Niks3; see [`base-images.md`](base-images.md).
 
 ## Service
 
@@ -29,8 +30,8 @@ An unsigned or wrongly signed narinfo is rejected before import.
 
 - `niks3-signing-key`: output of
   `nix key generate-secret --key-name nix-cache-1`. Keep the private key off CI.
-- `niks3-api-token`: at least 36 random characters, used by publish, pin
-  rotation, and GC.
+- `niks3-api-token`: at least 36 random characters, used by publish and pin
+  management.
 - `niks3-s3-access-key` and `niks3-s3-secret-key`: a SeaweedFS identity limited
   to the `nix-cache` bucket. It needs object get, put, and delete, list bucket,
   and lifecycle access for aborting incomplete multipart uploads. Do not reuse
@@ -48,10 +49,11 @@ deploying `starship`. See [`ci-runners.md`](ci-runners.md).
 
 `.forgejo/workflows/deploy.yml` is the single main-branch workflow. On every
 push to `main`, including docs-only merges, it runs apply, then publish, then
-the `default` and `critical` upgrade tiers in order. `workflow_dispatch` from
-`main` runs the same chain; dispatch from another ref runs no jobs. Pull
-requests only plan and never publish or upgrade. The workflow uses the `deploy`
-concurrency group and does not cancel a run in progress.
+one `upgrade` job that loops the `default` and `critical` tiers in order.
+`workflow_dispatch` from `main` runs the same chain; dispatch from another ref
+runs no jobs. A pull request labelled `tofu-plan` runs plan only and never
+publishes or upgrades. The workflow uses the `deploy` concurrency group and does
+not cancel a run in progress.
 
 The publish job runs `nix run .#publish`, which builds each
 `incusConfigurations.<name>.config.system.build.toplevel` with
@@ -61,9 +63,8 @@ systemd credential from the `publish` runner's `$CREDENTIALS_DIRECTORY`. It
 holds no sops key and no signing key.
 
 The upgrade job runs after publish on the `upgrade` runner, which holds only
-Incus access: no AWS, S3, encryption, or Niks3 credential. It does not update
-the `wl-<name>-live` or `wl-<name>-previous` pins; recording those remains a
-separate `cache-pins switched` operation.
+Incus access: no AWS, S3, encryption, or Niks3 credential. It does not touch
+cache pins; publish owns numbered pin rotation.
 
 Cache hits skip the build and upload. Publish still rotates the numbered pins
 when the desired toplevel differs from `wl-<name>-0`, and leaves an
@@ -73,57 +74,61 @@ Each workload prints one line to the job log:
 
     publish: <name> <toplevel> <revision> built|cached
 
-There is no persistent record of published revisions. The pins are the
-retention state and the job log is the history.
+There is no persistent record of published revisions. The numbered pins are
+the retention state and the job log is the history.
 
 ## Retention
 
 Pins are the retention record. Niks3 GC never removes a pinned closure or
-anything it references.
+anything it references. Only numbered workload pins exist:
 
 | Pin | Meaning |
 | --- | --- |
 | `wl-<name>-0` through `wl-<name>-2` | Newest published closures for the workload, newest first |
-| `wl-<name>-live` | Toplevel successfully switched to; updated only by `cache-pins switched` |
-| `wl-<name>-previous` | Toplevel before the last successful switch; updated only by `cache-pins switched` |
-| `base-container`, `base-vm` | Current generic base images |
 
 Run pin changes with the server URL and token file in the environment:
 
-    NIKS3_SERVER_URL=http://tiny1.tail7dfc7.ts.net:5751 \
-    NIKS3_AUTH_TOKEN_FILE=/run/credentials/niks3-ci/token \
-    nix run .#cache-pins -- workload app /nix/store/...-nixos-system-app
+    export NIKS3_SERVER_URL=http://tiny1.tail7dfc7.ts.net:5751
+    export NIKS3_AUTH_TOKEN_FILE=/run/credentials/forgejo-runner-publish.service/niks3-api-token
+    nix run .#cache-pins -- workload <name> /nix/store/...-nixos-system-<name>
 
 `nix run .#cache-pins -- workload <name> <toplevel>` rotates the numbered
-slots. `base` updates a base pin. `switched` moves live and previous after a
-successful probe. The numbered count is `CACHE_RETENTION_N`, default 3. Reducing
-it removes the extra numbered pins on the next workload rotation.
+slots. The numbered count is `CACHE_RETENTION_N`, default 3. Reducing it
+removes the extra numbered pins on the next workload rotation.
 
 Unpinned closures stay until they are older than the 24-hour GC cutoff. A recent
-closure can therefore linger past N until the next GC run. Live, previous, and
-base pins survive regardless of age.
+closure can therefore linger past N until the next GC run. Numbered pins
+survive regardless of age.
 
-## Space budget
+## Obsolete pins
 
-The cache bucket, PostgreSQL, and upload staging all live on `tiny1`'s root
-filesystem (`/dev/nvme0n1p1`, 230G). Reserve 20G for the host, leaving 74G for
-the cache.
+Earlier revisions created `wl-<name>-live`, `wl-<name>-previous`, and `base-*`
+pins. `cache-pins` no longer creates or updates them, and base images are not
+in Niks3. Delete any remaining old pins once with `niks3 pins delete`:
 
-The upper bound is:
+    export NIKS3_SERVER_URL=http://tiny1.tail7dfc7.ts.net:5751
+    export NIKS3_AUTH_TOKEN_FILE=/run/credentials/forgejo-runner-publish.service/niks3-api-token
+    niks3 pins list --names-only \
+      | grep -E '^wl-.+-(live|previous)$|^base-' \
+      | while IFS= read -r pin; do niks3 pins delete "$pin"; done
 
-    N * sum of workload closure sizes + base image sizes + PostgreSQL overhead
+After deletion, unprotected closures age out at the next 24-hour GC run.
 
-Shared store paths make actual growth lower. Compressed zstd NARs are also
-smaller than the uncompressed closure sizes used for this bound.
+## Space and base images
 
-Before the first fleet seed, and before changing N, check the bound against
-`df -B1 --output=avail /`. Start with N = 3. If the bound does not fit in 74G,
-set `CACHE_RETENTION_N=2` for publish and let pin rotation drop the third slot.
-The Grafana rule `Closure cache filesystem space low` warns when `/` on `tiny1`
-passes 80% used.
+The cache bucket, PostgreSQL, and upload staging live on `tiny1`'s root
+filesystem. The Grafana rule `Closure cache filesystem space low` warns when
+`/` on `tiny1` passes 80% used.
+
+Base images are OpenTofu-managed `incus_image` resources built from the flake,
+not in Niks3 and not pinned by the cache. Apply imports them into each opted-in
+project. See [`base-images.md`](base-images.md).
 
 ## Recovery
 
 The bucket and PostgreSQL are not backed up as unique state. If either is lost,
-rebuild the cache from git: create the bucket, republish closures, and recreate
-the pins. Guests keep their current generation while the cache is rebuilt.
+recreate the cache, republish workload closures from the desired git revision
+with `nix run .#publish` (or a main-branch run), and verify the numbered pins.
+Base images are not in Niks3 and are re-imported by workload apply from the
+flake. Guests keep their current generation while the cache is rebuilt. Delete
+any obsolete live, previous, or base pins if the PostgreSQL state survived.

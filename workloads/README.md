@@ -187,9 +187,9 @@ list (not `_meta`, which holds derived metadata). The validators cover:
   `modules/nixos/workload-sops.nix` sets `sops.age.keyFile` to
   `platform.sopsKeyPath` and configs do not repeat it. A workload without
   app state still gets a `<name>-persist` volume for the key. The operator
-  pushes the key into the running instance; CI holds no sops key. OCI
-  rotation is the manual runbook in
-  [`../docs/workloads.md`](../docs/workloads.md).
+  provisions the age key on the workload volume; OCI rotation uses the
+  volume-level push in the manual runbook in
+  [`../docs/workloads.md`](../docs/workloads.md). CI holds no sops key.
 - Shared media uses host binds from `/mnt/storage` because several workloads
   read the same tree. Bulk media stays on the bind for now; moving it into a
   volume is an open option, not a settled decision.

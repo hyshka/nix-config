@@ -27,6 +27,12 @@ are declared in `hosts/registry.nix`. The public `images`, `oci-docker`, and
 | Pool `storage` | `dir`, `/mnt/storage/incus`, HDD | host preseed |
 | Projects | `lab-default`; `lab-gpu` (tiny1) and `lab-ai` (starship) for device passthrough | host preseed |
 
+`starship`'s preseed declares `default` as a `dir` pool at
+`/var/lib/incus/storage-pools/default`, but its live `default` pool is `btrfs`
+image-backed. Preseed overwrites existing entities on every boot, so migrate or
+replace the live pool before the manual `starship` deploy and verify it after.
+See [workloads.md](workloads.md#operator-prerequisites).
+
 Workloads get DHCP addresses and are addressed as `<name>.incus`, which the
 bridge's dnsmasq resolves. A container uses that resolver by default. A host
 that dials `*.incus` needs the bridge routed explicitly. `tiny1` does this for
@@ -45,16 +51,25 @@ port with `interfaces = [ "lo" ]` so no external firewall exposure is added.
 Those lists also generate the host firewall entries. `workloads/config.nix`
 publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
-`tcp:80,443` and terminates `*.home.hyshka.com`, rendering workload routes from
-the flake's `workloadMetadata` output derived from `workloads.<name>.routes`,
-without evaluating workload closures. The Home Assistant route stays inline in
-Caddy because `haos` is not a tofu workload. Other workloads publish their own
-ports. `samba` also declares UDP 5353 in its firewall list.
+`tcp:80,443` only and terminates `*.home.hyshka.com`, rendering workload routes
+from the flake's `workloadMetadata` output derived from
+`workloads.<name>.routes`, without evaluating workload closures. Its unused UDP
+443 port declaration is removed; the `scadrial` host Caddy still allows UDP 443
+in its own host firewall, which stays host-owned. The Home Assistant route stays
+inline in Caddy because `haos` is not a tofu workload. Other workloads publish
+their own ports. `samba` also declares UDP 5353 in its firewall list.
 `workloads/samba/host.nix` runs Avahi on `tiny1` so clients discover the host's
 LAN address rather than the container's NATed one. NetBIOS is disabled.
 `syncthing` publishes TCP and UDP 22000 and exposes 8384 on the bridge so
-Prometheus scrapes
-`syncthing.incus:8384`.
+Prometheus scrapes `syncthing.incus:8384`. `ntfy` has no host port or proxy
+device; Caddy routes it over the bridge and Grafana posts alerts to
+`http://ntfy.incus:2586/grafana`.
+
+`openchamber` is the ingress exception on `starship`. Its host port declaration
+uses `interfaces = [ "lo" ]`, so the Incus proxy on 8888 is local-only. The
+operator exposes it manually with
+`tailscale serve --bg --https=10000 http://localhost:8888`; there is no Caddy
+route, and `starship` has no ingress workload.
 
 ## Control plane
 

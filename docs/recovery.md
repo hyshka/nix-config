@@ -10,7 +10,6 @@ Sources: `hosts/nixos/tiny1/services/restic.nix`, `snapraid.nix`,
 | --- | --- | --- |
 | Secrets | sops files in git; one age key per workload at `/persist/etc/sops/age.key` | git, the operator age key off-machine, and restic for the key volumes |
 | Host identity | SSH host key at `/boot/firmware/ssh/` on `scadrial` and `/etc/ssh` elsewhere | restic on `tiny1`, `starship`, and `scadrial`; manual copy for `ashyn` |
-| VM identity | `/persist/etc/ssh/ssh_host_ed25519_key` on the VM volume | restic |
 | Workload state | `default` pool, `/var/lib/incus/storage-pools/default/custom/` | restic |
 | Media and shares | `/mnt/storage`, a mergerfs view over a 4 bay enclosure | snapraid parity, plus restic for the listed paths |
 | Host config | this repo | forgejo |
@@ -79,17 +78,23 @@ write. `snapraid fix` rebuilds missing data. `snapraid sync` refreshes parity.
    `SOPS_AGE_SSH_PRIVATE_KEY_FILE=<key> sops decrypt --extract
    '["restic_password"]' <secrets.yaml>`.
 2. Add the age recipients back to `.sops.yaml` if a key changed. Then run
-   `nix run '.#workloads' -- apply` to recreate instances and empty volumes.
+   `nix run .#workloads -- apply` to recreate instances and empty volumes.
 3. Stop the instance, restore its volume directory from restic, and start it.
    The directory is `custom/<project>_<volume>` under the `default` pool, for
    example `custom/lab-gpu_jellyfin-persist`.
 4. Rebuild media from parity, or restore the restic path list above.
-5. `nix run '.#workloads' -- plan` should be empty when the lab matches the repo.
+5. `nix run .#workloads -- plan` should be empty when the lab matches the repo.
+
+Volumes carry `lifecycle.prevent_destroy = true`. Do not remove the guard to
+delete a volume during recovery; normal decommission removes the workload
+module, its volumes, and their guards together as in
+[workloads.md](workloads.md#tasks-files-commands-and-checks). Do not run
+`nix run .#workloads -- destroy`.
 
 ## Activation and rollback
 
 - The VM mounts `/persist` in initrd so sops can read its age key before
-  activation.
+  activation. It runs no sshd; enter through Incus, not SSH.
 - Boot menus keep 5 generations through `configurationLimit`. Older
   generations stay in the store until `nh clean`, but you cannot select them at
   boot.

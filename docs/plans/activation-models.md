@@ -1,11 +1,11 @@
 # Activation models
 
-> **Target, not current.** This plan describes the intended end state, not the
-> behavior implemented in the tree.
+> **Decision record.** The Incus-exec closure push is implemented in the current
+> tree. Current behavior is in [Workloads](../workloads.md); the target is in
+> [Workload end state](end-state.md).
 
 **Decision: Incus-exec closure push for LXC and the VM.** This page records the
-paths considered and why the others were rejected. The adopted design is in
-[Workload end state](end-state.md).
+paths considered and why the others were rejected.
 
 | Path | Status | Why |
 | --- | --- | --- |
@@ -50,9 +50,9 @@ at the common operation, the update, and its cost does not depend on the pool.
   a supported verb.
 - The artifact is about a 1 GiB import and unpack per workload per revision,
   even with a CoW pool. The clone is only the last step.
-- `workloads/config.nix` sets `incus_instance.image` to the image fingerprint, so
-  an image change replaces every instance. That is the current fleet destroy
-  and create, and it has hit rollout IO errors.
+- The earlier fleet set `incus_instance.image` to the image fingerprint, so an
+  image change replaced every instance. That was the fleet destroy and create,
+  and it hit rollout IO errors.
 
 ## Rejected: `system.autoUpgrade`
 

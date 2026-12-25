@@ -7,9 +7,10 @@ This document defines the target for Incus workloads. It covers what "done"
 means, the invariant each workload must satisfy, the check that reports the
 gap, and the deliberate exemptions.
 
-The tree still differs from this target. `AGENTS.md` and `workloads/README.md`
-describe the workload layout and point here. The known gaps below list what is
-left.
+The tree still differs from this target. `AGENTS.md`,
+[../workloads.md](../workloads.md), and
+[../../workloads/README.md](../../workloads/README.md) describe the current
+tree and point here. The known gaps below list what is left.
 
 Revised 2026-11 after review. Activation revised 2026-11-30 to the Incus-exec
 closure push. The rejected paths and the experiment results are in
@@ -17,7 +18,8 @@ closure push. The rejected paths and the experiment results are in
 
 ## Status
 
-Most decisions are settled. Implementation has not caught up.
+Most decisions are settled. The tree still differs from this target as listed
+under Known gaps.
 
 | Part | State |
 | --- | --- |
@@ -26,21 +28,22 @@ Most decisions are settled. Implementation has not caught up.
 | Secret model | agreed: sops-in-guest, one key per workload |
 | Activation | agreed: Incus-exec closure push; one base per kind; `switch-to-configuration`; no converge |
 | Artifacts | agreed: generic base image + content-addressed closures in a signed cache; OCI by digest |
-| Cache | agreed: signed, zstd, GC'd, on `tiny1`; retention N closures; `tiny1` dependency accepted |
+| Cache | agreed: signed, zstd, GC'd, on `tiny1`; numbered workload pins; `tiny1` dependency accepted |
 | Snapshots | removed; migrations must be backward-compatible or fix-forward |
-| PR gate | agreed: eval only, no image build |
+| PR gate | agreed: credentialless lint, shell tests, eval, tofu validate, and explicit checks; no workload closure build |
 | Identity bootstrap and recovery | bootstrap implemented; restore drill not |
 | `nix run .#conformance` | manual done check, not a regression test |
 
-## Open questions
+## Settled questions
 
-Decide these before starting the related migration.
+The earlier open questions are resolved:
 
-| Question | Why it matters | Blocks |
-| --- | --- | --- |
-| Does `switch-to-configuration` via `incus exec` survive a switch that restarts networking or the agent? | Activation reliability and retry semantics. | `upgrade` |
-| Without snapshots, do schema migrations require one-release backward compatibility, a pre-upgrade restic backup, or fix-forward only? | Sets the migration policy; there is no automatic rollback. | Stateful migrations |
-| Who writes rotated OCI ciphertext to the secret volume: CI or the operator? | OCI ciphertext lives on a volume. | OCI secrets |
+- Direct `incus exec` survives closure switches; `upgrade` is validated in
+  [../upgrade.md](../upgrade.md).
+- Schema-changing workloads stay backward-compatible for one release or fix
+  forward; recovery is an operator revert in git or fix-forward.
+- OCI ciphertext rotation is the operator manual runbook in
+  [workloads.md](../workloads.md); CI holds no sops key.
 
 ## Threat model
 
@@ -48,8 +51,8 @@ The primary threat is application compromise. A shell or process inside one
 workload must not read another workload's secrets or data.
 
 Host root is trusted. It can enter namespaces, read key volumes, and decrypt.
-CI is trusted: one operator, private repository, one runner. Disk theft is low
-priority.
+CI is trusted: one operator, private repository, host runners split by
+credential class. Disk theft is low priority.
 
 The project certificate is scoped to limit accidents. It is not a security
 boundary against CI. A project certificate can attach any volume in its
@@ -162,8 +165,8 @@ are no provider provisioners, no boot-time key generation, and no state edits
 during an update.
 
 **E4 (must). One activation verb, explicit activation.**
-`nix run .#upgrade <name>` is the only path that changes the running system. It
-copies the closure, sets `/nix/var/nix/profiles/system`, runs
+`nix run .#upgrade -- <name>` is the only path that changes the running system.
+It copies the closure, sets `/nix/var/nix/profiles/system`, runs
 `switch-to-configuration switch`, and probes a declared health signal. A guest
 already on the expected toplevel skips copy, profile set, and switch but still
 probes its healthcheck. Run it deliberately, one workload at a time, with leaf
@@ -200,9 +203,12 @@ wildcard name covers both hosts. Each Caddy issues and stores its own
 certificate.
 
 **E7 (should). One credential set until there is a reason to split.**
-Use one tofu root, one state key, one runner unit, and one restricted
-certificate trusted on both hosts. Full details and split triggers are in
-[Credentials and project restrictions](#credentials-and-project-restrictions).
+Use one tofu root, one state key, and one restricted certificate trusted on both
+hosts. Runner instances are split by credential class (`validate`, `tofu`,
+`publish`, `upgrade`) so each job class holds only its credentials. Full details
+and split triggers are in
+[Credentials and project restrictions](#credentials-and-project-restrictions)
+and [../ci-runners.md](../ci-runners.md).
 
 ### Artifacts
 
@@ -287,7 +293,7 @@ one closure and one `upgrade`.
   `/persist/etc/sops/age.key`. A workload without one gets a `<name>-persist`
   volume first. The path is the same everywhere.
 - The file is mode `0400` on a writable volume.
-- Do not use the SSH host key. Containers run no sshd, and rotating SSH must not
+- Do not use the SSH host key. Workloads run no sshd, and rotating SSH must not
   break decryption. The VM reads the same path. `/persist` is in its initrd.
 - The encrypted sops file is in the workload closure, built from git.
 
@@ -299,9 +305,9 @@ NixOS. CI never sees it. Because `oci.entrypoint` replaces the image entrypoint
 and command, the entrypoint string carries the decryptor and the original argv.
 `byparr` holds no secrets and is the current example.
 
-OCI rotation is not a closure rebuild. Update the ciphertext on the secret
-volume, then restart the app. The open question is whether CI or the operator
-writes that volume.
+OCI rotation is not a closure rebuild. The operator updates the ciphertext on
+the secret volume and restarts the app; see the manual runbook in
+[workloads.md](../workloads.md). CI holds no sops key.
 
 ### Identity bootstrap
 
@@ -311,10 +317,12 @@ Generate the key **outside CI**:
 2. Attach the workload's `/persist` volume. The workloads without one get it in
    a single prep merge. The volume and device are hot-added, so no image
    changes.
-3. `incus storage volume file push --mode 0400 --uid <oci.uid> --gid
-   <oci.gid>` the private key into the workload's `<name>-persist` custom volume
-   at volume root `/etc/sops/age.key` (the guest sees
-   `/persist/etc/sops/age.key`). The volume API works even when the guest
+3. Push the private key into the workload's `<name>-persist` custom volume at
+   volume root `/etc/sops/age.key` (the guest sees
+   `/persist/etc/sops/age.key`) with
+   `incus storage volume file push --mode 0400 --uid <oci.uid> --gid <oci.gid>`
+   and the volume push operands shown in [workloads.md](../workloads.md). The
+   volume API works even when the guest
    mounts `/persist` read-only. A shifted volume stores raw container ids, so
    the volume API takes the same ids; root workloads use `0 0 400`,
    `immich-kiosk` uses `65532 65532 400`. Verify by pulling the volume file
@@ -407,11 +415,11 @@ Publish runs as a job in the single deploy workflow on pushes to `main` and
 `workflow_dispatch` from `main`, after apply. It builds the toplevel from the
 flake, copies cache misses to the signed cache, skips the build and upload on
 cache hits, rotates the numbered pins, and logs the toplevel and git revision
-to the job log only. It does not update the `wl-<name>-live` or
-`wl-<name>-previous` pins. It uses the Niks3 write token from the runner
-credential, not a project certificate. The cache is read-only to guests.
-Retention is N closures per workload plus the live, previous, and base pins.
-The exact N and GC policy are open. Publish creates no per-workload images, no
+to the job log only. Upgrade does not touch cache pins. Publish uses the Niks3
+write token from the runner credential, not a project certificate. The cache is
+read-only to guests. Retention is N numbered workload closures per workload
+(`CACHE_RETENTION_N`, default 3); base images are not in Niks3 and have no pin.
+See [../cache.md](../cache.md). Publish creates no per-workload images, no
 aliases, and no `user.artifact.rev`.
 
 ### Transport and activation
@@ -482,21 +490,22 @@ The tested `incus rebuild` command is a manual recovery option, not an
 ### Activation on main
 
 Activation is CD. A merge that changes a workload publishes closures, then
-runs two `upgrade` jobs on `main` ordered by tier: `default`, then `critical`
-(`caddy` and `forgejo` today). `critical = true` on a NixOS workload opts it
-into the critical tier; undefined means `default`. Name order inside a tier
-is not a dependency order. A workload with `hold = true` is skipped in both CI
-tiers; a local `nix run .#upgrade -- <name>` ignores `hold`.
+one `upgrade` job on `main` loops the ordered tiers: `default`, then
+`critical` (`caddy` and `forgejo` today). `tier = "critical"` on a NixOS
+workload opts it into the critical tier; null or `default` means `default`.
+Name order inside a tier is not a dependency order. A workload with
+`tier = "hold"` is skipped in both CI tiers; a local
+`nix run .#upgrade -- <name>` ignores `hold`.
 
-Each job loops its tier through `upgrade-tier` and stops at the first failure.
-A workload already on the expected closure skips copy, profile set, and switch
-but still has its health checked, so an already-live but unhealthy workload
-fails the tier. There is no automatic rollback: a failed probe stops its tier,
-and the operator reverts or fixes forward in git so the next main run performs
-the change. There is no wave state store.
+Each tier loops its workloads through `upgrade-tier` and stops at the first
+failure. A workload already on the expected closure skips copy, profile set,
+and switch but still has its health checked, so an already-live but unhealthy
+workload fails the tier. There is no automatic rollback: a failed probe stops
+its tier, and the operator reverts or fixes forward in git so the next main run
+performs the change. There is no wave state store.
 
 Every merge to `main`, including docs-only merges, runs the chain. The merge is
-the fleet rollout gate. `flake.lock` PRs are hand-merged. `hold` is the
+the fleet rollout gate. `flake.lock` PRs are hand-merged. `tier = "hold"` is the
 per-workload escape hatch for a maintenance window.
 
 `forgejo` currently runs on `tiny1`. Upgrading it can drop runner log
@@ -506,37 +515,36 @@ gap. Do not add pipeline machinery for it.
 
 ### CI triggers
 
-One workflow, `.forgejo/workflows/deploy.yml`, runs apply, publish, and both
-activation tiers in order on every push to `main` and on `workflow_dispatch`
-from `main`; a dispatch from a non-main ref runs no jobs. There is no paths
-filter: every main merge, including docs-only merges, runs the whole chain.
-Pull request runs opt in with the `tofu-plan` label and plan only, never
-publish or upgrade. `tofu-validate` runs lint, shell tests, `tofu validate`,
-`nix eval`, `nix flake check --no-build`, and explicit checks on every pull
-request. It is credentialless and cheap.
+One workflow, `.forgejo/workflows/deploy.yml`, runs apply, publish, and one
+`upgrade` job that loops the activation tiers in order on every push to `main`
+and on `workflow_dispatch` from `main`; a dispatch from a non-main ref runs no
+jobs. There is no paths filter: every main merge, including docs-only merges,
+runs the whole chain. Pull request runs opt in with the `tofu-plan` label and
+run `plan -refresh=false` only, never publish or upgrade. `tofu-validate` runs
+lint, shell tests, `tofu validate`, `nix eval`,
+`nix flake check --no-build`, and explicit checks on every pull request. It is
+credentialless and cheap.
 
 ### Concurrency
 
 One concurrency group covers the single deploy workflow's apply, publish, and
-`default` and `critical` upgrade jobs; tofu drift shares it. It does not cover
-an operator running `nix run .#upgrade` locally. Single-operator discipline is
-the control. Do not claim the CI group prevents local races.
+`upgrade` job; tofu drift shares it. It does not cover an operator running
+`nix run .#upgrade` locally. Single-operator discipline is the control. Do not
+claim the CI group prevents local races.
 
 ### Retention and disk budget
 
-N closures per project in the cache, plus the live, previous, and base pins.
-The `wl-<name>-live` and `wl-<name>-previous` pins are not updated by `upgrade`
-or the upgrade jobs; recording them is a separate `cache-pins switched`
-operation. The base image is retained. Publish does not persist closure sizes
-or revisions; the job log is the only record. The budget is the cache retention
-times the sum of closure sizes, plus the base images. Check free space before a
-full cache population. A full cache fails activation.
+Numbered workload pins are the retention record (`wl-<name>-0` through
+`wl-<name>-N-1`, with N from `CACHE_RETENTION_N`, default 3). Base images are
+not in Niks3 and carry no pin. Publish does not persist closure sizes or
+revisions; the job log is the only record. Cache space and the alert are in
+[../cache.md](../cache.md). A full cache fails activation.
 
 ### Migrations
 
 There are no Incus snapshots. A schema-changing workload must stay
-backward-compatible for one release or follow the migration policy in
-[Open questions](#open-questions). There is no automatic rollback or
+backward-compatible for one release or fix forward; see
+[Settled questions](#settled-questions). There is no automatic rollback or
 schema-compatibility selection: recovery is an operator revert in git or
 fix-forward, and the next main run performs the change.
 
@@ -551,8 +559,9 @@ The certificate cannot touch platform resources or another project. That scope
 limits accidents. It is not a boundary against trusted CI. VMs live in the same
 root and use the same certificate.
 
-Split into per-stack roots, keys, and runners only when one of these appears: a
-second operator, an untrusted CI consumer, or a measured blast radius.
+Split into per-stack roots and keys only when one of these appears: a second
+operator, an untrusted CI consumer, or a measured blast radius. CI runners are
+already split by credential class.
 
 `lab-gpu` provides the GPU device allowlist and keeps GPU attachment away from
 `lab-default`. That is resource isolation, not domain aesthetics. Keep it while
@@ -578,8 +587,8 @@ These limit accidental blast radius. The certificate is trusted.
   snapraid-covered path so a project certificate cannot read it through a media
   bind.
 - `restricted.devices.proxy = allow` lets a project certificate create proxy
-  devices. Keep it. samba, forgejo SSH, ntfy, and ingress need proxy devices,
-  and workload networking stays in the instance config. `workloads/config.nix`
+  devices. Keep it. samba, forgejo SSH, and ingress need proxy devices,
+  and workload networking stays in the instance config. `workloads/validate.nix`
   enforces TCP/UDP `listen` and `connect` endpoints, comma-separated single
   listen ports declared in the workload's `ports` with a matching protocol,
   rejection of `bind=instance` and `unix:`, and loopback-scoped `ports`
@@ -601,41 +610,42 @@ These limit accidental blast radius. The certificate is trusted.
 ## CI contract
 
 `.forgejo/workflows/deploy.yml` is the single main-branch chain. Every push
-to `main`, including docs-only merges, runs apply, then publish, then the
-`default` and `critical` upgrade tiers in order; `workflow_dispatch` from
-`main` runs the same chain, and a dispatch from a non-main ref runs no jobs.
-PR runs only plan. There is no `workflow_dispatch.action` input.
+to `main`, including docs-only merges, runs apply, then publish, then one
+`upgrade` job that loops the `default` and `critical` tiers in order;
+`workflow_dispatch` from `main` runs the same chain, and a dispatch from a
+non-main ref runs no jobs. PR runs only plan. There is no
+`workflow_dispatch.action` input.
 
 | Stage | Runs | Credentials | Failure |
 | --- | --- | --- | --- |
 | `validate` | every PR | none | Blocks |
-| `plan` | PR labelled `tofu-plan` | project certificate, state read, state key; no sops key | Report |
-| `apply` | every main merge | project certificate, state, state key | Stack stops; chain stops |
-| `publish` | after apply on main | Niks3 write token | No pin rotation; no activation |
-| `upgrade default` | after publish on main | project certificate; runner also holds other credentials | Tier stops; no automatic rollback |
-| `upgrade critical` | after default on main | project certificate; runner also holds other credentials | Tier stops; no automatic rollback |
+| `plan` | PR labelled `tofu-plan` | AWS state keys, `TF_ENCRYPTION`, Incus client certificate/key and remote config; no sops key | Report |
+| `apply` | every main merge | AWS state keys, `TF_ENCRYPTION`, Incus client certificate/key and remote config | Stack stops; chain stops |
+| `publish` | after apply on main | Niks3 write token only | No pin rotation; no activation |
+| `upgrade` | after publish on main | Incus certificate/key, pinned server certificates, remote config only | Tier stops; no automatic rollback |
 
 `validate` runs lint, shell tests, `tofu validate`, `nix eval`, and
 `nix flake check --no-build`, then builds the explicit check derivations
 (including the base images). It does not build workload closures. A closure
 build failure lands on main after merge. That is accepted.
 
-Upgrade jobs do not export or use AWS, S3, encryption, or Niks3 credentials.
-They run on the same trusted runner service whose shared credentials directory
-still holds those credentials, so this is not per-job credential isolation.
-They run `upgrade-tier` over `upgradeTiers.default` then
-`upgradeTiers.critical`, which exclude `hold = true` workloads. They do not
-update `wl-<name>-live` or `wl-<name>-previous`; `cache-pins switched` remains
-a separate operation. A failed probe stops its tier, and the operator reverts
-or fixes forward in git for the next main run.
+`upgrade` runs on the `upgrade` runner, which holds only Incus access: the
+client certificate and key, pinned server certificates, and remote
+configuration, with no AWS, S3, encryption, or Niks3 credential. It runs
+`upgrade-tier` over `upgradeTiers` in `platform.tiers` order, excluding
+`tier = "hold"` workloads, and does not touch cache pins. A failed probe stops
+the tier, and the operator reverts or fixes forward in git for the next main
+run.
 
 Default PR jobs are credentialless. The opt-in plan job runs PR code with the
-project certificate and state key. It can mutate `lab-default`, `lab-gpu`, and
-`lab-ai`. Repository access is the trust boundary. Use `-refresh=false`. The
-provider still configures a remote, so the certificate is required.
+`tofu` runner credentials: AWS state keys, `TF_ENCRYPTION`, project
+certificate, and Incus client certificate/key. It can mutate `lab-default`,
+`lab-gpu`, and `lab-ai`. Repository access is the trust boundary. Use
+`-refresh=false`. The provider still configures a remote, so the certificate is
+required.
 
-CI never holds a sops key. Per-stack runner units are not required. Split
-runners when a second operator or untrusted contributor appears.
+CI never holds a sops key. Runners are split by credential class; split them
+further per stack only when a second operator or untrusted contributor appears.
 
 ## Conformance checks
 
@@ -668,7 +678,8 @@ date. Declare exemptions in the workload module, with a reason and
 | `samba` | E6 | SMB uses ports 137-139 and 445; the NetBIOS ports are not HTTP | never, unless SMB is dropped |
 | `forgejo` | E6 | Git SSH on 2222 is not HTTP. Caddy's layer4 plugin could front one TCP port, but that makes ingress a dependency for git SSH; not adopted | never, unless git SSH moves behind an ingress that owns the port |
 | `syncthing` | E6 | Sync uses TCP/UDP 22000, not HTTP; the GUI/API stays on the bridge | never, unless Syncthing is dropped |
-| `caddy` | E6 | Owns 80 and 443 by definition | never |
+| `caddy` | E6 | Owns TCP 80 and 443 by definition | never |
+| `openchamber` | E6 | Exposed manually with `tailscale serve` on `starship`; `starship` has no ingress workload | `starship` gets an ingress workload |
 
 `/mnt/storage` is a platform-level E2 exception, not a per-workload exemption.
 `scadrial` services and host platform resources are out of scope. Nested
@@ -701,39 +712,42 @@ The tree does not match the target yet.
 - Preseed merges project config and never revokes a key. A restriction removed
   from `hosts/nixos/*/incus.nix` stays live until someone unsets it or deletes
   the project.
-- The single `forgejo-runner-tofu` service holds every credential. It is trusted
-  while one operator has repository access. Split it when that changes.
+- The three new `validate`, `publish`, and `upgrade` runner registrations,
+  tokens, and UUIDs are operator prerequisites; `tofu` keeps its existing UUID
+  with label `tofu:host`. See [`../ci-runners.md`](../ci-runners.md).
 
 ### Artifacts and activation
 
 - Apply builds generic base artifacts from the flake and no workload closure;
-  it still builds the static `sops` tools binary. Publish is implemented: it
-  builds workload closures, uploads cache misses to the signed cache, and
-  rotates the pins. `incusConfigurations` now exists for the eval gate. Do not
-  merge a `flake.lock` PR until the closure path can activate.
+  it still builds the static `sops` tools binary. Publish builds workload
+  closures, uploads cache misses to the signed cache, and rotates the numbered
+  pins. `incusConfigurations` contains only closure workloads.
 - The uniform `healthcheck` scaffold exists (`system.healthcheck.command`
   installs `sw/bin/healthcheck` at the fixed path), and `upgrade` implements
   forward-only activation: cache-only copy, profile set,
   `switch-to-configuration switch`, `/run/current-system` verification, and
   host polling of the healthcheck. An already-live guest skips copy, profile
   set, and switch but still runs the healthcheck. Each NixOS workload declares
-  a local single-shot healthcheck. CI runs `upgrade-tier` for the `default`
-  then `critical` tiers from `upgradeTiers`; held workloads are excluded.
-  There is no automatic rollback: a failed probe stops the tier, and recovery
-  is an operator revert in git or fix-forward. `upgrade` does not update
-  `wl-<name>-live` or `wl-<name>-previous`; `cache-pins switched` remains a
-  separate operation. See [`../upgrade.md`](../upgrade.md).
-- The cache is configured with Niks3, signing, pins, and GC. Host and guest
-  pull, zstd storage, signatures, and unsigned rejection are verified. The
-  running guests still predate the cache client config and were tested with
-  explicit trust options; new closures carry it. Retention and the space check
+  a local single-shot healthcheck. CI runs one `upgrade` job that loops
+  `upgrade-tier` over `upgradeTiers` in `platform.tiers` order;
+  `tier = "hold"` workloads are excluded. There is no automatic rollback: a
+  failed probe stops the tier, and recovery is an operator revert in git or
+  fix-forward. `upgrade` does not touch cache pins. See
+  [`../upgrade.md`](../upgrade.md).
+- The cache is configured with Niks3, signing, numbered pins, and GC. Host and
+  guest pull, zstd storage, signatures, and unsigned rejection are verified.
+  The running guests still predate the cache client config and were tested with
+  explicit trust options; new closures carry it. Retention and the space alert
   are in `docs/cache.md`.
-- OCI images are tag- and digest-pinned. `byparr`, `silverbullet`,
-  `decluttarr`, `homepage`, `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy`
-  are the OCI workloads and stay hand-written Terranix.
+- OCI workloads use the typed `workloads.<name>` contract with
+  `runtime = "oci"`. `byparr`, `silverbullet`, `decluttarr`, `homepage`,
+  `immich-kiosk`, `bindery`, `pinchflat`, and `ntfy` are the OCI workloads.
+  Images are tag- or digest-pinned; `pinchflat` is digest-only.
 - `incus rebuild` accepts an OCI digest source directly (tested on `tiny1`);
   digest bumps use tofu replacement by design.
-- `ai`, `openchamber`, and `ntfy` publish host ports. `starship` has no ingress.
+- `ai` publishes TCP 11434 on `tailscale0`; `openchamber` has a loopback-only
+  8888 port exposed by manual `tailscale serve`; `ntfy` has no host port.
+  `starship` has no ingress workload.
 - `forgejo` still runs on `tiny1`. Moving it to `scadrial` is the target.
 
 ### Identity and secrets
@@ -811,9 +825,10 @@ These are acceptance tests for the closure path.
 
 ## Related
 
+- [Current workloads](../workloads.md)
 - [Network](../network.md)
 - [Recovery](../recovery.md)
 - [Decisions](../decisions.md)
 - [Base images](../base-images.md)
 - [Activation models](activation-models.md)
-- [Workloads](../../workloads/README.md)
+- [Workload contract](../../workloads/README.md)

@@ -31,7 +31,8 @@ static (`base-<kind>-<remote>-<project>`).
 Adding a project to the list adds its own base image and alias. The project
 must also already be preseeded on that remote in the host preseed
 (`hosts/nixos/tiny1/services/incus.nix` or `hosts/nixos/starship/incus.nix`);
-a target here does not create the project. Removing a target removes that
+a target here does not create the project. Deploy the host manually after
+preseed changes; CI applies workloads only. Removing a target removes that
 project's base image resource and alias.
 
 A generated NixOS instance (`workloads.<name>` with `runtime =
@@ -42,8 +43,8 @@ Keyed by `<remote>/<project>/<kind>`, the map returns the `incus_image` resource
 address, so the dependency is explicit.
 
 The instance's remote, project, and kind must appear as a target in
-`platform.baseTargets` (`platform.nix`). `workloads/config.nix` asserts this and
-rejects a generated instance whose target is missing.
+`platform.baseTargets` (`platform.nix`). `workloads/validate.nix` rejects a
+generated instance whose target is missing.
 
 ## Lifecycle and promotion
 

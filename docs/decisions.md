@@ -11,7 +11,8 @@ reason. Put details in the linked doc.
 - **2026-10:** Split workloads into the restricted Incus projects `lab-default`
   and `lab-gpu` by domain. The certificate is scoped to limit accidents.
 - **2026-10:** CI applies on merge to `main` with a project-scoped certificate.
-  Do not apply manually.
+  Do not apply workloads manually. Qualified 2026-12-24: host NixOS deploys
+  remain manual.
 - **2026-10:** Address workloads as `<name>.incus` over DHCP. Avoid static
   addresses.
 - **2026-11:** Identity comes from config, not from persisted runtime state.
@@ -49,7 +50,9 @@ reason. Put details in the linked doc.
 - **2026-11:** Use one tofu root, one state key, and one restricted certificate
   trusted on both hosts. Split only for a second operator or untrusted CI.
 - **2026-11:** Activation is CD. A merge publishes and `upgrade` activates, with
-  `hold` per workload. A `flake.lock` merge is the rollout gate.
+  `hold` per workload. A `flake.lock` merge is the rollout gate. Qualified
+  2026-12-24: hold is `tier = "hold"` on the workload contract; host deploys
+  remain manual.
 - **2026-11:** State trust by adversary. Per-workload keys defend against
   application compromise. Host root and CI are trusted. The guarantee is no
   plaintext at rest.
@@ -87,9 +90,10 @@ reason. Put details in the linked doc.
 - **2026-12:** Workload closures use Niks3 on `tiny1`, backed by a private
   SeaweedFS bucket. Niks3 signs server-side, stores zstd NARs, and runs
   reference-aware GC from pins. CI gets a write token, not the signing key.
-  Guests read through the proxy. Retention is three published closures per
-  workload plus live, previous, and base pins. The root filesystem reserves 20G
-  and starts at N = 3. See `docs/cache.md`.
+  Guests read through the proxy. Superseded 2026-12-24: only numbered workload
+  pins remain; base images are not in Niks3; the earlier three-closure plus
+  live/previous/base retention and 20G space budget are removed. See
+  `docs/cache.md`.
 - **2026-12:** PR validate runs lint, shell tests, `tofu validate`, `nix eval`,
   `nix flake check --no-build`, and explicit check builds. It is
   credentialless, and its paths allowlist drifted from the evaluation graph
@@ -124,7 +128,9 @@ reason. Put details in the linked doc.
   Local uid and gid are not preserved. Samba forces the workload's `syncthing`
   user so both writers share one host id.
 - **2026-12:** OCI workloads are plain Terranix `resource.incus_instance`
-  blocks. The NixOS workload option stays NixOS-only.
+  blocks. The NixOS workload option stays NixOS-only. Superseded 2026-12-24:
+  OCI workloads use the typed `workloads.<name>` contract with
+  `runtime = "oci"`.
 - **2026-12:** Pin every account that owns data outside the root to the uid it
   already has. A shifted volume stores raw container ids on disk, so guest root
   is host uid `0` and an app uid is its numeric id. A config change replaces the
@@ -181,6 +187,8 @@ reason. Put details in the linked doc.
   probe stops its tier, and recovery is an operator revert in git or
   fix-forward picked up by the next main-branch run. Schema compatibility
   cannot be inferred automatically, and git revert is the recovery path.
+  Superseded 2026-12-24: the contract uses `tier = "critical"` and
+  `tier = "hold"`, and one CI `upgrade` job loops the tiers.
 - **2026-12:** CI runners are split by credential class on `starship`:
   `validate`, `tofu`, `publish`, and `upgrade`. Validate and lint hold no
   deployment credential, publish holds only the Niks3 write token, upgrade holds
@@ -189,3 +197,74 @@ reason. Put details in the linked doc.
   its runner label; `renovate` and `flake-checker` stay on `ubuntu-latest`. One
   `upgrade` job loops `platform.tiers` through `upgradeTierOrder` instead of one
   job per tier. See `docs/ci-runners.md`.
+- **2026-12-24:** Rename the Incus OpenTofu root from `infra/` to `workloads/`.
+  The backend state key stays `infra/terraform.tfstate`, and resource addresses
+  and volume names do not change. Reserve `cloud/` as a future separate
+  manual-only OpenTofu root; it is not created and is not wired into the
+  `workloads/` app or CI. See `docs/workloads.md`.
+- **2026-12-24:** Expose one flake app per OpenTofu root taking the command as
+  an argument: `nix run .#workloads -- <command> [args...]`; bare invocation
+  prints usage and exits 2. The lockfile moves to
+  `workloads/.terraform.lock.hcl`. CI plan, apply, drift, and validate use the
+  same app. See `workloads/README.md`.
+- **2026-12-24:** Host NixOS changes, including Incus preseed and runner
+  definitions, are deployed manually with `nh os switch` or `./deploy.sh`.
+  CI applies workloads only and never deploys a host; workload apply must not
+  depend on a new host profile.
+- **2026-12-24:** `cache-pins` manages only numbered workload pins
+  (`wl-<name>-0` through `wl-<name>-N-1`). The live, previous, and base pins and
+  the `cache-pins base`/`switched` commands are removed. Base images are
+  OpenTofu-managed `incus_image` resources, not in Niks3, with no pin or cache
+  space formula. Operators delete old pins with `niks3 pins delete`; see
+  `docs/cache.md`.
+- **2026-12-24:** OCI workloads are apply-time only: no closure, no tier or
+  hold, not in `incusUnits` or `upgradeTiers`, and no `upgrade` or health
+  gating. An image change replaces the instance through apply; volumes survive.
+  See `docs/workloads.md`.
+- **2026-12-24:** OCI secret rotation is manual. The operator re-encrypts
+  committed ciphertext, pushes it to the workload persist volume with the
+  workload uid/gid and mode `0400`, restarts the instance, and verifies the
+  volume copy. There is no rotation script and CI holds no sops key.
+- **2026-12-24:** Keep `ntfy`'s `/persist` mount writable as the OCI
+  secret-volume exception. Remove its host port declaration and proxy device;
+  Caddy routes `ntfy.home.hyshka.com` over the bridge and Grafana posts to
+  `http://ntfy.incus:2586/grafana`.
+- **2026-12-24:** Keep `openchamber` on `starship` as the ingress exception.
+  Its host port is loopback-only and the operator exposes it manually with
+  `tailscale serve --bg --https=10000 http://localhost:8888`; it has no Caddy
+  route and `starship` has no ingress workload.
+- **2026-12-24:** Drop the unused UDP 443 declaration from the `caddy` workload;
+  it declares TCP 80 and 443 only. The `scadrial` host Caddy firewall still
+  allows UDP 443 and stays host-owned.
+- **2026-12-24:** Declare `starship`'s `default` storage pool in host preseed as
+  `dir` at `/var/lib/incus/storage-pools/default`. Live `default` is `btrfs`
+  image-backed, and preseed overwrites existing entities on boot, so migrate or
+  replace the live pool before the manual `starship` deploy and verify it after.
+- **2026-12-24:** A pull request labelled `tofu-plan` runs
+  `nix run .#workloads -- plan -refresh=false` and never publishes or upgrades.
+  Main applies, and drift runs `plan -detailed-exitcode`.
+- **2026-12-24:** NixOS VM workloads disable sshd
+  (`services.openssh.enable = lib.mkForce false`); every NixOS workload closure
+  also disables installer tools and `nixos-rebuild`, enables Nix and switch,
+  sets a healthcheck, and does not open TCP 22. Access is through Incus exec,
+  not SSH.
+- **2026-12-24:** Every workload has one typed `workloads.<name>` contract
+  (`runtime`, `remote`, `project`, `profile`, `ports`, `routes`, `tier`, and
+  runtime-specific `nixos` or `oci`) plus one matching raw instance; volumes
+  declare `name`, `remote`, `project`, and `lifecycle.prevent_destroy = true`.
+  Evaluation rejects declaration, placement, route, dependency, image, and
+  identity drift in `workloads/validate.nix`. The legacy `nixosImages`,
+  `workloadPorts`, and `workloadRoutes` options are removed. OCI images must
+  not use `:latest`; `pinchflat` is digest-only because only a `latest` tag
+  exists, and the provider replaces an OCI instance when the image changes
+  (`RequiresReplace`). Decommission removes the workload module and its volume
+  guards together; see `docs/workloads.md`.
+- **2026-12-24:** The runner credential split is current: four Forgejo runner
+  instances on `starship` (`validate`, `tofu`, `publish`, `upgrade`) hold only
+  their job class's credentials, and workflow `runs-on` labels match runner
+  labels. Operator prerequisites are to register `validate`, `publish`, and
+  `upgrade`, add their tokens to `hosts/nixos/starship/secrets.yaml`, replace
+  the three placeholder UUIDs in `hosts/nixos/starship/forgejo-runner.nix`,
+  deploy `starship` manually, and confirm all four labels online. `tofu` keeps
+  its UUID and changes label from `trusted:host` to `tofu:host`. Operator
+  tokens and UUIDs are not committed; see `docs/ci-runners.md`.

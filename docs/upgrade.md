@@ -113,8 +113,9 @@ main-branch run activates the result. A guest already on the target toplevel
 still has its healthcheck polled and fails the tier if it is unhealthy.
 Failed tiers stop the chain. The job runs on the `upgrade` runner, which holds
 only the Incus client certificate, key, pinned server certificates, and remote
-configuration, so it has no AWS, S3, encryption, or Niks3 credential and does
-not update the live/previous cache pins. See [`ci-runners.md`](ci-runners.md).
+configuration, so it has no AWS, S3, encryption, or Niks3 credential. It does
+not touch cache pins; publish owns numbered pin rotation. See
+[`ci-runners.md`](ci-runners.md).
 
 `upgrade` requires a readable `$INCUS_CONF/config.yml` when `CI` is set, and
 fails before any Incus call when the runner did not provide one. A local run
