@@ -3,7 +3,8 @@
 `nix run .#upgrade -- <name>` activates an existing NixOS workload closure on
 its running instance. It is the only activation verb and is forward-only: a
 failure stops and reports, and never rolls back or changes application data.
-The target model is in [plans/end-state.md](plans/end-state.md).
+The target model is in [plans/end-state.md](plans/end-state.md); the workload
+architecture is in [workloads.md](workloads.md).
 
 ## Command
 
@@ -99,10 +100,11 @@ order.
 
 Tier membership comes from Nix metadata in `upgradeTiers`. The tiers are
 `default` first, then `critical` (`caddy` and `forgejo` today). Setting
-`critical = true` opts a NixOS workload in; undefined means `default`.
-Setting `hold = true` excludes a workload from both CI tier lists; a local
-`nix run .#upgrade -- <name>` ignores `hold`. Name order inside a tier carries
-no dependency promise.
+`tier = "critical"` opts a NixOS workload in; null or `default` means
+`default`. Setting `tier = "hold"` excludes a workload from both CI tier
+lists; a local `nix run .#upgrade -- <name>` ignores `hold`. OCI workloads
+have no tier and never run `upgrade`. Name order inside a tier carries no
+dependency promise.
 
 Each tier loops its workloads through `upgrade` and stops at the first
 failure. There is no automatic rollback: the failed job stops the chain, and

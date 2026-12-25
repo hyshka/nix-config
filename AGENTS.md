@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Flake-based NixOS + standalone home-manager config, plus NixOS services running
-in Incus containers and VMs. Secrets are sops-nix.
+in Incus containers and VMs. Secrets are sops-nix. Canonical workload
+architecture and runbooks: [`docs/workloads.md`](docs/workloads.md).
 
 ## Gates
 
@@ -31,6 +32,7 @@ nh home switch      # standalone home-manager
 
 `deploy.sh` builds locally, copies the closure to `root@<host>`, then runs the
 action (default `switch`) through `nh os`. Extra arguments go to `nh os`.
+Host deploys are manual; CI applies workloads only.
 
 ## Where new things go
 
@@ -38,10 +40,12 @@ action (default `switch`) through `nh os`. Extra arguments go to `nh os`.
 - `hosts/nixos/<host>/` - NixOS host config; `hosts/common/` is shared
 - `home/hyshka/<host>.nix` - home entry, required when `homeManager` is set
 - `modules/{nixos,home-manager}/` - reusable modules; register in `default.nix`
-- `workloads/<name>/` - one Incus workload; `workloads/README.md` has the model
+- `platform.nix` - shared fleet facts for host preseed and workloads
+- `workloads/<name>/` - one Incus workload; `workloads/README.md` is the
+  contract and validation reference, `docs/workloads.md` is the overview
 - `scripts/` - shell wrapped by a flake app; `overlays/`, `pkgs/` - packages
-- `docs/` - network, recovery, decisions, plans; a new fact goes here, never
-  into a second copy of an existing one
+- `docs/` - network, recovery, decisions, plans, workload docs; a new fact goes
+  here, never into a second copy of an existing one
 - `hosts/nixos/tiny1/services/grafana/` - Prometheus jobs
   (`prometheus.nix`), alert rules, and dashboards
 
@@ -58,8 +62,11 @@ reasons in `docs/decisions.md`.
 
 ## Workloads
 
-`workloads/config.nix` discovers `workloads/<name>/default.nix` into `nixosImages`.
-Read `workloads/README.md` before adding or changing a workload. Start from
+`workloads/config.nix` discovers `workloads/<name>/default.nix` into the typed
+`workloads.<name>` contract (`workloads/schema.nix`, `workloads/validate.nix`).
+Raw `resource.incus_instance` and `resource.incus_storage_volume` fragments
+remain escape hatches. Read `workloads/README.md` before adding or changing a
+workload, and `docs/workloads.md` for lifecycle and runbooks. Start from
 `docs/plans/end-state.md`, the target where the two differ.
 
 ## Secrets
@@ -76,8 +83,11 @@ Read `workloads/README.md` before adding or changing a workload. Start from
 
 - Rotate recipients: `sops --config ./.sops.yaml updatekeys <file>`
 
-- A VM's age identity is its SSH host key on `/persist` under
-  `sops.age.sshKeyPaths`; bootstrap steps live in `workloads/virtual-machine.nix`.
+- Every NixOS workload, container or VM, uses its own age identity at
+  `/persist/etc/sops/age.key` (`platform.sopsKeyPath`). The shared
+  `modules/nixos/workload-sops.nix` sets `sops.age.keyFile`; workload configs
+  do not repeat it. CI holds no sops key. OCI secret rotation is the manual
+  runbook in `docs/workloads.md`; there is no script or CI key.
 
 ## Hooks
 
@@ -104,4 +114,5 @@ Use the Context7 MCP for upstream library, module, provider, and CLI schema; the
 ## CI
 
 `.forgejo/workflows`: trusted tofu apply and drift run on `main` only; pull
-request jobs carry no credentials. Reasons in `docs/decisions.md`.
+request jobs carry no credentials. Runner classes and credential isolation are
+in `docs/ci-runners.md`; reasons in `docs/decisions.md`.

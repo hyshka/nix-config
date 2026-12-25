@@ -37,8 +37,7 @@ each workload's `resource.incus_instance.<name>.device` list, because a proxy
 opens a host listener. Every proxy `listen` and `connect` endpoint must be
 `tcp:<address>:<port>[,<port>...]` or `udp:<address>:<port>[,<port>...]` with
 comma-separated single ports and no ranges. Each `listen` port and protocol
-must be declared in the workload's `ports` list for a NixOS image or its
-`workloadPorts` list for an OCI workload; entries default to `tcp`.
+must be declared in `workloads.<name>.ports`; entries default to `tcp`.
 `workloads/config.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed or non-TCP/UDP endpoints, and any listen port not
 declared there with the matching protocol. Host-local listeners declare the
@@ -47,11 +46,10 @@ Those lists also generate the host firewall entries. `workloads/config.nix`
 publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
 `tcp:80,443` and terminates `*.home.hyshka.com`, rendering workload routes from
-the flake's `workloadMetadata` output derived from per-workload
-`workloadRoutes`, without evaluating workload closures. The Home Assistant
-route stays inline in Caddy because `haos` is not a tofu workload. Other
-workloads publish their own ports. `samba` also declares UDP 5353 in its
-firewall list.
+the flake's `workloadMetadata` output derived from `workloads.<name>.routes`,
+without evaluating workload closures. The Home Assistant route stays inline in
+Caddy because `haos` is not a tofu workload. Other workloads publish their own
+ports. `samba` also declares UDP 5353 in its firewall list.
 `workloads/samba/host.nix` runs Avahi on `tiny1` so clients discover the host's
 LAN address rather than the container's NATed one. NetBIOS is disabled.
 `syncthing` publishes TCP and UDP 22000 and exposes 8384 on the bridge so

@@ -1,0 +1,251 @@
+# Workloads
+
+This is the canonical overview for Incus workloads in this repository. It
+describes the current tree. The target model, its invariants, and known gaps
+are in [plans/end-state.md](plans/end-state.md). The workload contract and
+validation reference is [../workloads/README.md](../workloads/README.md).
+
+## Lifecycle
+
+Host preseed provides the platform, a workload contract declares one workload,
+apply and publish provision it, then activation follows the runtime:
+
+```text
+host NixOS preseed (manual host deploy)
+  pools, bridges, profiles, restricted projects, allowlists, CI certificate trust
+  platform.nix: cache, state, tiers, sopsKeyPath, hosts, baseTargets,
+  inlineRoutes, ids
+        |
+        v
+workload contract: workloads/<name>/default.nix
+  workloads.<name> fields + optional raw resource fragments
+  schema.nix, validate.nix, config.nix, resources.nix, units.nix, upgrade-tiers.nix
+        |
+        v
+provision / publish
+  apply:   nix run .#workloads -- apply
+           OpenTofu root workloads/: instances, volumes, devices, ingress,
+           base image resources and aliases
+  publish: nix run .#publish
+           NixOS workload closures to the signed Niks3 cache + numbered pins
+        |
+        +-- closure workload (runtime = nixos-container | nixos-vm)
+        |     upgrade: nix run .#upgrade -- <name> or CI upgrade-tier
+        |     copy closure, set profile, switch-to-configuration,
+        |     verify /run/current-system, poll healthcheck
+        |     tiers: platform.tiers (default, critical); hold excluded in CI
+        |
+        +-- OCI workload (runtime = oci)
+              apply-time: image pinned by tag or digest, :latest rejected
+              provider image change replaces the instance (RequiresReplace)
+              no closure, no tier/hold, no upgrade health gating
+              secrets: guest-decrypt from volume, manual rotation only
+```
+
+Host preseed owns platform resources. Workload apply never manages pools,
+bridges, profiles, projects, or restrictions. `platform.nix` is the shared
+source for fleet facts consumed by both host preseed and workloads.
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Host | A NixOS machine listed once in `hosts/registry.nix` (`tiny1`, `starship`, `ashyn`, `scadrial`). Its config owns Incus preseed, including platform resources and restrictions. Hosts are deployed manually. |
+| Remote | An Incus remote name. Host remotes (`tiny1`, `starship`) come from `hosts/registry.nix`; `images`, `oci-docker`, and `oci-github` are public provider remotes. A workload defaults to `tiny1`. |
+| Project | A restricted Incus project declared under `platform.hosts.<host>.projects` and preseeded by that host (`lab-default`, `lab-gpu` on `tiny1`, `lab-ai` on `starship`). A workload defaults to `lab-default`. |
+| Base image | A generic NixOS bootstrap image for `container` or `virtual-machine`, built from `modules/nixos/incus-base/` and imported by OpenTofu for each `platform.baseTargets` entry. It sets the project-scoped alias `nixos/base/<kind>`. It carries no workload, no sops, and no healthcheck. Existing instances keep their old base until an explicit `incus rebuild`. See [base-images.md](base-images.md). |
+| OCI image | An upstream container image from `oci-docker` or `oci-github`, referenced by `oci.image` and pinned by tag or digest. It is not built or published here. The provider replaces the instance when the image changes. |
+| Closure | The NixOS system toplevel built from `nixos.configuration` (`incusConfigurations.<name>.config.system.build.toplevel`). It is content-addressed, published to the signed cache, and activated by `upgrade`. `/nix` is not durable. |
+| Instance | An Incus container or VM named `<name>`, managed by OpenTofu. A closure instance points at `nixos/base/<kind>` and ignores `image` after create; an OCI instance carries its pinned image. |
+| Volume | An OpenTofu-managed custom `incus_storage_volume` with explicit `remote`, `project`, `name`, and `lifecycle.prevent_destroy = true`. It is durable state and survives rebuilds and instance replacement. Host binds under `/mnt/storage/...` remain host binds. |
+| Secret ciphertext | A sops-encrypted payload. For NixOS workloads it lives in git under `workloads/<name>/secrets/` and enters the closure as ciphertext. For OCI workloads it is written to the workload's `/persist` volume by the operator. Plaintext never enters git, state, plans, closures, or instance config. |
+| Age identity | The workload's age private key at `/persist/etc/sops/age.key` on its own volume. It is generated outside CI and decrypted in the guest. The matching public recipient is in `.sops.yaml`; CI holds no sops key. |
+| Tier | A CI activation group. `platform.tiers` is ordered `default`, then `critical`. A NixOS workload with `tier = "critical"` activates in `critical`; null or `default` activates in `default`. OCI workloads have no tier. |
+| Hold | `tier = "hold"` excludes a NixOS workload from every CI tier. A local `nix run .#upgrade -- <name>` still activates it. |
+
+## Ownership and lifetime
+
+| Thing | Owner | Lifetime | How it changes |
+| --- | --- | --- | --- |
+| Host bootstrap and platform resources | NixOS host config and host preseed (`hosts/nixos/<host>/incus.nix`, `hosts/nixos/tiny1/incus-ids.nix`, common modules) | Host generation | Manual host deploy (`nh os switch` or `./deploy.sh`). Preseed re-applies on every boot; removed entries are retained until removed out of band. |
+| Shared fleet facts | `platform.nix` | With the repo revision | Normal code change and evaluation. Consumed by host preseed and workload config. |
+| Workload declaration | `workloads/<name>/default.nix` and its `configuration.nix` / secrets | Repository revision | Git change, then `lint`, `eval`, and `validate`. |
+| OpenTofu state | `workloads/` root; S3 backend on `tiny1` SeaweedFS, bucket `nix-config-tofu`, key `infra/terraform.tfstate` | Long-lived | CI `tofu` runner with state keys, `TF_ENCRYPTION`, and project-scoped Incus certificate. |
+| Base images and aliases | OpenTofu from the flake's `incusBaseImages` and `platform.baseTargets` | Replaceable, rare | Apply replaces the `incus_image` and alias; running instances keep the old base until manually rebuilt. |
+| Workload foundation (instances, volumes, devices, ingress) | OpenTofu `workloads/` root | Long-lived; volumes guarded | Apply on `main`; `plan` shows any drift before merge. |
+| Workload closure | CI `publish` to Niks3 on `tiny1` | Per revision; numbered pins and GC | Publish builds cache misses, uploads them, and rotates pins. Tofu declares no workload closure. |
+| Activation and running system | `upgrade` and `upgrade-tier` | Per change | Copy closure, set profile, switch, verify toplevel, poll healthcheck. Forward-only; no automatic rollback. |
+| Workload data | Custom volumes and declared host binds | Durable | Survives root rebuild and OCI replacement. Restic covers the declared volumes; see [recovery.md](recovery.md). |
+| Secrets and age identity | Workload's own volume; ciphertext in git or on the OCI volume | Long-lived identity, rotated payloads | NixOS: re-encrypt, publish, upgrade. OCI: operator pushes ciphertext and restarts; see the runbook below. |
+| OCI image | Upstream registry, pinned in `workloads/<name>/default.nix` | Upstream tag or digest | Digest bump replaces the instance through apply; volumes survive. |
+| Future `cloud/` root | Separate manual-only OpenTofu root | Not created yet | Not wired into `workloads/` or CI. |
+
+## Required invariants
+
+These are enforced today by evaluation, validation, and CI. The target
+invariants E1-E10 and their exemptions are in
+[plans/end-state.md](plans/end-state.md).
+
+- **Single sources.** Hosts are listed once in `hosts/registry.nix`. Fleet
+  facts live in `platform.nix`. Host preseed owns platform resources and
+  security-sensitive restrictions; workload config and OpenTofu never own
+  them.
+- **Typed declaration.** Every workload has one `workloads.<name>` entry and
+  exactly one `resource.incus_instance.<name>`. The instance key, `name`,
+  `remote`, `project`, and `profile` match the contract and
+  `platform.hosts`. Closure runtimes set `nixos.configuration` and not `oci`;
+  OCI runtimes set `oci.image` and not `nixos`.
+- **Volumes.** Every `incus_storage_volume` sets `name`, explicit `remote`,
+  explicit `project`, and `lifecycle.prevent_destroy = true`. It must be
+  attached to an instance; its placement must exist in `platform.hosts` and
+  match every attaching instance. Removing the last consumer requires removing
+  the volume in the same change.
+- **Images.** Closure instances target a `platform.baseTargets` entry, use
+  the alias `nixos/base/<kind>`, and list `"image"` in
+  `lifecycle.ignore_changes`. OCI instances must not ignore `image`, must not
+  use `:latest`, and must not set a tier or appear in `upgradeTiers`.
+- **Identity.** `raw.idmap` entries must parse, map no host or container id
+  `0`, stay inside the host's `restricted.idmap.uid`/`gid` allowlist and
+  root `subUidRanges`/`subGidRanges`, and match the workload's pinned
+  mappings. `oci.uid`/`oci.gid` and volume `initial.uid`/`initial.gid` must be
+  allowed non-zero values for the workload. Numeric ids are preserved.
+- **Ingress and devices.** Proxy endpoints are TCP or UDP with single ports,
+  `bind` is host, `unix:` is rejected, and each listen port is declared in
+  `workloads.<name>.ports` with the matching protocol. Routes are unique per
+  remote and label; a route or inline route cannot point at a missing
+  instance. `lab-ai` char devices must be `/dev/kfd`. `oci-tools-sops` mounts
+  are read-only and only in `tiny1`/`lab-default`.
+- **NixOS workload assertions.** Each workload closure disables sshd, enables
+  Nix and switch, disables installer tools and `nixos-rebuild`, sets a
+  healthcheck command, does not open TCP 22, and uses
+  `platform.sopsKeyPath` for `sops.age.keyFile` through the shared
+  `modules/nixos/workload-sops.nix`.
+- **Dependencies and routes.** `depends_on` entries must name a declared
+  `incus_instance`, `incus_storage_volume`, or `incus_image`. Inline Caddy
+  routes live in `platform.inlineRoutes`; workload routes come from
+  `workloads.<name>.routes`.
+- **Secrets.** No sops payload plaintext enters git, state, plans, closures,
+  or instance config. CI holds no sops key and never decrypts. OCI ciphertext
+  rotation is manual.
+- **Activation.** `upgrade` is the only activation verb for NixOS workloads.
+  It is forward-only, stops its tier on a failed healthcheck, and never rolls
+  back. Host deploys remain manual; CI applies workloads only.
+
+## Tasks, files, commands, and checks
+
+| Task | Files | Command | Check |
+| --- | --- | --- | --- |
+| Add or change a NixOS workload | `workloads/<name>/default.nix`, `configuration.nix`, `secrets/`, `.sops.yaml` | `nix run .#lint`; `nix run .#eval`; `nix run .#workloads -- validate`; `nix run .#workloads -- plan` | Evaluation and validation pass; plan has no unexpected change. CI main runs apply, publish, then upgrade tiers and polls the healthcheck. |
+| Rotate a NixOS secret | `workloads/<name>/secrets/*` | Re-encrypt with sops; merge to `main` (CI runs publish then upgrade) or run `nix run .#publish` then `nix run .#upgrade -- <name>` | Tofu plan stays empty; the new closure's healthcheck passes. |
+| Add or bump an OCI workload/image | `workloads/<name>/default.nix`, raw instance and volume blocks | `nix run .#workloads -- plan`; merge to `main` | Plan shows the intended instance replacement; volumes survive; no tier or upgrade job handles it. |
+| Rotate an OCI secret | `workloads/<name>/secrets/*` and the workload `/persist` volume | Follow the manual OCI runbook below | `stat` shows the workload uid/gid and mode `0400`; the app restarts and decrypts. |
+| Change host or platform config | `hosts/nixos/<host>/`, `platform.nix`, `hosts/nixos/tiny1/incus-ids.nix` | Manual host deploy: `nh os switch` or `./deploy.sh switch <host>`; `nix run .#eval` | Manual post-deploy check; CI never deploys hosts. |
+| Decommission a workload | Remove `workloads/<name>/`, route/port references, and the last-consumer shared volume module | `nix run .#eval`; `nix run .#workloads -- plan`; `nix run .#workloads -- apply` | Evaluation rejects orphaned volumes or routes; apply removes the instance and its volumes together. Do not remove guards separately. |
+| Reset a NixOS workload | None | `incus rebuild --project <project> <remote>:nixos/base/<kind> <remote>:<name>` then `nix run .#upgrade -- <name>` | `/run/current-system` equals the target toplevel; healthcheck passes; volumes stay attached. |
+| Check live drift | None | `nix run .#workloads -- plan -detailed-exitcode` | Exit 0 when empty; exit 2 fails the drift job. |
+| Change CI runners | `hosts/nixos/starship/forgejo-runner.nix`, starship secrets, [ci-runners.md](ci-runners.md) | Manual `starship` deploy | Four runners online with labels `validate:host`, `tofu:host`, `publish:host`, `upgrade:host`; PR validate is credentialless. |
+
+## Operator prerequisites
+
+- **Starship storage pool.** Starship's live `default` pool is `btrfs` and
+  image-backed, while its preseed declares a `dir` pool. Preseed overwrites
+  existing entities on every boot, so migrate or replace the existing
+  `default` pool before deploying starship with this preseed entry, and verify
+  the pool on deploy.
+- **CI runner registration.** `validate:host`, `publish:host`, and
+  `upgrade:host` are new runner registrations; `tofu:host` keeps its existing
+  UUID. Register the three new runners in Forgejo, add
+  `forgejo-validate-runner-token`, `forgejo-publish-runner-token`, and
+  `forgejo-upgrade-runner-token` to `hosts/nixos/starship/secrets.yaml`,
+  replace the placeholder UUIDs in
+  `hosts/nixos/starship/forgejo-runner.nix`, deploy `starship` manually, and
+  confirm all four runners are online. Exact steps and placeholders are in
+  [ci-runners.md](ci-runners.md). Until the tokens exist, `sops-install-secrets`
+  fails on `starship`.
+- **Pinchflat is digest-only and replaces on change.** Pinchflat uses
+  `oci-github:kieraneglin/pinchflat@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202`
+  because only the `latest` tag referenced it, and `:latest` is rejected.
+  The provider's `image` attribute requires replacement, so changing the
+  digest destroys and recreates the instance; declared volumes survive.
+- **Live plan check.** Before applying the renamed root or contract changes,
+  run `nix run .#workloads -- plan` with live credentials and state. Resource
+  addresses and volume names are preserved and the backend state key remains
+  `infra/terraform.tfstate`, so the plan must be empty before apply. Apply
+  builds generic base artifacts but no workload closure.
+
+## Manual OCI secret rotation
+
+OCI workloads have no sops agent and no closure rebuild for secrets. CI holds
+no sops key and there is no rotation script. The operator uses their age key
+and Incus access:
+
+1. Update the source ciphertext for the workload's age recipient in
+   `workloads/<name>/secrets/<file>.yaml`. The `.sops.yaml` rule encrypts for
+   the workload recipient and the operator:
+
+   ```bash
+   sops --config ./.sops.yaml workloads/<name>/secrets/<file>.yaml
+   ```
+
+   Or encrypt a new plaintext file into the source path:
+
+   ```bash
+   sops --config ./.sops.yaml -e plaintext.txt \
+     > workloads/<name>/secrets/<file>.yaml
+   ```
+
+2. Push the ciphertext to the workload's `/persist` volume at the guest path
+   the entrypoint reads, using the workload's process uid/gid and mode `0400`.
+   Use `oci.uid`/`oci.gid` from the workload; unset values are root `0:0`.
+   Current non-root examples are `bindery` `999:13000`, `pinchflat`
+   `998:13000`, and `immich-kiosk` `65532:65532`:
+
+   ```bash
+   incus file push --project <project> \
+     --uid <oci.uid> --gid <oci.gid> --mode 0400 \
+     workloads/<name>/secrets/<file>.yaml \
+     <remote>:<name>/persist/etc/sops/<file>.yaml
+   ```
+
+3. Restart the instance. OCI activation is apply-time; do not run `upgrade`:
+
+   ```bash
+   incus restart --project <project> <remote>:<name>
+   ```
+
+4. Verify ownership, mode, and the app:
+
+   ```bash
+   incus exec --project <project> <remote>:<name> -- \
+     stat -c '%u:%g %a' /persist/etc/sops/<file>.yaml
+   ```
+
+   Expect `<uid> <gid> 400`, then check the workload route or app log that
+   the decryptor started the service. If it fails, confirm the workload's age
+   key is present at `/persist/etc/sops/age.key` with the same identity and
+   `0400`. Commit only the re-encrypted ciphertext; never commit the private
+   key or add a CI key.
+
+## Host deploys and the future cloud root
+
+Host NixOS changes, including Incus preseed changes, are deployed manually.
+`nh os switch` rebuilds and switches the current host; `./deploy.sh switch
+<host>` builds locally, copies the closure to `root@<host>`, and runs the
+action through `nh os` (`build` and `boot` are also available). CI applies
+workloads only and never deploys a host. A workload apply must not depend on a
+new host profile.
+
+`cloud/` is a future separate OpenTofu root for cloud resources. It is not
+created by this plan and is not wired into the `workloads/` app or CI; when
+added, it is applied manually and kept separate from the workload root.
+
+## Current versus target
+
+This document and [../workloads/README.md](../workloads/README.md) describe
+the current tree. [plans/end-state.md](plans/end-state.md) defines the target
+model, current gaps, and exemptions; read it before changing the workload
+model or adding a workload. Settled choices are recorded in
+[decisions.md](decisions.md). Activation and healthcheck details are in
+[upgrade.md](upgrade.md); base images in [base-images.md](base-images.md);
+cache and pin behavior in [cache.md](cache.md); CI credentials in
+[ci-runners.md](ci-runners.md).

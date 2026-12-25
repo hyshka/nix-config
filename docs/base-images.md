@@ -33,8 +33,9 @@ must also already be preseeded on that remote in
 `hosts/nixos/<host>/incus.nix`; a target here does not create the project.
 Removing a target removes that project's base image resource and alias.
 
-A generated NixOS instance (`nixosImages` entry in `workloads/config.nix`)
-references the matching alias `nixos/base/<kind>` and depends on the base
+A generated NixOS instance (`workloads.<name>` with `runtime =
+"nixos-container"` or `"nixos-vm"`) references the matching alias
+`nixos/base/<kind>` and depends on the base
 `incus_image` resource through the exported `incusBaseImageResources` map.
 Keyed by `<remote>/<project>/<kind>`, the map returns the `incus_image` resource
 address, so the dependency is explicit.
