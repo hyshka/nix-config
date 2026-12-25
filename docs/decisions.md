@@ -234,8 +234,8 @@ reason. Put details in the linked doc.
   `tailscale serve --bg --https=10000 http://localhost:8888`; it has no Caddy
   route and `starship` has no ingress workload.
 - **2026-12-24:** Drop the unused UDP 443 declaration from the `caddy` workload;
-  it declares TCP 80 and 443 only. The `scadrial` host Caddy firewall still
-  allows UDP 443 and stays host-owned.
+  it declares TCP 80 and 443 plus the loopback-only admin port 2019. The
+  `scadrial` host Caddy firewall still allows UDP 443 and stays host-owned.
 - **2026-12-24:** Declare `starship`'s `default` storage pool in host preseed as
   `dir` at `/var/lib/incus/storage-pools/default`. Live `default` is `btrfs`
   image-backed, and preseed overwrites existing entities on boot, so migrate or

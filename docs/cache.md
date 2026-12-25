@@ -86,7 +86,10 @@ anything it references. Only numbered workload pins exist:
 | --- | --- |
 | `wl-<name>-0` through `wl-<name>-2` | Newest published closures for the workload, newest first |
 
-Run pin changes with the server URL and token file in the environment:
+On `starship`, the `publish` runner credential is
+`/run/credentials/forgejo-runner-publish.service/niks3-api-token`; from another
+host, point `NIKS3_AUTH_TOKEN_FILE` at a local copy of that token. Run pin
+changes with the server URL and token file in the environment:
 
     export NIKS3_SERVER_URL=http://tiny1.tail7dfc7.ts.net:5751
     export NIKS3_AUTH_TOKEN_FILE=/run/credentials/forgejo-runner-publish.service/niks3-api-token
@@ -104,7 +107,8 @@ survive regardless of age.
 
 Earlier revisions created `wl-<name>-live`, `wl-<name>-previous`, and `base-*`
 pins. `cache-pins` no longer creates or updates them, and base images are not
-in Niks3. Delete any remaining old pins once with `niks3 pins delete`:
+in Niks3. Delete any remaining old pins once with `niks3 pins delete`, using
+the same `starship` publish-runner token path or a local token copy:
 
     export NIKS3_SERVER_URL=http://tiny1.tail7dfc7.ts.net:5751
     export NIKS3_AUTH_TOKEN_FILE=/run/credentials/forgejo-runner-publish.service/niks3-api-token

@@ -51,11 +51,12 @@ port with `interfaces = [ "lo" ]` so no external firewall exposure is added.
 Those lists also generate the host firewall entries. `workloads/config.nix`
 publishes them in `_meta`, and
 `hosts/common/infra-ports.nix` applies them on the workload's host. `caddy` owns
-`tcp:80,443` only and terminates `*.home.hyshka.com`, rendering workload routes
-from the flake's `workloadMetadata` output derived from
-`workloads.<name>.routes`, without evaluating workload closures. Its unused UDP
-443 port declaration is removed; the `scadrial` host Caddy still allows UDP 443
-in its own host firewall, which stays host-owned. The Home Assistant route stays
+`tcp:80,443` and terminates `*.home.hyshka.com`, rendering workload routes from
+the flake's `workloadMetadata` output derived from `workloads.<name>.routes`,
+without evaluating workload closures. It declares TCP 80 and 443 plus the
+loopback-only admin port 2019; its unused UDP 443 declaration is removed. The
+`scadrial` host Caddy still allows UDP 443 in its own host firewall, which stays
+host-owned. The Home Assistant route stays
 inline in Caddy because `haos` is not a tofu workload. Other workloads publish
 their own ports. `samba` also declares UDP 5353 in its firewall list.
 `workloads/samba/host.nix` runs Avahi on `tiny1` so clients discover the host's

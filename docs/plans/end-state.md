@@ -238,7 +238,8 @@ outside this invariant.
 
 **E10 (must, only where used). OCI guest-decrypt, no CI decryption.**
 An OCI app that needs secrets gets ciphertext and its own private key on a
-volume, mounted read-only. Prefer a pinned static `sops` binary on a
+volume, mounted read-only except for the settled `ntfy` writable-`/persist`
+exception recorded in Exemptions. Prefer a pinned static `sops` binary on a
 per-project read-only tools volume on each host and `sops exec-file` or
 `sops exec-env`. The tools volume also carries static busybox `sh` for
 shell-less images; mount it where `/bin/sh` resolves, `/usr/bin` when `/bin`
@@ -325,7 +326,8 @@ Generate the key **outside CI**:
    volume API works even when the guest
    mounts `/persist` read-only. A shifted volume stores raw container ids, so
    the volume API takes the same ids; root workloads use `0 0 400`,
-   `immich-kiosk` uses `65532 65532 400`. Verify by pulling the volume file
+   `pinchflat` uses `998 13000 400`, and `immich-kiosk` uses
+   `65532 65532 400`. Verify by pulling the volume file
    back or checking the app rather than relying on guest `stat` (distroless
    images lack it). The operator holds Incus access. CI is not involved.
 4. Commit the age recipient, the re-encrypted sops files, and the key path in
@@ -590,10 +592,11 @@ These limit accidental blast radius. The certificate is trusted.
   devices. Keep it. samba, forgejo SSH, and ingress need proxy devices,
   and workload networking stays in the instance config. `workloads/validate.nix`
   enforces TCP/UDP `listen` and `connect` endpoints, comma-separated single
-  listen ports declared in the workload's `ports` with a matching protocol,
-  rejection of `bind=instance` and `unix:`, and loopback-scoped `ports`
-  entries for host-local listeners. This is a mistake detector, not a
-  boundary. Remove per-app proxies as ingress consolidates.
+  listen ports declared in the workload's `ports` with a matching protocol, and
+  rejection of `bind=instance` and `unix:`. Host-local listeners follow the
+  convention of declaring `interfaces = [ "lo" ]`; validation does not enforce
+  that convention. This is a mistake detector, not a boundary. Remove per-app
+  proxies as ingress consolidates.
 - `restricted.devices.unix-char = allow` on `lab-ai` is required for
   `/dev/kfd`. Incus' physical GPU device passes `/dev/dri`, not `/dev/kfd`. A
   `disk` bind is not an option. A restricted source must be a directory, and
@@ -680,6 +683,7 @@ date. Declare exemptions in the workload module, with a reason and
 | `syncthing` | E6 | Sync uses TCP/UDP 22000, not HTTP; the GUI/API stays on the bridge | never, unless Syncthing is dropped |
 | `caddy` | E6 | Owns TCP 80 and 443 by definition | never |
 | `openchamber` | E6 | Exposed manually with `tailscale serve` on `starship`; `starship` has no ingress workload | `starship` gets an ingress workload |
+| `ntfy` | E10 | `/persist` is mounted writable as a settled exception; no rationale is recorded | not specified |
 
 `/mnt/storage` is a platform-level E2 exception, not a per-workload exemption.
 `scadrial` services and host platform resources are out of scope. Nested
@@ -767,6 +771,8 @@ The tree does not match the target yet.
 - `openchamber` persists a Forgejo token and an SSH private key in plaintext on
   `/persist`. This is application-generated state, outside E9, but it means the
   host holds plaintext at rest. Accept or remove the persistence.
+- `ntfy` mounts `/persist` writable; it is the settled E10 exception recorded
+  in `docs/decisions.md` and the Exemptions table, with no recorded rationale.
 
 ### Recovery and backups
 
