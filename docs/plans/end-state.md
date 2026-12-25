@@ -216,7 +216,8 @@ and [../ci-runners.md](../ci-runners.md).
 Publish builds `incusConfigurations.<name>.config.system.build.toplevel`, copies
 it to the signed cache, and logs the workload name, toplevel, git revision, and
 built or cached status to the job log; it keeps no persistent record. Tofu
-declares no per-workload `incus_image`, no `var.image_files`, and no NixOS
+declares no per-workload `incus_image`, no per-workload image-file map (only
+`var.base_image_files` for the generic base artifacts), and no NixOS
 artifact revision. Apply builds no workload closure and never realizes one; it
 still builds the generic base artifacts from the flake. The generic base image
 is a platform artifact. OpenTofu manages its `incus_image` and stable alias
@@ -659,7 +660,7 @@ needs operator access.
 
 | Where | Access | Checks |
 | --- | --- | --- |
-| Apply time (tofu/Nix) | CI `validate` | Stack composition; no platform resources; stable base alias; no per-workload `incus_image`; no `var.image_files`; one key per workload; volume guards; uid pins; idmap pinned; proxy shape; lab-ai char device; no nesting on OCI secret volumes. |
+| Apply time (tofu/Nix) | CI `validate` | Stack composition; no platform resources; stable base alias; no per-workload `incus_image`; no per-workload image-file map (only `var.base_image_files`); one key per workload; volume guards; uid pins; idmap pinned; proxy shape; lab-ai char device; no nesting on OCI secret volumes. |
 | Live | operator or admin | Per-workload key is not shared; key volume attached only to its workload; idmap is stable and not root-to-root; live `/run/current-system` equals the toplevel derived from the flake; base alias exists; certificate negative test. |
 | Review | humans | E9. See below. |
 

@@ -96,25 +96,33 @@ invariants E1-E10 and their exemptions are in
   `platform.hosts`. Closure runtimes set `nixos.configuration` and not `oci`;
   OCI runtimes set `oci.image` and not `nixos`.
 - **Volumes.** Every `incus_storage_volume` sets `name`, explicit `remote`,
-  explicit `project`, and `lifecycle.prevent_destroy = true`. It must be
-  attached to an instance; its placement must exist in `platform.hosts` and
-  match every attaching instance. Removing the last consumer requires removing
-  the volume in the same change. Volumes created before explicit `remote` was
-  required also keep `lifecycle.ignore_changes = [ "remote" ]`; without it the
-  provider replaces them when the explicit `tiny1` value matches
-  `default_remote`.
+  explicit `project`, explicit `pool`, and `lifecycle.prevent_destroy = true`.
+  It must be attached to an instance; its placement must exist in
+  `platform.hosts` and match every attaching instance. Its `pool` must be
+  accessible to that project in
+  `platform.hosts.<remote>.projects.<project>.pools`; any declared disk-device
+  `pool` is checked the same way, while host binds without `pool` are allowed.
+  Removing the last consumer requires removing the volume in the same change.
+  Pre-existing volumes whose provider state lacks `remote` keep
+  `lifecycle.ignore_changes = [ "remote" ]`; without it the provider replaces
+  them when the explicit `tiny1` value matches `default_remote`. Moving one of
+  those volumes to another remote later needs an explicit state migration, not
+  a config-only change.
 - **Images.** Closure instances target a `platform.baseTargets` entry, use
   the alias `nixos/base/<kind>`, and list `"image"` in
-  `lifecycle.ignore_changes`. OCI instances must not ignore `image`, must not
-  use `:latest`, and must not set a tier or appear in `upgradeTiers`.
+  `lifecycle.ignore_changes`. OCI images must be pinned by tag or digest,
+  must not use `:latest`, and must not set a tier or appear in
+  `upgradeTiers`.
 - **Identity.** `raw.idmap` entries must parse, map no host or container id
   `0`, stay inside the host's `restricted.idmap.uid`/`gid` allowlist and
   root `subUidRanges`/`subGidRanges`, and match the workload's pinned
   mappings. `oci.uid`/`oci.gid` and volume `initial.uid`/`initial.gid` must be
-  allowed non-zero values for the workload. Numeric ids are preserved.
-- **Ingress and devices.** Proxy endpoints are TCP or UDP with single ports,
-  `bind` is host, `unix:` is rejected, and each listen port is declared in
-  `workloads.<name>.ports` with the matching protocol. Routes are unique per
+  allowed non-zero values for the workload. Numeric ids are preserved. A
+  malformed host allowlist fails evaluation instead of disabling the check.
+- **Ingress and devices.** Proxy endpoints are TCP or UDP with comma-separated
+  single ports and no ranges, `bind` is host, `unix:` is rejected, and each
+  listen port is declared in `workloads.<name>.ports` with the matching
+  protocol. Routes are unique per
   remote and label; workload routes cannot point at a missing instance, and
   inline routes are rejected when their upstream host is `<name>.incus` for
   the route's label or a declared workload with no instance (external targets
@@ -122,7 +130,8 @@ invariants E1-E10 and their exemptions are in
   `oci-tools-sops` mounts are read-only and only in `tiny1`/`lab-default`.
 - **NixOS workload assertions.** Each workload closure disables sshd, enables
   Nix and switch, disables installer tools and `nixos-rebuild`, sets a
-  healthcheck command, does not open TCP 22, and uses
+  healthcheck command, does not open TCP 22 directly or through
+  `allowedTCPPortRanges`, and uses
   `platform.sopsKeyPath` for `sops.age.keyFile` through the shared
   `modules/nixos/workload-sops.nix`.
 - **Dependencies and routes.** `depends_on` entries must name a declared

@@ -330,6 +330,29 @@ let
       lib.filterAttrs (_: group: builtins.length group > 1) (lib.groupBy (label: label) labels)
     );
 
+  ociImageReferencePinned =
+    image:
+    if !builtins.isString image then
+      false
+    else
+      let
+        parts = builtins.match "^oci-[^:]+:(.+)$" image;
+      in
+      if parts == null then
+        true
+      else
+        let
+          reference = builtins.head parts;
+          atParts = lib.splitString "@" reference;
+          digest = if builtins.length atParts > 1 then builtins.elemAt atParts 1 else "";
+          hasDigest = digest != "" && lib.hasInfix ":" digest && !(lib.hasSuffix ":" digest);
+          namePart = builtins.head atParts;
+          lastSegment = lib.last (lib.splitString "/" namePart);
+          tagParts = lib.splitString ":" lastSegment;
+          hasTag = builtins.length tagParts > 1 && lib.last tagParts != "";
+        in
+        hasDigest || hasTag;
+
   imageTagViolations =
     {
       instances ? { },
@@ -343,6 +366,9 @@ let
       in
       lib.optional (builtins.isString image && lib.hasInfix ":latest" image)
         "incus_instance.${instanceName} image ${builtins.toJSON image} must not use the :latest tag; pin a version tag or digest only"
+      ++ lib.optional (
+        builtins.isString image && !(ociImageReferencePinned image)
+      ) "incus_instance.${instanceName} image ${builtins.toJSON image} must be pinned by tag or digest"
     ) (builtins.attrNames instances);
 
   imageLifecycleViolations =
@@ -567,7 +593,7 @@ let
     };
   };
 
-  hostIdmapPolicies = {
+  defaultHostIdmapPolicies = {
     tiny1 = {
       allowlists = tiny1IncusIds.idmapAllowlists;
       subUidRanges = map (r: {
@@ -735,7 +761,7 @@ let
         "identity: ${targetLabel} ${fieldLabel} ${toString n} is not an allowed non-zero value for workload ${workloadName} (allowed: ${lib.concatStringsSep "," (map toString allowed)})";
 
   instanceIdentityViolations =
-    instanceName: instance:
+    policies: instanceName: instance:
     if !builtins.isAttrs instance then
       [ ]
     else
@@ -744,12 +770,18 @@ let
         target = "incus_instance.${instanceName}";
         project = if builtins.isString (instance.project or null) then instance.project else "default";
         remote = if builtins.isString (instance.remote or null) then instance.remote else "tiny1";
-        hostPolicy = lib.attrByPath [ remote ] null hostIdmapPolicies;
+        hostPolicy = lib.attrByPath [ remote ] null policies;
         projectAllowlist =
           if hostPolicy != null then lib.attrByPath [ "allowlists" project ] null hostPolicy else null;
+        allowlistValue =
+          field:
+          if builtins.isAttrs projectAllowlist && builtins.hasAttr field projectAllowlist then
+            builtins.getAttr field projectAllowlist
+          else
+            null;
 
-        uidAllow = if projectAllowlist != null then parseIdmapAllowlist projectAllowlist.uid else null;
-        gidAllow = if projectAllowlist != null then parseIdmapAllowlist projectAllowlist.gid else null;
+        uidAllow = if projectAllowlist != null then parseIdmapAllowlist (allowlistValue "uid") else null;
+        gidAllow = if projectAllowlist != null then parseIdmapAllowlist (allowlistValue "gid") else null;
 
         allowedIdmapEntries = lib.concatMap (
           line:
@@ -885,13 +917,55 @@ let
       in
       checkVolumeField "initial.uid" "initialUid" ++ checkVolumeField "initial.gid" "initialGid";
 
+  hostPolicyAllowlistViolations =
+    policies:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        remote: policy:
+        let
+          allowlists =
+            if builtins.isAttrs policy && builtins.isAttrs (policy.allowlists or null) then
+              policy.allowlists
+            else
+              { };
+        in
+        lib.concatLists (
+          lib.mapAttrsToList (
+            project: allowlist:
+            lib.concatMap
+              (
+                field:
+                let
+                  value =
+                    if builtins.isAttrs allowlist && builtins.hasAttr field allowlist then
+                      builtins.getAttr field allowlist
+                    else
+                      null;
+                in
+                lib.optional (parseIdmapAllowlist value == null)
+                  "identity: platform host ${remote} restricted.idmap.${field} allowlist for project ${project} is invalid; expected comma-separated non-negative ids or A-B ranges, got ${builtins.toJSON value}"
+              )
+              [
+                "uid"
+                "gid"
+              ]
+          ) allowlists
+        )
+      ) policies
+    );
+
   identityAllowlistViolations =
     {
       instances ? { },
       storageVolumes ? { },
+      hostPolicies ? null,
       ...
     }:
-    lib.concatLists (lib.mapAttrsToList instanceIdentityViolations instances)
+    let
+      policies = if hostPolicies == null then defaultHostIdmapPolicies else hostPolicies;
+    in
+    hostPolicyAllowlistViolations policies
+    ++ lib.concatLists (lib.mapAttrsToList (instanceIdentityViolations policies) instances)
     ++ lib.concatLists (lib.mapAttrsToList (volumeIdentityViolations instances) storageVolumes);
 
   instanceDeclarationViolations =
@@ -959,6 +1033,90 @@ let
     let
       instanceNames = builtins.attrNames instances;
 
+      allowedPools =
+        remote: project:
+        let
+          host = if builtins.isString remote then hosts.${remote} or null else null;
+          projects =
+            if builtins.isAttrs host && builtins.isAttrs (host.projects or null) then host.projects else { };
+          hostProject =
+            if builtins.isAttrs host && builtins.isString project then projects.${project} or null else null;
+        in
+        if builtins.isAttrs hostProject && builtins.isList (hostProject.pools or null) then
+          hostProject.pools
+        else
+          null;
+
+      poolViolationsFor =
+        target: remote: project: pool:
+        let
+          allowed = allowedPools remote project;
+        in
+        if !builtins.isString pool then
+          [ "${target} pool must be a string, got ${builtins.toJSON pool}" ]
+        else if allowed != null && !(builtins.elem pool allowed) then
+          [
+            "${target} pool ${builtins.toJSON pool} is not accessible to project ${project} on remote ${remote} (allowed: ${lib.concatStringsSep ", " allowed})"
+          ]
+        else
+          [ ];
+
+      hostProjectPoolViolations = lib.concatLists (
+        lib.mapAttrsToList (
+          hostName: host:
+          let
+            hostPools =
+              if builtins.isAttrs host && builtins.isAttrs (host.pools or null) then host.pools else { };
+            projects =
+              if builtins.isAttrs host && builtins.isAttrs (host.projects or null) then host.projects else { };
+          in
+          lib.concatLists (
+            lib.mapAttrsToList (
+              projectName: project:
+              let
+                pools =
+                  if builtins.isAttrs project && builtins.isList (project.pools or null) then project.pools else [ ];
+              in
+              lib.concatMap (
+                pool:
+                lib.optional (!builtins.isString pool || !(builtins.hasAttr pool hostPools))
+                  "platform.hosts.${hostName}.projects.${projectName}.pools references pool ${builtins.toJSON pool}, which platform.hosts.${hostName}.pools does not declare"
+              ) pools
+            ) projects
+          )
+        ) hosts
+      );
+
+      diskPoolViolations = lib.concatMap (
+        instanceName:
+        let
+          instance = instances.${instanceName};
+          placement = instancePlacement instanceName;
+          devices =
+            if builtins.isAttrs instance && builtins.isList (instance.device or null) then
+              instance.device
+            else
+              [ ];
+        in
+        lib.concatMap (
+          device:
+          if
+            builtins.isAttrs device
+            && (device.type or null) == "disk"
+            && builtins.isAttrs (device.properties or null)
+            && builtins.hasAttr "pool" device.properties
+          then
+            let
+              deviceName = if builtins.isString (device.name or null) then device.name else "<unnamed>";
+            in
+            poolViolationsFor ''incus_instance.${instanceName} device "${deviceName}"'' placement.remote
+              placement.project
+              device.properties.pool
+          else
+            [ ]
+        ) devices
+      ) instanceNames;
+
       attachingInstances =
         volumeName:
         builtins.filter (
@@ -987,6 +1145,7 @@ let
           name = if isAttrs then volume.name or null else null;
           remote = if isAttrs then volume.remote or null else null;
           project = if isAttrs then volume.project or null else null;
+          pool = if isAttrs then volume.pool or null else null;
           host = if builtins.isString remote then hosts.${remote} or null else null;
           hostProject =
             if host == null || !builtins.isString project then null else host.projects.${project} or null;
@@ -1009,6 +1168,15 @@ let
           !builtins.isString project
         ) "incus_storage_volume.${key} must set an explicit project, got ${builtins.toJSON project}"
         ++ lib.optional (
+          !builtins.isString pool
+        ) "incus_storage_volume.${key} must set an explicit pool, got ${builtins.toJSON pool}"
+        ++ (
+          if builtins.isString pool then
+            poolViolationsFor "incus_storage_volume.${key}" remote project pool
+          else
+            [ ]
+        )
+        ++ lib.optional (
           builtins.isString remote && host == null
         ) "incus_storage_volume.${key} targets remote ${remote}, which platform.hosts does not declare"
         ++
@@ -1022,7 +1190,9 @@ let
           "incus_storage_volume.${key} is attached to incus_instance.${instanceName} in ${placementText placement.remote placement.project}, but the volume is declared in ${placementText remote project}"
         ) mismatched;
     in
-    lib.concatMap violationsFor (builtins.attrNames storageVolumes);
+    lib.concatMap violationsFor (builtins.attrNames storageVolumes)
+    ++ diskPoolViolations
+    ++ hostProjectPoolViolations;
 
   dependsOnViolations =
     {
@@ -1148,6 +1318,9 @@ let
         ++
           lib.optional (!isClosure && builtins.isString image && lib.hasInfix ":latest" image)
             "workloads.${name} oci.image ${builtins.toJSON image} must not use the :latest tag; pin a version tag or digest only"
+        ++ lib.optional (
+          !isClosure && builtins.isString image && !(ociImageReferencePinned image)
+        ) "workloads.${name} oci.image ${builtins.toJSON image} must be pinned by tag or digest"
       ) workloads
     );
 

@@ -47,8 +47,9 @@ Additional contract rules:
 ## App interface
 
 `nix run .#workloads -- <command>` wraps `scripts/tofu.sh` with the generated
-`config.tf.json`, `var-base-image-files.json`, and root `workloads/`. The
-generated OpenTofu config and state are never committed; the lockfile
+`config.tf.json`, `tofu-vars.json` (the `base_image_files` map passed through
+`TOFU_VAR_FILE`), and root `workloads/`. The generated OpenTofu config, var
+file, and state are never committed; the lockfile
 `workloads/.terraform.lock.hcl` is. Locally the app symlinks `config.tf.json`
 in the root; in CI it creates a temporary directory, symlinks `config.tf.json`
 there, copies the lockfile, and runs init with `-lockfile=readonly`.
@@ -70,8 +71,9 @@ there, copies the lockfile, and runs init with `-lockfile=readonly`.
 The backend is S3 on `tiny1` SeaweedFS: bucket and endpoint come from
 `platform.state`; the state key is `infra/terraform.tfstate`. Credentials come
 from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`; state encryption comes
-from `TF_ENCRYPTION`. Local runs use the operator's Incus configuration;
-CI runners read systemd credentials. See
+from `TF_ENCRYPTION`. `skip_s3_checksum = true` is required because SeaweedFS
+does not support the AWS chunked checksum trailer. Local runs use the
+operator's Incus configuration; CI runners read systemd credentials. See
 [`../docs/ci-runners.md`](../docs/ci-runners.md).
 
 ## Raw resource escape hatches
@@ -90,15 +92,17 @@ the unusual parts in raw resources in the same workload module:
   `oci-tools-sops` volume read-only at `/tools` and set
   `environment.SOPS_AGE_KEY_FILE` to `/persist/etc/sops/age.key`.
 - `resource.incus_storage_volume.<key>` is always explicit. Set `name`,
-  `remote`, `project`, and `lifecycle.prevent_destroy = true`; attach it to a
-  `disk` device on an instance in the same remote/project. A shared volume
-  stays in its own module (for example `workloads/oci-tools/`) and must stay
-  declared until its last consumer is removed. Evaluation rejects an
-  unattached volume, a missing guard, or a placement mismatch. Volumes created
-  before explicit `remote` was required keep
+  `pool`, `remote`, `project`, and `lifecycle.prevent_destroy = true`; attach
+  it to a `disk` device on an instance in the same remote/project. A shared
+  volume stays in its own module (for example `workloads/oci-tools/`) and must
+  stay declared until its last consumer is removed. Evaluation rejects an
+  unattached volume, a missing guard, or a placement mismatch. Pre-existing
+  volumes whose provider state lacks `remote` keep
   `lifecycle.ignore_changes = [ "remote" ]`: the Incus provider sees adding
   `remote = "tiny1"` to a state without it as a replacement even when it
-  matches `default_remote`. Keep both fields on those volumes.
+  matches `default_remote`. Keep both fields on those volumes; moving one to a
+  different remote later needs an explicit state migration, not a config-only
+  change.
 
 ## Platform boundary
 
@@ -159,19 +163,25 @@ list (not `_meta`, which holds derived metadata). The validators cover:
   base target existence, and OCI must not set tier or appear in `upgradeTiers`.
 - **Declarations:** instance key/name/remote/project; every workload has an
   instance; no undeclared instance; volume key/name and explicit
-  remote/project; `depends_on` entries resolve to declared instances, volumes,
-  or base images; profile null/values match generated `profiles`.
+  remote/project/pool; `depends_on` entries resolve to declared instances,
+  volumes, or base images; profile null/values match generated `profiles`.
 - **Volumes:** `lifecycle.prevent_destroy = true`, at least one attaching
   disk device, placement matches every attaching instance, and the target
-  remote/project exists in `platform.hosts`.
-- **Images:** `:latest` rejection, closure instances use
+  remote/project exists in `platform.hosts`. The explicit `pool` must be
+  accessible to that project in
+  `platform.hosts.<remote>.projects.<project>.pools`; any declared disk-device
+  `pool` must be accessible too, while host binds without `pool` are allowed.
+  Every project pool list must name a pool declared under the host's `pools`.
+- **Images:** `:latest` rejection and tag-or-digest pinning for OCI images,
+  closure instances use
   `nixos/base/<kind>` and ignore `image`, non-closure instances do not ignore
   `image`, base image labels are unique, and base targets are valid.
 - **Identity:** `raw.idmap` line syntax, no host/container 0, host allowlist
   and subuid/gid coverage, and per-workload pinned mappings; `oci.uid`/
   `oci.gid` and volume `initial.uid`/`initial.gid` must be allowed non-zero
-  values for the workload(s). Host `restricted.idmap` allowlists and root
-  subuid/gid ranges live in `hosts/nixos/tiny1/incus-ids.nix`; per-workload
+  values for the workload(s). Host `restricted.idmap` allowlist strings and
+  root subuid/gid ranges live in `hosts/nixos/tiny1/incus-ids.nix`; a malformed
+  allowlist fails evaluation instead of disabling the check. Per-workload
   pinned idmap and account-id allowlists live in `workloads/validate.nix`.
 - **Ingress and devices:** proxy endpoint shape, `bind = host`, no `unix:`,
   declared listen ports/protocols, route label uniqueness per remote, missing

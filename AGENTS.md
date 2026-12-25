@@ -113,6 +113,6 @@ Use the Context7 MCP for upstream library, module, provider, and CLI schema; the
 
 ## CI
 
-`.forgejo/workflows`: trusted tofu apply and drift run on `main` only; pull
-request jobs carry no credentials. Runner classes and credential isolation are
-in `docs/ci-runners.md`; reasons in `docs/decisions.md`.
+`.forgejo/workflows`: apply and drift run on the `tofu:host` runner on `main`
+only; pull request jobs carry no credentials. Runner classes and credential
+isolation are in `docs/ci-runners.md`; reasons in `docs/decisions.md`.

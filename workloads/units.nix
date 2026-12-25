@@ -49,7 +49,11 @@ let
               message = "workload ${name} must set system.healthcheck.command";
             }
             {
-              assertion = !(builtins.elem 22 config.networking.firewall.allowedTCPPorts);
+              assertion =
+                !(builtins.elem 22 config.networking.firewall.allowedTCPPorts)
+                && !(builtins.any (
+                  range: range.from <= 22 && 22 <= range.to
+                ) config.networking.firewall.allowedTCPPortRanges);
               message = "workload ${name} must not open TCP port 22";
             }
             {

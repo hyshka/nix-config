@@ -102,7 +102,11 @@ reason. Put details in the linked doc.
   including docs-only merges, runs apply, publish, and both upgrade tiers.
   This keeps apply first for every closure change without cross-workflow
   ordering. The trade-off is that docs-only merges also queue
-  credential-bearing no-op applies, publishes, and upgrades.
+  credential-bearing no-op applies, publishes, and upgrades. Superseded
+  2026-12-24: runners are split by credential class with matching `runs-on`
+  labels, and one `upgrade` job loops the ordered tiers through
+  `upgradeTierOrder` instead of running both tiers as separate jobs; apply,
+  publish, then upgrade still runs on every `main` merge.
 - **2026-12:** Keep `security.nesting` on `media-arr`, `openchamber`, and
   `forgejo`. Each mounts a fresh procfs in a nested pid namespace, which the
   kernel blocks over LXC's masked `/proc` without nesting's clean proc at

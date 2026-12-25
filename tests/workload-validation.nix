@@ -156,6 +156,14 @@ let
     }:
     identityAllowlistViolations { inherit instances storageVolumes; };
 
+  identityFixtureWithPolicy =
+    {
+      hostPolicies,
+      instances ? { },
+      storageVolumes ? { },
+    }:
+    identityAllowlistViolations { inherit hostPolicies instances storageVolumes; };
+
   binderyVolume = initial: {
     "bindery-config" = {
       name = "bindery-config";
@@ -242,6 +250,7 @@ let
   toolsVolume = {
     "oci-tools-sops" = {
       name = "oci-tools-sops";
+      pool = "default";
       remote = "tiny1";
       project = "lab-default";
       lifecycle.prevent_destroy = true;
@@ -345,9 +354,11 @@ let
     storageVolumes = {
       "unguarded-vol" = {
         name = "unguarded-vol";
+        pool = "default";
       };
       "vol-decl" = {
         name = "vol-decl-other";
+        pool = "default";
         project = "lab-default";
         lifecycle.prevent_destroy = true;
       };
@@ -1078,9 +1089,20 @@ let
         c = { };
       };
     }))
+    (expectNoViolations "imageTag digest-only allowed" (imageTagViolations {
+      instances.oci-app.image = "oci-github:kieraneglin/pinchflat@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202";
+    }))
+    (expectNoViolations "imageTag base alias allowed" (imageTagViolations {
+      instances.gen.image = "nixos/base/container";
+    }))
     (expectViolations "imageTag :latest rejected" [ "must not use the :latest tag" ]
       (imageTagViolations {
         instances.oci-app.image = "oci-docker:example.invalid/app:latest";
+      })
+    )
+    (expectViolations "imageTag untagged OCI rejected" [ "must be pinned by tag or digest" ]
+      (imageTagViolations {
+        instances.oci-app.image = "oci-docker:example.invalid/app";
       })
     )
 
@@ -1283,6 +1305,58 @@ let
         instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999 999";
       })
     )
+    (expectNoViolations "identity valid injected host allowlist allowed" (identityFixtureWithPolicy {
+      hostPolicies = {
+        tiny1 = {
+          allowlists.lab-default = {
+            uid = "999";
+            gid = "13000";
+          };
+          subUidRanges = [
+            {
+              first = 0;
+              last = 100000;
+            }
+          ];
+          subGidRanges = [
+            {
+              first = 0;
+              last = 100000;
+            }
+          ];
+        };
+      };
+      instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999";
+    }))
+    (expectViolations "identity malformed host allowlist fails closed"
+      [
+        "restricted.idmap.uid allowlist for project lab-default is invalid"
+        ''"999,oops"''
+      ]
+      (identityFixtureWithPolicy {
+        hostPolicies = {
+          tiny1 = {
+            allowlists.lab-default = {
+              uid = "999,oops";
+              gid = "13000";
+            };
+            subUidRanges = [
+              {
+                first = 0;
+                last = 100000;
+              }
+            ];
+            subGidRanges = [
+              {
+                first = 0;
+                last = 100000;
+              }
+            ];
+          };
+        };
+        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999";
+      })
+    )
 
     (expectNoViolations "declaration instance matches contract allowed" (declarationFixture {
       workloads.web = {
@@ -1365,6 +1439,7 @@ let
     (expectNoViolations "volume declaration explicit fields allowed" (volumeDeclarationFixture {
       storageVolumes.data = {
         name = "data";
+        pool = "default";
         remote = "tiny1";
         project = "lab-default";
         lifecycle.prevent_destroy = true;
@@ -1377,6 +1452,7 @@ let
             name = "data";
             type = "disk";
             properties = {
+              pool = "default";
               source = "data";
               path = "/data";
             };
@@ -1384,11 +1460,98 @@ let
         ];
       };
     }))
+    (expectNoViolations "volume pool in project access list allowed" (volumeDeclarationFixture {
+      storageVolumes.data = {
+        name = "data";
+        pool = "storage";
+        remote = "tiny1";
+        project = "default";
+        lifecycle.prevent_destroy = true;
+      };
+    }))
+    (expectNoViolations "host bind disk device without pool allowed" (volumeDeclarationFixture {
+      instances.app = {
+        remote = "tiny1";
+        project = "lab-default";
+        device = [
+          {
+            name = "bind";
+            type = "disk";
+            properties = {
+              source = "/mnt/storage/hyshka";
+              path = "/media";
+            };
+          }
+        ];
+      };
+    }))
+    (expectViolations "volume disallowed pool rejected"
+      [
+        ''incus_storage_volume.data pool "storage" is not accessible to project lab-default on remote tiny1 (allowed: default)''
+      ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          pool = "storage";
+          remote = "tiny1";
+          project = "lab-default";
+          lifecycle.prevent_destroy = true;
+        };
+      })
+    )
+    (expectViolations "volume missing pool rejected"
+      [ "incus_storage_volume.data must set an explicit pool, got null" ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          remote = "tiny1";
+          project = "lab-default";
+          lifecycle.prevent_destroy = true;
+        };
+      })
+    )
+    (expectViolations "disk device disallowed pool rejected"
+      [
+        ''incus_instance.app device "data" pool "storage" is not accessible to project lab-default on remote tiny1 (allowed: default)''
+      ]
+      (volumeDeclarationFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          device = [
+            {
+              name = "data";
+              type = "disk";
+              properties = {
+                pool = "storage";
+                source = "data";
+                path = "/data";
+              };
+            }
+          ];
+        };
+      })
+    )
+    (expectViolations "project pool missing from host pools rejected"
+      [
+        ''platform.hosts.tiny1.projects.lab-default.pools references pool "missing", which platform.hosts.tiny1.pools does not declare''
+      ]
+      (volumeDeclarationFixture {
+        hosts.tiny1 = {
+          pools.default = { };
+          projects.lab-default.pools = [
+            "default"
+            "missing"
+          ];
+        };
+      })
+    )
     (expectViolations "volume name must match key"
       [ ''incus_storage_volume.data must set name = "data", got "other"'' ]
       (volumeDeclarationFixture {
         storageVolumes.data = {
           name = "other";
+          pool = "default";
           remote = "tiny1";
           project = "lab-default";
         };
@@ -1399,6 +1562,7 @@ let
       (volumeDeclarationFixture {
         storageVolumes.data = {
           name = "data";
+          pool = "default";
           project = "lab-default";
         };
       })
@@ -1408,6 +1572,7 @@ let
       (volumeDeclarationFixture {
         storageVolumes.data = {
           name = "data";
+          pool = "default";
           remote = "tiny1";
         };
       })
@@ -1417,6 +1582,7 @@ let
       (volumeDeclarationFixture {
         storageVolumes.data = {
           name = "data";
+          pool = "default";
           remote = "no-such-remote";
           project = "lab-default";
         };
@@ -1429,6 +1595,7 @@ let
       (volumeDeclarationFixture {
         storageVolumes.data = {
           name = "data";
+          pool = "default";
           remote = "tiny1";
           project = "no-such-project";
         };
@@ -1441,6 +1608,7 @@ let
       (volumeDeclarationFixture {
         storageVolumes.data = {
           name = "data";
+          pool = "default";
           remote = "tiny1";
           project = "lab-default";
         };
@@ -1452,6 +1620,7 @@ let
               name = "data";
               type = "disk";
               properties = {
+                pool = "default";
                 source = "data";
                 path = "/data";
               };
@@ -1631,6 +1800,19 @@ let
         workloads.oci-app = {
           runtime = "oci";
           oci.image = "oci-docker:example.invalid/app:latest";
+        };
+        upgradeTiers = {
+          default = [ ];
+          critical = [ ];
+        };
+      })
+    )
+    (expectViolations "OCI contract untagged image rejected"
+      [ ''workloads.oci-app oci.image "oci-docker:example.invalid/app" must be pinned by tag or digest'' ]
+      (ociContractFixture {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/app";
         };
         upgradeTiers = {
           default = [ ];
@@ -1983,6 +2165,9 @@ let
       (builtins.elem 22 aiSystemConfig.networking.firewall.allowedTCPPorts)
       false
     )
+    ++ (expectEqual "workload ai does not open TCP 22 ranges" (lib.any (
+      range: range.from <= 22 && 22 <= range.to
+    ) aiSystemConfig.networking.firewall.allowedTCPPortRanges) false)
     ++ (expectEqual "workload ai sops keyFile path" aiSystemConfig.sops.age.keyFile
       platform.sopsKeyPath
     )
@@ -2095,6 +2280,32 @@ let
       failedMessages = map (a: a.message) (builtins.filter (a: !a.assertion) evaluated.assertions);
     in
     expectEqual "workloads.ports declares proxy listen ports through config.nix" failedMessages [ ];
+
+  portRangeAssertionCheck =
+    let
+      evaluated = evaluate [
+        {
+          workloads."validation-port-range" = {
+            runtime = "nixos-container";
+            remote = "tiny1";
+            project = "lab-default";
+            nixos.configuration = {
+              networking.firewall.allowedTCPPortRanges = [
+                {
+                  from = 20;
+                  to = 25;
+                }
+              ];
+            };
+          };
+        }
+      ];
+      systemConfig = evaluated._meta.incusUnits."validation-port-range".system.config;
+      failedMessages = map (a: a.message) (builtins.filter (a: !a.assertion) systemConfig.assertions);
+    in
+    expectViolations "TCP 22 range assertion fails" [
+      "workload validation-port-range must not open TCP port 22"
+    ] failedMessages;
 
   contractIntegrationAssertions =
     let
@@ -2213,6 +2424,7 @@ let
     ++ integrationFailureChecks "volume missing remote invalid integration" {
       resource.incus_storage_volume."validation-vol" = {
         name = "validation-vol";
+        pool = "default";
         project = "lab-default";
         lifecycle.prevent_destroy = true;
       };
@@ -2227,6 +2439,7 @@ let
             name = "vol";
             type = "disk";
             properties = {
+              pool = "default";
               source = "validation-vol";
               path = "/vol";
             };
@@ -2234,6 +2447,41 @@ let
         ];
       };
     } [ "incus_storage_volume.validation-vol must set an explicit remote" ]
+    ++
+      integrationFailureChecks "volume disallowed pool invalid integration"
+        {
+          workloads."validation-pool" = {
+            runtime = "oci";
+            oci.image = "oci-docker:example.invalid/pinned:13.0";
+          };
+          resource.incus_storage_volume."validation-pool-vol" = {
+            name = "validation-pool-vol";
+            pool = "storage";
+            remote = "tiny1";
+            project = "lab-default";
+            lifecycle.prevent_destroy = true;
+          };
+          resource.incus_instance."validation-pool" = {
+            name = "validation-pool";
+            remote = "tiny1";
+            project = "lab-default";
+            device = [
+              {
+                name = "vol";
+                type = "disk";
+                properties = {
+                  pool = "storage";
+                  source = "validation-pool-vol";
+                  path = "/vol";
+                };
+              }
+            ];
+          };
+        }
+        [
+          ''incus_storage_volume.validation-pool-vol pool "storage" is not accessible to project lab-default on remote tiny1 (allowed: default)''
+          ''incus_instance.validation-pool device "vol" pool "storage" is not accessible to project lab-default on remote tiny1 (allowed: default)''
+        ]
     ++
       integrationFailureChecks "depends_on missing target invalid integration"
         {
@@ -2408,6 +2656,7 @@ let
     (lib.concatLists validatorChecks)
     ++ integrationChecks
     ++ extraIntegrationAssertions
+    ++ portRangeAssertionCheck
     ++ contractIntegrationAssertions
     ++ contractFailureAssertions
     ++ declarationFailureAssertions
