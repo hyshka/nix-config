@@ -13,14 +13,14 @@ Facts live in the files named below. This page is the map.
 
 Every NixOS host joins the tailnet as its hostname. Host Incus remote addresses
 are declared in `hosts/registry.nix`. The public `images`, `oci-docker`, and
-`oci-github` remotes stay in `workloads/config.nix`.
+`oci-github` remotes stay in `workloads/tofu.nix`.
 
 ## Incus
 
 | Thing | Value | Owner |
 | --- | --- | --- |
 | Host remotes | `starship`, `tiny1` | `hosts/registry.nix` |
-| Public remotes | `images`, `oci-docker`, `oci-github` | `workloads/config.nix` |
+| Public remotes | `images`, `oci-docker`, `oci-github` | `workloads/tofu.nix` |
 | Bridge on `tiny1` | `incusbr0` `10.223.27.1/24` | `hosts/nixos/tiny1/services/incus.nix` |
 | Bridge on `starship` | `incusbr0` `10.166.156.1/24` | `hosts/nixos/starship/incus.nix` |
 | Pool `default` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |
@@ -38,7 +38,7 @@ opens a host listener. Every proxy `listen` and `connect` endpoint must be
 `tcp:<address>:<port>[,<port>...]` or `udp:<address>:<port>[,<port>...]` with
 comma-separated single ports and no ranges. Each `listen` port and protocol
 must be declared in `workloads.<name>.ports`; entries default to `tcp`.
-`workloads/config.nix` rejects `bind=instance`, `unix:` listen or connect
+`workloads/validate.nix` rejects `bind=instance`, `unix:` listen or connect
 addresses, malformed or non-TCP/UDP endpoints, and any listen port not
 declared there with the matching protocol. Host-local listeners declare the
 port with `interfaces = [ "lo" ]` so no external firewall exposure is added.

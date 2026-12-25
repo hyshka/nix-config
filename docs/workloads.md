@@ -58,7 +58,7 @@ source for fleet facts consumed by both host preseed and workloads.
 | Closure | The NixOS system toplevel built from `nixos.configuration` (`incusConfigurations.<name>.config.system.build.toplevel`). It is content-addressed, published to the signed cache, and activated by `upgrade`. `/nix` is not durable. |
 | Instance | An Incus container or VM named `<name>`, managed by OpenTofu. A closure instance points at `nixos/base/<kind>` and ignores `image` after create; an OCI instance carries its pinned image. |
 | Volume | An OpenTofu-managed custom `incus_storage_volume` with explicit `remote`, `project`, `name`, and `lifecycle.prevent_destroy = true`. It is durable state and survives rebuilds and instance replacement. Host binds under `/mnt/storage/...` remain host binds. |
-| Secret ciphertext | A sops-encrypted payload. For NixOS workloads it lives in git under `workloads/<name>/secrets/` and enters the closure as ciphertext. For OCI workloads it is written to the workload's `/persist` volume by the operator. Plaintext never enters git, state, plans, closures, or instance config. |
+| Secret ciphertext | A sops-encrypted payload. For NixOS workloads it lives in git under `workloads/<name>/secrets/` and enters the closure as ciphertext. For OCI workloads the committed source is under `workloads/<name>/secrets/` and the operator copies it to the workload's `/persist` volume, which is what the guest reads. Plaintext never enters git, state, plans, closures, or instance config. |
 | Age identity | The workload's age private key at `/persist/etc/sops/age.key` on its own volume. It is generated outside CI and decrypted in the guest. The matching public recipient is in `.sops.yaml`; CI holds no sops key. |
 | Tier | A CI activation group. `platform.tiers` is ordered `default`, then `critical`. A NixOS workload with `tier = "critical"` activates in `critical`; null or `default` activates in `default`. OCI workloads have no tier. |
 | Hold | `tier = "hold"` excludes a NixOS workload from every CI tier. A local `nix run .#upgrade -- <name>` still activates it. |
@@ -67,7 +67,7 @@ source for fleet facts consumed by both host preseed and workloads.
 
 | Thing | Owner | Lifetime | How it changes |
 | --- | --- | --- | --- |
-| Host bootstrap and platform resources | NixOS host config and host preseed (`hosts/nixos/<host>/incus.nix`, `hosts/nixos/tiny1/incus-ids.nix`, common modules) | Host generation | Manual host deploy (`nh os switch` or `./deploy.sh`). Preseed re-applies on every boot; removed entries are retained until removed out of band. |
+| Host bootstrap and platform resources | NixOS host config and host preseed (`hosts/nixos/tiny1/services/incus.nix`, `hosts/nixos/starship/incus.nix`, `hosts/nixos/tiny1/incus-ids.nix`, common modules) | Host generation | Manual host deploy (`nh os switch` or `./deploy.sh`). Preseed re-applies on every boot; removed entries are retained until removed out of band. |
 | Shared fleet facts | `platform.nix` | With the repo revision | Normal code change and evaluation. Consumed by host preseed and workload config. |
 | Workload declaration | `workloads/<name>/default.nix` and its `configuration.nix` / secrets | Repository revision | Git change, then `lint`, `eval`, and `validate`. |
 | OpenTofu state | `workloads/` root; S3 backend on `tiny1` SeaweedFS, bucket `nix-config-tofu`, key `infra/terraform.tfstate` | Long-lived | CI `tofu` runner with state keys, `TF_ENCRYPTION`, and project-scoped Incus certificate. |
@@ -112,9 +112,11 @@ invariants E1-E10 and their exemptions are in
 - **Ingress and devices.** Proxy endpoints are TCP or UDP with single ports,
   `bind` is host, `unix:` is rejected, and each listen port is declared in
   `workloads.<name>.ports` with the matching protocol. Routes are unique per
-  remote and label; a route or inline route cannot point at a missing
-  instance. `lab-ai` char devices must be `/dev/kfd`. `oci-tools-sops` mounts
-  are read-only and only in `tiny1`/`lab-default`.
+  remote and label; workload routes cannot point at a missing instance, and
+  inline routes are rejected when their upstream host is `<name>.incus` for
+  the route's label or a declared workload with no instance (external targets
+  such as `haos.incus` stay allowed). `lab-ai` char devices must be `/dev/kfd`.
+  `oci-tools-sops` mounts are read-only and only in `tiny1`/`lab-default`.
 - **NixOS workload assertions.** Each workload closure disables sshd, enables
   Nix and switch, disables installer tools and `nixos-rebuild`, sets a
   healthcheck command, does not open TCP 22, and uses
@@ -138,7 +140,7 @@ invariants E1-E10 and their exemptions are in
 | Add or change a NixOS workload | `workloads/<name>/default.nix`, `configuration.nix`, `secrets/`, `.sops.yaml` | `nix run .#lint`; `nix run .#eval`; `nix run .#workloads -- validate`; `nix run .#workloads -- plan` | Evaluation and validation pass; plan has no unexpected change. CI main runs apply, publish, then upgrade tiers and polls the healthcheck. |
 | Rotate a NixOS secret | `workloads/<name>/secrets/*` | Re-encrypt with sops; merge to `main` (CI runs publish then upgrade) or run `nix run .#publish` then `nix run .#upgrade -- <name>` | Tofu plan stays empty; the new closure's healthcheck passes. |
 | Add or bump an OCI workload/image | `workloads/<name>/default.nix`, raw instance and volume blocks | `nix run .#workloads -- plan`; merge to `main` | Plan shows the intended instance replacement; volumes survive; no tier or upgrade job handles it. |
-| Rotate an OCI secret | `workloads/<name>/secrets/*` and the workload `/persist` volume | Follow the manual OCI runbook below | `stat` shows the workload uid/gid and mode `0400`; the app restarts and decrypts. |
+| Rotate an OCI secret | `workloads/<name>/secrets/*` and the workload `/persist` volume | Follow the manual OCI runbook below | The volume copy matches the committed ciphertext; the app restarts and decrypts. |
 | Change host or platform config | `hosts/nixos/<host>/`, `platform.nix`, `hosts/nixos/tiny1/incus-ids.nix` | Manual host deploy: `nh os switch` or `./deploy.sh switch <host>`; `nix run .#eval` | Manual post-deploy check; CI never deploys hosts. |
 | Decommission a workload | Remove `workloads/<name>/`, route/port references, and the last-consumer shared volume module | `nix run .#eval`; `nix run .#workloads -- plan`; `nix run .#workloads -- apply` | Evaluation rejects orphaned volumes or routes; apply removes the instance and its volumes together. Do not remove guards separately. |
 | Reset a NixOS workload | None | `incus rebuild --project <project> <remote>:nixos/base/<kind> <remote>:<name>` then `nix run .#upgrade -- <name>` | `/run/current-system` equals the target toplevel; healthcheck passes; volumes stay attached. |
@@ -187,24 +189,31 @@ and Incus access:
    sops --config ./.sops.yaml workloads/<name>/secrets/<file>.yaml
    ```
 
-   Or encrypt a new plaintext file into the source path:
+   Or encrypt a new plaintext file into the source path. `--filename-override`
+   selects the `.sops.yaml` creation rule and the output type because the
+   redirection target is not visible to sops:
 
    ```bash
-   sops --config ./.sops.yaml -e plaintext.txt \
-     > workloads/<name>/secrets/<file>.yaml
+   sops --config ./.sops.yaml --encrypt \
+     --filename-override workloads/<name>/secrets/<file>.yaml \
+     --input-type yaml --output-type yaml \
+     plaintext.yaml > workloads/<name>/secrets/<file>.yaml
    ```
 
-2. Push the ciphertext to the workload's `/persist` volume at the guest path
-   the entrypoint reads, using the workload's process uid/gid and mode `0400`.
-   Use `oci.uid`/`oci.gid` from the workload; unset values are root `0:0`.
-   Current non-root examples are `bindery` `999:13000`, `pinchflat`
-   `998:13000`, and `immich-kiosk` `65532:65532`:
+2. Push the ciphertext to the workload's persist custom volume at the volume
+   root path `/etc/sops/<file>.yaml`; the guest mounts that volume at `/persist`
+   and reads `/persist/etc/sops/<file>.yaml`. Use the workload's process
+   uid/gid and mode `0400`; unset `oci.uid`/`oci.gid` values are root `0:0`.
+   Current non-root secret-bearing examples are `pinchflat` `998:13000` and
+   `immich-kiosk` `65532:65532`. The volume is `<name>-persist` on pool
+   `default` for every current secret-bearing OCI workload; writing the custom
+   volume works even when the guest mounts `/persist` with `readonly = "true"`:
 
    ```bash
-   incus file push --project <project> \
-     --uid <oci.uid> --gid <oci.gid> --mode 0400 \
+   incus storage volume file push --project <project> \
+     --uid <oci.uid> --gid <oci.gid> --mode 0400 --create-dirs \
      workloads/<name>/secrets/<file>.yaml \
-     <remote>:<name>/persist/etc/sops/<file>.yaml
+     <remote>:default <name>-persist/etc/sops/<file>.yaml
    ```
 
 3. Restart the instance. OCI activation is apply-time; do not run `upgrade`:
@@ -213,16 +222,22 @@ and Incus access:
    incus restart --project <project> <remote>:<name>
    ```
 
-4. Verify ownership, mode, and the app:
+4. Verify the volume copy and the app. Pull the file back from the volume and
+   compare it with the committed ciphertext; this needs no guest tools and
+   works for distroless images such as `immich-kiosk`:
 
    ```bash
-   incus exec --project <project> <remote>:<name> -- \
-     stat -c '%u:%g %a' /persist/etc/sops/<file>.yaml
+   incus storage volume file pull --project <project> \
+     <remote>:default <name>-persist/etc/sops/<file>.yaml - \
+     | cmp -s - workloads/<name>/secrets/<file>.yaml
    ```
 
-   Expect `<uid> <gid> 400`, then check the workload route or app log that
-   the decryptor started the service. If it fails, confirm the workload's age
-   key is present at `/persist/etc/sops/age.key` with the same identity and
+   The comparison exits 0 when the copy matches. Then check the workload route
+   or its app log (`incus info --project <project> --show-log
+   <remote>:<name>`) to confirm the decryptor started the service. The push
+   flags set the uid/gid/mode; a wrong identity makes `sops` fail to read the
+   file, which the restart/log check catches. If it fails, confirm the age key
+   is present at volume root `/etc/sops/age.key` with the same identity and
    `0400`. Commit only the re-encrypted ciphertext; never commit the private
    key or add a CI key.
 

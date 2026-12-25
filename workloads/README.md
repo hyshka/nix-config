@@ -50,8 +50,8 @@ Additional contract rules:
 `config.tf.json`, `var-base-image-files.json`, and root `workloads/`. The
 generated OpenTofu config and state are never committed; the lockfile
 `workloads/.terraform.lock.hcl` is. Locally the app symlinks `config.tf.json`
-in the root; in CI it copies the lockfile and config into a temporary
-directory and runs init with `-lockfile=readonly`.
+in the root; in CI it creates a temporary directory, symlinks `config.tf.json`
+there, copies the lockfile, and runs init with `-lockfile=readonly`.
 
 | App or command | Does |
 | --- | --- |
@@ -100,9 +100,10 @@ the unusual parts in raw resources in the same workload module:
 
 Host preseed owns platform resources and restrictions: networks, pools,
 profiles, restricted projects, device allowlists, idmap allowlists, and CI
-certificate trust. The host files (`hosts/nixos/<host>/incus.nix`,
-`hosts/nixos/tiny1/incus-ids.nix`, common modules) stay the owner of
-security-sensitive settings. `platform.nix` holds the shared fleet facts
+certificate trust. The host files (`hosts/nixos/tiny1/services/incus.nix`,
+`hosts/nixos/starship/incus.nix`, `hosts/nixos/tiny1/incus-ids.nix`, common
+modules) stay the owner of security-sensitive settings. `platform.nix` holds
+the shared fleet facts
 consumed by both host preseed and workload config: cache, state, tiers,
 `sopsKeyPath`, host bridges/pools/projects, `baseTargets`, `inlineRoutes`, and
 ids.
@@ -132,7 +133,7 @@ pipeline:
   rebuild` is manual recovery only.
 - No tier or hold; OCI workloads are not in `incusUnits`, `upgradeTiers`, or
   the healthcheck/upgrade path.
-- Secrets are secret-free by default. A secret-bearing OCI workload mounts
+- OCI workloads are secret-free by default. A secret-bearing OCI workload mounts
   the shared `oci-tools-sops` volume read-only, runs `/tools/sops exec-file`
   or `exec-env` in `oci.entrypoint`, and keeps its own age key and ciphertext
   on its `/persist` volume. The tools volume is only in `tiny1`/`lab-default`;
@@ -146,8 +147,8 @@ pipeline:
 ## Validation rules
 
 `workloads/validate.nix` returns violations as failing assertions at
-evaluation; `workloads/config.nix` exports them in `_meta` as well. The
-validators cover:
+evaluation; `workloads/config.nix` exposes them in the top-level `assertions`
+list (not `_meta`, which holds derived metadata). The validators cover:
 
 - **Contract and placement:** runtime/nixos/oci consistency, remote/project
   existence in `platform.hosts`, profile membership and null-profile default,
@@ -165,8 +166,9 @@ validators cover:
 - **Identity:** `raw.idmap` line syntax, no host/container 0, host allowlist
   and subuid/gid coverage, and per-workload pinned mappings; `oci.uid`/
   `oci.gid` and volume `initial.uid`/`initial.gid` must be allowed non-zero
-  values for the workload(s). Allowlists live in
-  `hosts/nixos/tiny1/incus-ids.nix`.
+  values for the workload(s). Host `restricted.idmap` allowlists and root
+  subuid/gid ranges live in `hosts/nixos/tiny1/incus-ids.nix`; per-workload
+  pinned idmap and account-id allowlists live in `workloads/validate.nix`.
 - **Ingress and devices:** proxy endpoint shape, `bind = host`, no `unix:`,
   declared listen ports/protocols, route label uniqueness per remote, missing
   instance for workload routes, orphaned inline routes that target a managed
@@ -199,9 +201,10 @@ validators cover:
   unreadable.
 - `forgejo-docker-runner` keeps disposable scratch on the VM root disk under
   `/var/lib/forgejo-cache` (Podman graphroot and Renovate cache). It runs only
-  container jobs; Nix jobs run on Starship's `validate` host runner. tiny1's
-  pools are `dir`, and virtiofs is slow for many small files. `/persist` stays
-  on virtiofs and is backup-worthy.
+  container jobs; Nix jobs run on Starship's host runners (`validate`, `tofu`,
+  `publish`, and `upgrade`), never inside `forgejo-docker-runner` containers.
+  tiny1's pools are `dir`, and virtiofs is slow for many small files.
+  `/persist` stays on virtiofs and is backup-worthy.
 - Starship's live `default` storage pool is `btrfs` image-backed, while its
   preseed declares a `dir` pool. Preseed overwrites existing entities on every
   boot, so migrate or replace the existing `default` pool before deploying

@@ -311,12 +311,15 @@ Generate the key **outside CI**:
 2. Attach the workload's `/persist` volume. The workloads without one get it in
    a single prep merge. The volume and device are hot-added, so no image
    changes.
-3. `incus file push --mode 0400 --uid <oci.uid> --gid <oci.gid>` the private
-   key into the **running** instance at `/persist/etc/sops/age.key`. Then verify
-   `stat` shows the workload's process identity and `400` in the guest; root
-   workloads use `0 0 400`, `immich-kiosk` uses `65532 65532 400`. A shifted
-   volume stores raw container ids, so the volume API takes the same ids. The
-   operator holds Incus access. CI is not involved.
+3. `incus storage volume file push --mode 0400 --uid <oci.uid> --gid
+   <oci.gid>` the private key into the workload's `<name>-persist` custom volume
+   at volume root `/etc/sops/age.key` (the guest sees
+   `/persist/etc/sops/age.key`). The volume API works even when the guest
+   mounts `/persist` read-only. A shifted volume stores raw container ids, so
+   the volume API takes the same ids; root workloads use `0 0 400`,
+   `immich-kiosk` uses `65532 65532 400`. Verify by pulling the volume file
+   back or checking the app rather than relying on guest `stat` (distroless
+   images lack it). The operator holds Incus access. CI is not involved.
 4. Commit the age recipient, the re-encrypted sops files, and the key path in
    one merge. The private key never enters git, tofu state, or CI. The flip
    must not land before the key is on the volume.
