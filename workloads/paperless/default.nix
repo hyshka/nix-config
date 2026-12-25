@@ -55,6 +55,7 @@
     name = "paperless_data";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
@@ -63,6 +64,7 @@
     name = "paperless-media";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
@@ -71,6 +73,7 @@
     name = "paperless-export";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
@@ -79,6 +82,7 @@
     name = "paperless-persist";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };

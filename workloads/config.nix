@@ -35,7 +35,9 @@ let
       workloads
       storageVolumes
       workloadMetadata
+      upgradeTiers
       ;
+    images = config.resource.incus_image or { };
   };
 
   unitAssertions = map (message: {

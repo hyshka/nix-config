@@ -45,6 +45,7 @@ in
     name = "jellyfin-persist";
     pool = "default";
     project = "lab-gpu";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };

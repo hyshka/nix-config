@@ -7,6 +7,41 @@ let
   contract = import ./contract.nix;
   closureWorkloads = workloads: lib.filterAttrs (_: workload: contract.isClosure workload) workloads;
 
+  ociToolsVolume = "oci-tools-sops";
+  ociToolsRemote = "tiny1";
+  ociToolsProject = "lab-default";
+  sopsEntrypointMarker = "/tools/sops";
+  sopsKeyFileKey = "environment.SOPS_AGE_KEY_FILE";
+
+  platformBaseImages = lib.genAttrs (map (
+    target: resources.baseImageLabel target
+  ) platform.baseTargets) (_: true);
+
+  deviceListOf =
+    instance:
+    if builtins.isAttrs instance && builtins.isList (instance.device or null) then
+      instance.device
+    else
+      [ ];
+
+  instanceConfigOf =
+    instance:
+    if builtins.isAttrs instance && builtins.isAttrs (instance.config or null) then
+      instance.config
+    else
+      { };
+
+  diskDeviceSources =
+    instance:
+    map (device: device.properties.source or null) (
+      builtins.filter (
+        device:
+        builtins.isAttrs device
+        && (device.type or null) == "disk"
+        && builtins.isAttrs (device.properties or null)
+      ) (deviceListOf instance)
+    );
+
   unixCharViolations =
     {
       instances ? { },
@@ -196,11 +231,21 @@ let
   routeViolations =
     args@{
       workloads ? { },
+      instances ? { },
       inlineRoutes ? platform.inlineRoutes,
       ...
     }:
     let
       workloadMetadata = args.workloadMetadata or (projectMod.workloadMetadata { inherit workloads; });
+
+      orphaned = lib.concatMap (
+        name:
+        let
+          routes = workloadMetadata.${name}.routes or { };
+        in
+        lib.optional (routes != { } && !(instances ? ${name}))
+          "workloads.${name} declares Caddy route label(s) ${lib.concatStringsSep ", " (builtins.attrNames routes)} but there is no resource.incus_instance.${name}"
+      ) (builtins.attrNames workloadMetadata);
 
       entries =
         lib.concatLists (
@@ -235,7 +280,7 @@ let
             )
           );
     in
-    duplicates;
+    orphaned ++ duplicates;
 
   baseViolations =
     {
@@ -814,22 +859,346 @@ let
     lib.concatLists (lib.mapAttrsToList instanceIdentityViolations instances)
     ++ lib.concatLists (lib.mapAttrsToList (volumeIdentityViolations instances) storageVolumes);
 
+  instanceDeclarationViolations =
+    {
+      instances ? { },
+      workloads ? { },
+      ...
+    }:
+    let
+      instanceNames = builtins.attrNames instances;
+      workloadNames = builtins.attrNames workloads;
+
+      nameViolations = lib.concatMap (
+        key:
+        let
+          instance = instances.${key};
+          name = if builtins.isAttrs instance then instance.name or null else null;
+        in
+        lib.optional (
+          name != key
+        ) ''incus_instance.${key} must set name = "${key}", got ${builtins.toJSON name}''
+      ) instanceNames;
+
+      placementViolations = lib.concatMap (
+        key:
+        let
+          instance = instances.${key};
+          workload = workloads.${key} or null;
+        in
+        if workload == null || !builtins.isAttrs instance then
+          [ ]
+        else
+          let
+            expectedRemote = workload.remote or "tiny1";
+            expectedProject = workload.project or "lab-default";
+            actualRemote = instance.remote or null;
+            actualProject = instance.project or null;
+          in
+          lib.optional (actualRemote != expectedRemote)
+            "incus_instance.${key} remote ${builtins.toJSON actualRemote} must match workloads.${key}.remote ${builtins.toJSON expectedRemote}"
+          ++
+            lib.optional (actualProject != expectedProject)
+              "incus_instance.${key} project ${builtins.toJSON actualProject} must match workloads.${key}.project ${builtins.toJSON expectedProject}"
+      ) instanceNames;
+
+      missingViolations = lib.concatMap (
+        name:
+        lib.optional (!(instances ? ${name})) "workloads.${name} has no resource.incus_instance.${name}"
+      ) workloadNames;
+
+      undeclaredViolations = lib.concatMap (
+        key:
+        lib.optional (!(workloads ? ${key})) "incus_instance.${key} is not a declared workload in workloads"
+      ) instanceNames;
+    in
+    nameViolations ++ placementViolations ++ missingViolations ++ undeclaredViolations;
+
+  volumeDeclarationViolations =
+    {
+      instances ? { },
+      storageVolumes ? { },
+      hosts ? platform.hosts,
+      ...
+    }:
+    let
+      instanceNames = builtins.attrNames instances;
+
+      attachingInstances =
+        volumeName:
+        builtins.filter (
+          instanceName: builtins.elem volumeName (diskDeviceSources instances.${instanceName})
+        ) instanceNames;
+
+      instancePlacement =
+        instanceName:
+        let
+          instance = instances.${instanceName};
+        in
+        {
+          remote = if builtins.isAttrs instance then instance.remote or "tiny1" else "tiny1";
+          project = if builtins.isAttrs instance then instance.project or "lab-default" else "lab-default";
+        };
+
+      placementText =
+        remote: project:
+        "${if remote == null then "<unset>" else remote}/${if project == null then "<unset>" else project}";
+
+      violationsFor =
+        key:
+        let
+          volume = storageVolumes.${key};
+          isAttrs = builtins.isAttrs volume;
+          name = if isAttrs then volume.name or null else null;
+          remote = if isAttrs then volume.remote or null else null;
+          project = if isAttrs then volume.project or null else null;
+          host = if builtins.isString remote then hosts.${remote} or null else null;
+          hostProject =
+            if host == null || !builtins.isString project then null else host.projects.${project} or null;
+          attachers = attachingInstances (if name == null then key else name);
+          mismatched = builtins.filter (
+            instanceName:
+            let
+              placement = instancePlacement instanceName;
+            in
+            placement.remote != remote || placement.project != project
+          ) attachers;
+        in
+        lib.optional (
+          name != key
+        ) ''incus_storage_volume.${key} must set name = "${key}", got ${builtins.toJSON name}''
+        ++ lib.optional (
+          !builtins.isString remote
+        ) "incus_storage_volume.${key} must set an explicit remote, got ${builtins.toJSON remote}"
+        ++ lib.optional (
+          !builtins.isString project
+        ) "incus_storage_volume.${key} must set an explicit project, got ${builtins.toJSON project}"
+        ++ lib.optional (
+          builtins.isString remote && host == null
+        ) "incus_storage_volume.${key} targets remote ${remote}, which platform.hosts does not declare"
+        ++
+          lib.optional (host != null && builtins.isString project && hostProject == null)
+            "incus_storage_volume.${key} targets project ${project} on ${remote}, which platform.hosts does not declare"
+        ++ map (
+          instanceName:
+          let
+            placement = instancePlacement instanceName;
+          in
+          "incus_storage_volume.${key} is attached to incus_instance.${instanceName} in ${placementText placement.remote placement.project}, but the volume is declared in ${placementText remote project}"
+        ) mismatched;
+    in
+    lib.concatMap violationsFor (builtins.attrNames storageVolumes);
+
+  dependsOnViolations =
+    {
+      instances ? { },
+      storageVolumes ? { },
+      images ? platformBaseImages,
+      ...
+    }:
+    let
+      parseEntry =
+        entry:
+        if !builtins.isString entry then
+          null
+        else
+          let
+            parts = builtins.match "^([^.]+)\\.(.+)$" entry;
+          in
+          if parts == null then
+            null
+          else
+            {
+              type = builtins.elemAt parts 0;
+              name = builtins.elemAt parts 1;
+            };
+
+      missingEntry =
+        ownerLabel: entry:
+        "${ownerLabel} depends_on entry ${builtins.toJSON entry} does not match any declared resource";
+
+      entryViolations =
+        ownerLabel: entry:
+        let
+          parsed = parseEntry entry;
+        in
+        if parsed == null then
+          [ "${ownerLabel} depends_on entry ${builtins.toJSON entry} must be <resource_type>.<name>" ]
+        else if parsed.type == "incus_instance" then
+          lib.optional (!(instances ? ${parsed.name})) (missingEntry ownerLabel entry)
+        else if parsed.type == "incus_storage_volume" then
+          lib.optional (!(storageVolumes ? ${parsed.name})) (missingEntry ownerLabel entry)
+        else if parsed.type == "incus_image" then
+          lib.optional (!(images ? ${parsed.name})) (missingEntry ownerLabel entry)
+        else
+          [
+            "${ownerLabel} depends_on entry ${builtins.toJSON entry} references unknown resource type ${parsed.type}"
+          ];
+
+      ownerViolations =
+        ownerLabel: resource:
+        if !builtins.isAttrs resource then
+          [ ]
+        else
+          let
+            entries = resource.depends_on or [ ];
+            entryList = if builtins.isList entries then entries else [ entries ];
+          in
+          lib.concatMap (entryViolations ownerLabel) entryList;
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (key: resource: ownerViolations "incus_instance.${key}" resource) instances
+    )
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        key: resource: ownerViolations "incus_storage_volume.${key}" resource
+      ) storageVolumes
+    );
+
+  profileViolations =
+    {
+      instances ? { },
+      workloads ? { },
+      hosts ? platform.hosts,
+      ...
+    }:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: workload:
+        let
+          remote = workload.remote or "tiny1";
+          project = workload.project or "lab-default";
+          profile = workload.profile or null;
+          host = hosts.${remote} or null;
+          hostProject = if host == null then null else host.projects.${project} or null;
+          allowedProfiles = if hostProject == null then [ ] else hostProject.profiles;
+          instance = instances.${name} or null;
+          generatedProfiles = if builtins.isAttrs instance then instance.profiles or null else null;
+          nullViolations =
+            lib.optional (profile == null && hostProject != null && !(builtins.elem "default" allowedProfiles))
+              ''workloads.${name} omits profile, but platform.hosts.${remote}.projects.${project}.profiles does not list "default"; set workloads.${name}.profile to one of ${lib.concatStringsSep ", " allowedProfiles}'';
+          generatedViolations =
+            if instance == null then
+              [ ]
+            else if profile == null then
+              lib.optional (generatedProfiles != null)
+                "incus_instance.${name} must not set profiles when workloads.${name}.profile is null, got ${builtins.toJSON generatedProfiles}"
+            else
+              lib.optional (generatedProfiles != [ profile ])
+                "incus_instance.${name} profiles ${builtins.toJSON generatedProfiles} must match workloads.${name}.profile ${builtins.toJSON profile}";
+        in
+        nullViolations ++ generatedViolations
+      ) workloads
+    );
+
+  ociContractViolations =
+    args@{
+      workloads ? { },
+      ...
+    }:
+    let
+      upgradeTiers = args.upgradeTiers or (projectMod.upgradeTiers { inherit workloads; });
+      tierMembers = lib.concatLists (lib.attrValues upgradeTiers);
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: workload:
+        let
+          isClosure = contract.isClosure workload;
+          oci = workload.oci or null;
+          image = if oci == null then null else oci.image or null;
+        in
+        lib.optional (!isClosure && builtins.elem name tierMembers)
+          "workloads.${name} runtime oci must not appear in upgradeTiers; OCI workloads activate at apply time"
+        ++
+          lib.optional (!isClosure && builtins.isString image && lib.hasInfix ":latest" image)
+            "workloads.${name} oci.image ${builtins.toJSON image} must not use the :latest tag; pin a version tag or digest only"
+      ) workloads
+    );
+
+  ociToolsViolations =
+    {
+      instances ? { },
+      storageVolumes ? { },
+      sopsKeyPath ? platform.sopsKeyPath,
+      ...
+    }:
+    let
+      instanceViolations =
+        instanceName: instance:
+        if !builtins.isAttrs instance then
+          [ ]
+        else
+          let
+            instanceConfig = instanceConfigOf instance;
+            entrypoint = instanceConfig."oci.entrypoint" or null;
+            keyFile = instanceConfig.${sopsKeyFileKey} or null;
+            runsSops = builtins.isString entrypoint && lib.hasInfix sopsEntrypointMarker entrypoint;
+            toolsDevices = builtins.filter (
+              device:
+              builtins.isAttrs device
+              && (device.type or null) == "disk"
+              && builtins.isAttrs (device.properties or null)
+              && (device.properties.source or null) == ociToolsVolume
+            ) (deviceListOf instance);
+            instanceRemote = instance.remote or "tiny1";
+            instanceProject = instance.project or "lab-default";
+            deviceName = device: if builtins.isString (device.name or null) then device.name else "<unnamed>";
+            readonlyViolations = lib.concatMap (
+              device:
+              lib.optional ((device.properties.readonly or null) != "true")
+                ''incus_instance.${instanceName} device "${deviceName device}" must mount ${ociToolsVolume} read-only (readonly = "true")''
+            ) toolsDevices;
+            placementViolations =
+              lib.optional
+                (toolsDevices != [ ] && (instanceRemote != ociToolsRemote || instanceProject != ociToolsProject))
+                "incus_instance.${instanceName} in ${instanceRemote}/${instanceProject} must not mount ${ociToolsVolume}; only workloads in ${ociToolsRemote}/${ociToolsProject} may use it";
+            declaredVolumeViolations =
+              lib.optional (toolsDevices != [ ] && !(storageVolumes ? ${ociToolsVolume}))
+                "incus_instance.${instanceName} mounts ${ociToolsVolume}, which must be declared as resource.incus_storage_volume.${ociToolsVolume}";
+            entrypointViolations =
+              lib.optional (runsSops && toolsDevices == [ ])
+                "incus_instance.${instanceName} runs ${sopsEntrypointMarker} in oci.entrypoint but does not mount the ${ociToolsVolume} volume";
+            keyPathViolations = lib.optional (
+              (runsSops && keyFile != sopsKeyPath) || (keyFile != null && keyFile != sopsKeyPath)
+            ) ''incus_instance.${instanceName} must set config."${sopsKeyFileKey}" to ${sopsKeyPath}'';
+          in
+          readonlyViolations
+          ++ placementViolations
+          ++ declaredVolumeViolations
+          ++ entrypointViolations
+          ++ keyPathViolations;
+
+      volumeViolations =
+        key: volume:
+        if key != ociToolsVolume || !builtins.isAttrs volume then
+          [ ]
+        else
+          lib.optional (
+            (volume.remote or null) != ociToolsRemote || (volume.project or null) != ociToolsProject
+          ) "incus_storage_volume.${key} must be declared in ${ociToolsRemote}/${ociToolsProject}";
+    in
+    lib.concatLists (lib.mapAttrsToList instanceViolations instances)
+    ++ lib.concatLists (lib.mapAttrsToList volumeViolations storageVolumes);
+
   allViolations =
     {
       instances ? { },
       workloads ? { },
       storageVolumes ? { },
+      images ? platformBaseImages,
       workloadMetadata ? null,
       inlineRoutes ? platform.inlineRoutes,
       baseTargets ? platform.baseTargets,
       hosts ? platform.hosts,
+      upgradeTiers ? null,
       ...
     }:
     unixCharViolations { inherit instances; }
     ++ proxyViolations { inherit instances workloads; }
     ++ routeViolations (
       {
-        inherit workloads inlineRoutes;
+        inherit workloads instances inlineRoutes;
       }
       // lib.optionalAttrs (workloadMetadata != null) { inherit workloadMetadata; }
     )
@@ -841,7 +1210,15 @@ let
     ++ volumeGuardViolations { inherit storageVolumes; }
     ++ volumeAttachmentViolations { inherit instances storageVolumes; }
     ++ identityAllowlistViolations { inherit instances storageVolumes; }
-    ++ contractViolations { inherit workloads hosts; };
+    ++ contractViolations { inherit workloads hosts; }
+    ++ instanceDeclarationViolations { inherit instances workloads; }
+    ++ volumeDeclarationViolations { inherit instances storageVolumes hosts; }
+    ++ dependsOnViolations { inherit instances storageVolumes images; }
+    ++ profileViolations { inherit instances workloads hosts; }
+    ++ ociContractViolations (
+      { inherit workloads; } // lib.optionalAttrs (upgradeTiers != null) { inherit upgradeTiers; }
+    )
+    ++ ociToolsViolations { inherit instances storageVolumes; };
 in
 {
   inherit
@@ -859,6 +1236,12 @@ in
     volumeGuardViolations
     volumeAttachmentViolations
     identityAllowlistViolations
+    instanceDeclarationViolations
+    volumeDeclarationViolations
+    dependsOnViolations
+    profileViolations
+    ociContractViolations
+    ociToolsViolations
     allViolations
     ;
 }

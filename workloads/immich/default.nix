@@ -54,6 +54,7 @@
     name = "immich_db";
     pool = "default";
     project = "lab-gpu";
+    remote = "tiny1";
     lifecycle.prevent_destroy = true;
   };
 
@@ -61,6 +62,7 @@
     name = "immich-persist";
     pool = "default";
     project = "lab-gpu";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };

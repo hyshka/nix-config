@@ -24,6 +24,12 @@ let
     volumeGuardViolations
     volumeAttachmentViolations
     identityAllowlistViolations
+    instanceDeclarationViolations
+    volumeDeclarationViolations
+    dependsOnViolations
+    profileViolations
+    ociContractViolations
+    ociToolsViolations
     allViolations
     ;
 
@@ -113,10 +119,11 @@ let
       workloads ? { },
       workloadMetadata ? null,
       inlineRoutes ? [ ],
+      instances ? { },
     }:
     routeViolations (
       {
-        inherit workloads inlineRoutes;
+        inherit workloads inlineRoutes instances;
       }
       // lib.optionalAttrs (workloadMetadata != null) { inherit workloadMetadata; }
     );
@@ -175,6 +182,74 @@ let
     };
   };
 
+  declarationFixture =
+    {
+      instances ? { },
+      workloads ? { },
+    }:
+    instanceDeclarationViolations { inherit instances workloads; };
+
+  volumeDeclarationFixture =
+    {
+      instances ? { },
+      storageVolumes ? { },
+      hosts ? platform.hosts,
+    }:
+    volumeDeclarationViolations { inherit instances storageVolumes hosts; };
+
+  dependsOnFixture =
+    {
+      instances ? { },
+      storageVolumes ? { },
+      images ? { },
+    }:
+    dependsOnViolations { inherit instances storageVolumes images; };
+
+  profileFixture =
+    {
+      instances ? { },
+      workloads ? { },
+      hosts ? platform.hosts,
+    }:
+    profileViolations { inherit instances workloads hosts; };
+
+  ociContractFixture =
+    {
+      workloads ? { },
+      upgradeTiers ? null,
+    }:
+    ociContractViolations (
+      { inherit workloads; } // lib.optionalAttrs (upgradeTiers != null) { inherit upgradeTiers; }
+    );
+
+  ociToolsFixture =
+    {
+      instances ? { },
+      storageVolumes ? { },
+    }:
+    ociToolsViolations { inherit instances storageVolumes; };
+
+  toolsDevice = properties: {
+    name = "tools";
+    type = "disk";
+    properties = {
+      source = "oci-tools-sops";
+      path = "/tools";
+    }
+    // properties;
+  };
+
+  toolsVolume = {
+    "oci-tools-sops" = {
+      name = "oci-tools-sops";
+      remote = "tiny1";
+      project = "lab-default";
+      lifecycle.prevent_destroy = true;
+    };
+  };
+
+  sopsEntrypoint = "/tools/sops exec-env /persist/etc/sops/example.yaml /app";
+
   kitchenSink = {
     instances = {
       "bad-kfd" = {
@@ -218,6 +293,28 @@ let
         project = "lab-default";
         image = "oci-docker:example.invalid/pinned:1.0";
       };
+      "name-mismatch" = {
+        name = "other-name";
+        remote = "tiny1";
+        project = "lab-default";
+        image = "oci-docker:example.invalid/pinned:1.1";
+        depends_on = [
+          "incus_storage_volume.missing-target"
+          "incus_image.base-container-tiny1-lab-default"
+          "incus_network.bridge0"
+          "not-a-reference"
+        ];
+        config."oci.entrypoint" = sopsEntrypoint;
+        device = [ (toolsDevice { }) ];
+      };
+      "profile-generated" = {
+        name = "profile-generated";
+        remote = "tiny1";
+        project = "lab-default";
+        image = "nixos/base/container";
+        profiles = [ "default" ];
+        lifecycle.ignore_changes = [ "image" ];
+      };
     };
     workloads = {
       "gen-bad" = {
@@ -233,10 +330,26 @@ let
         tier = "critical";
         oci.image = "oci-docker:example.invalid/pinned:1.0";
       };
+      "profile-null" = {
+        runtime = "nixos-container";
+        remote = "starship";
+        project = "lab-ai";
+      };
+      "profile-generated" = {
+        runtime = "nixos-container";
+        remote = "tiny1";
+        project = "lab-default";
+        profile = "nixos-container";
+      };
     };
     storageVolumes = {
       "unguarded-vol" = {
         name = "unguarded-vol";
+      };
+      "vol-decl" = {
+        name = "vol-decl-other";
+        project = "lab-default";
+        lifecycle.prevent_destroy = true;
       };
     };
     workloadMetadata = {
@@ -250,6 +363,13 @@ let
       };
     };
     inlineRoutes = [ ];
+    images = {
+      "base-container-tiny1-lab-default" = { };
+    };
+    upgradeTiers = {
+      default = [ "contract-bad" ];
+      critical = [ ];
+    };
     baseTargets = [
       {
         remote = "tiny1";
@@ -544,6 +664,38 @@ let
           remote = "starship";
           routes.app = { };
         };
+      };
+      instances = {
+        a = {
+          name = "a";
+        };
+        b = {
+          name = "b";
+        };
+      };
+    }))
+    (expectNoViolations "routes with matching instance allowed" (routeFixture {
+      workloadMetadata.a = {
+        remote = "tiny1";
+        routes.app = { };
+      };
+      instances.a = {
+        name = "a";
+      };
+    }))
+    (expectViolations "routes without instance rejected"
+      [ "workloads.a declares Caddy route label(s) app but there is no resource.incus_instance.a" ]
+      (routeFixture {
+        workloadMetadata.a = {
+          remote = "tiny1";
+          routes.app = { };
+        };
+      })
+    )
+    (expectNoViolations "workload metadata without routes needs no instance" (routeFixture {
+      workloadMetadata.a = {
+        remote = "tiny1";
+        routes = { };
       };
     }))
     (expectViolations "routes duplicate label on same remote rejected"
@@ -1041,6 +1193,481 @@ let
         storageVolumes = binderyVolume { "initial.uid" = "999"; };
       })
     )
+    (expectViolations "identity raw.idmap reversed range rejected" [ "invalid line" ] (identityFixture {
+      instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999-997 997-999";
+    }))
+    (expectViolations "identity raw.idmap with extra field rejected" [ "invalid line" ]
+      (identityFixture {
+        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999 999";
+      })
+    )
+
+    (expectNoViolations "declaration instance matches contract allowed" (declarationFixture {
+      workloads.web = {
+        runtime = "nixos-container";
+        remote = "tiny1";
+        project = "lab-default";
+      };
+      instances.web = {
+        name = "web";
+        remote = "tiny1";
+        project = "lab-default";
+      };
+    }))
+    (expectViolations "declaration instance name must match key"
+      [ ''incus_instance.web must set name = "web", got "other"'' ]
+      (declarationFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+        instances.web = {
+          name = "other";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "declaration instance remote must match contract"
+      [ ''incus_instance.web remote "starship" must match workloads.web.remote "tiny1"'' ]
+      (declarationFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+        instances.web = {
+          name = "web";
+          remote = "starship";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "declaration instance project must match contract"
+      [ ''incus_instance.web project "lab-gpu" must match workloads.web.project "lab-default"'' ]
+      (declarationFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+        instances.web = {
+          name = "web";
+          remote = "tiny1";
+          project = "lab-gpu";
+        };
+      })
+    )
+    (expectViolations "declaration workload without instance rejected"
+      [ "workloads.web has no resource.incus_instance.web" ]
+      (declarationFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "declaration instance without workload rejected"
+      [ "incus_instance.rogue is not a declared workload" ]
+      (declarationFixture {
+        instances.rogue = {
+          name = "rogue";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+
+    (expectNoViolations "volume declaration explicit fields allowed" (volumeDeclarationFixture {
+      storageVolumes.data = {
+        name = "data";
+        remote = "tiny1";
+        project = "lab-default";
+        lifecycle.prevent_destroy = true;
+      };
+      instances.app = {
+        remote = "tiny1";
+        project = "lab-default";
+        device = [
+          {
+            name = "data";
+            type = "disk";
+            properties = {
+              source = "data";
+              path = "/data";
+            };
+          }
+        ];
+      };
+    }))
+    (expectViolations "volume name must match key"
+      [ ''incus_storage_volume.data must set name = "data", got "other"'' ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "other";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "volume missing remote rejected"
+      [ "incus_storage_volume.data must set an explicit remote" ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "volume missing project rejected"
+      [ "incus_storage_volume.data must set an explicit project" ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          remote = "tiny1";
+        };
+      })
+    )
+    (expectViolations "volume unknown remote rejected"
+      [ "incus_storage_volume.data targets remote no-such-remote, which platform.hosts does not declare" ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          remote = "no-such-remote";
+          project = "lab-default";
+        };
+      })
+    )
+    (expectViolations "volume unknown project rejected"
+      [
+        "incus_storage_volume.data targets project no-such-project on tiny1, which platform.hosts does not declare"
+      ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          remote = "tiny1";
+          project = "no-such-project";
+        };
+      })
+    )
+    (expectViolations "volume attached from another project rejected"
+      [
+        "incus_storage_volume.data is attached to incus_instance.app in tiny1/lab-gpu, but the volume is declared in tiny1/lab-default"
+      ]
+      (volumeDeclarationFixture {
+        storageVolumes.data = {
+          name = "data";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-gpu";
+          device = [
+            {
+              name = "data";
+              type = "disk";
+              properties = {
+                source = "data";
+                path = "/data";
+              };
+            }
+          ];
+        };
+      })
+    )
+
+    (expectNoViolations "depends_on existing volume and base image allowed" (dependsOnFixture {
+      instances.app.depends_on = [
+        "incus_storage_volume.data"
+        "incus_image.base-container-tiny1-lab-default"
+      ];
+      storageVolumes.data = {
+        name = "data";
+      };
+      images."base-container-tiny1-lab-default" = { };
+    }))
+    (expectViolations "depends_on missing volume rejected"
+      [
+        ''incus_instance.app depends_on entry "incus_storage_volume.missing" does not match any declared resource''
+      ]
+      (dependsOnFixture {
+        instances.app.depends_on = [ "incus_storage_volume.missing" ];
+      })
+    )
+    (expectViolations "depends_on missing base image rejected"
+      [
+        ''incus_instance.app depends_on entry "incus_image.base-container-tiny1-lab-gpu" does not match any declared resource''
+      ]
+      (dependsOnFixture {
+        instances.app.depends_on = [ "incus_image.base-container-tiny1-lab-gpu" ];
+        images."base-container-tiny1-lab-default" = { };
+      })
+    )
+    (expectViolations "depends_on malformed entry rejected"
+      [ ''incus_instance.app depends_on entry "incus_storage_volume" must be <resource_type>.<name>'' ]
+      (dependsOnFixture {
+        instances.app.depends_on = [ "incus_storage_volume" ];
+      })
+    )
+    (expectViolations "depends_on unknown resource type rejected"
+      [
+        ''incus_instance.app depends_on entry "incus_network.bridge0" references unknown resource type incus_network''
+      ]
+      (dependsOnFixture {
+        instances.app.depends_on = [ "incus_network.bridge0" ];
+      })
+    )
+    (expectViolations "depends_on on a storage volume is validated too"
+      [
+        ''incus_storage_volume.data depends_on entry "incus_storage_volume.missing" does not match any declared resource''
+      ]
+      (dependsOnFixture {
+        storageVolumes.data = {
+          name = "data";
+          depends_on = [ "incus_storage_volume.missing" ];
+        };
+      })
+    )
+
+    (expectNoViolations "profile null allowed when project lists default" (profileFixture {
+      workloads.web = {
+        runtime = "nixos-container";
+        remote = "tiny1";
+        project = "lab-default";
+      };
+      instances.web = {
+        name = "web";
+        remote = "tiny1";
+        project = "lab-default";
+      };
+    }))
+    (expectNoViolations "profile listed and generated profiles match allowed" (profileFixture {
+      workloads.web = {
+        runtime = "nixos-container";
+        remote = "tiny1";
+        project = "lab-default";
+        profile = "nixos-container";
+      };
+      instances.web = {
+        name = "web";
+        remote = "tiny1";
+        project = "lab-default";
+        profiles = [ "nixos-container" ];
+      };
+    }))
+    (expectViolations "profile null rejected when project omits default"
+      [
+        ''workloads.web omits profile, but platform.hosts.starship.projects.lab-ai.profiles does not list "default"''
+      ]
+      (profileFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "starship";
+          project = "lab-ai";
+        };
+        instances.web = {
+          name = "web";
+          remote = "starship";
+          project = "lab-ai";
+        };
+      })
+    )
+    (expectViolations "generated profiles must match contract profile"
+      [ ''incus_instance.web profiles ["default"] must match workloads.web.profile "nixos-container"'' ]
+      (profileFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+          profile = "nixos-container";
+        };
+        instances.web = {
+          name = "web";
+          remote = "tiny1";
+          project = "lab-default";
+          profiles = [ "default" ];
+        };
+      })
+    )
+    (expectViolations "generated profiles must be absent when profile is null"
+      [ "incus_instance.web must not set profiles when workloads.web.profile is null" ]
+      (profileFixture {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "lab-default";
+        };
+        instances.web = {
+          name = "web";
+          remote = "tiny1";
+          project = "lab-default";
+          profiles = [ "default" ];
+        };
+      })
+    )
+
+    (expectNoViolations "OCI contract workload outside tiers allowed" (ociContractFixture {
+      workloads.oci-app = {
+        runtime = "oci";
+        oci.image = "oci-docker:example.invalid/pinned:1.0";
+      };
+      upgradeTiers = {
+        default = [ ];
+        critical = [ ];
+      };
+    }))
+    (expectNoViolations "closure workload in a tier allowed" (ociContractFixture {
+      workloads.web = {
+        runtime = "nixos-container";
+      };
+      upgradeTiers = {
+        default = [ "web" ];
+        critical = [ ];
+      };
+    }))
+    (expectViolations "OCI workload in an upgrade tier rejected"
+      [ "workloads.oci-app runtime oci must not appear in upgradeTiers" ]
+      (ociContractFixture {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+        upgradeTiers = {
+          default = [ "oci-app" ];
+          critical = [ ];
+        };
+      })
+    )
+    (expectViolations "OCI contract latest image rejected"
+      [
+        ''workloads.oci-app oci.image "oci-docker:example.invalid/app:latest" must not use the :latest tag''
+      ]
+      (ociContractFixture {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/app:latest";
+        };
+        upgradeTiers = {
+          default = [ ];
+          critical = [ ];
+        };
+      })
+    )
+
+    (expectNoViolations "tools volume read-only on tiny1/lab-default allowed" (ociToolsFixture {
+      instances.app = {
+        remote = "tiny1";
+        project = "lab-default";
+        config."oci.entrypoint" = sopsEntrypoint;
+        config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+        device = [ (toolsDevice { readonly = "true"; }) ];
+      };
+      storageVolumes = toolsVolume;
+    }))
+    (expectViolations "tools volume writable mount rejected"
+      [ ''incus_instance.app device "tools" must mount oci-tools-sops read-only (readonly = "true")'' ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          device = [ (toolsDevice { }) ];
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
+    (expectViolations "tools volume outside tiny1/lab-default rejected"
+      [
+        "incus_instance.app in starship/lab-ai must not mount oci-tools-sops; only workloads in tiny1/lab-default may use it"
+      ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "starship";
+          project = "lab-ai";
+          device = [ (toolsDevice { readonly = "true"; }) ];
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
+    (expectViolations "sops entrypoint without tools mount rejected"
+      [
+        "incus_instance.app runs /tools/sops in oci.entrypoint but does not mount the oci-tools-sops volume"
+      ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          config."oci.entrypoint" = sopsEntrypoint;
+          config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
+    (expectViolations "sops entrypoint without key path rejected"
+      [
+        ''incus_instance.app must set config."environment.SOPS_AGE_KEY_FILE" to /persist/etc/sops/age.key''
+      ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          config."oci.entrypoint" = sopsEntrypoint;
+          device = [ (toolsDevice { readonly = "true"; }) ];
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
+    (expectViolations "wrong sops key path rejected"
+      [
+        ''incus_instance.app must set config."environment.SOPS_AGE_KEY_FILE" to /persist/etc/sops/age.key''
+      ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          config."environment.SOPS_AGE_KEY_FILE" = "/etc/sops/age.key";
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
+    (expectViolations "tools mount without declared volume rejected"
+      [
+        "incus_instance.app mounts oci-tools-sops, which must be declared as resource.incus_storage_volume.oci-tools-sops"
+      ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          device = [ (toolsDevice { readonly = "true"; }) ];
+        };
+      })
+    )
+    (expectViolations "tools volume declared outside tiny1/lab-default rejected"
+      [ "incus_storage_volume.oci-tools-sops must be declared in tiny1/lab-default" ]
+      (ociToolsFixture {
+        storageVolumes."oci-tools-sops" = {
+          name = "oci-tools-sops";
+          remote = "starship";
+          project = "lab-ai";
+          lifecycle.prevent_destroy = true;
+        };
+      })
+    )
+
+    (expectNoViolations "imageLifecycle OCI instance may ignore other attributes"
+      (imageLifecycleViolations {
+        workloads.oci-app = {
+          runtime = "oci";
+          oci.image = "oci-docker:example.invalid/pinned:1.0";
+        };
+        instances.oci-app = {
+          image = "oci-docker:example.invalid/pinned:1.0";
+          lifecycle.ignore_changes = [ "config" ];
+        };
+      })
+    )
 
     (expectEqual "allViolations empty input" (allViolations { }) [ ])
     (expectEqual "allViolations composes every named validator in order" (allViolations kitchenSink) (
@@ -1056,6 +1683,12 @@ let
       ++ volumeAttachmentViolations kitchenSink
       ++ identityAllowlistViolations kitchenSink
       ++ contractViolations kitchenSink
+      ++ instanceDeclarationViolations kitchenSink
+      ++ volumeDeclarationViolations kitchenSink
+      ++ dependsOnViolations kitchenSink
+      ++ profileViolations kitchenSink
+      ++ ociContractViolations kitchenSink
+      ++ ociToolsViolations kitchenSink
     ))
     (expectEqual "allViolations fixture hits unixCharViolations" (
       unixCharViolations kitchenSink != [ ]
@@ -1086,6 +1719,24 @@ let
     ) true)
     (expectEqual "allViolations fixture hits contractViolations" (
       contractViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits instanceDeclarationViolations" (
+      instanceDeclarationViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits volumeDeclarationViolations" (
+      volumeDeclarationViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits dependsOnViolations" (
+      dependsOnViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits profileViolations" (
+      profileViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits ociContractViolations" (
+      ociContractViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits ociToolsViolations" (
+      ociToolsViolations kitchenSink != [ ]
     ) true)
 
     (expectEqual "project.workloadMetadata derives contract routes and activation"
@@ -1443,6 +2094,117 @@ let
           ''incus_instance.validation-oci-latest image "oci-docker:example.invalid/pinned:latest" must not use the :latest tag''
         ];
 
+  declarationFailureAssertions =
+    integrationFailureChecks "instance name mismatch invalid integration" {
+      resource.incus_instance."validation-name" = {
+        name = "validation-other";
+        remote = "tiny1";
+        project = "lab-default";
+        type = "container";
+        image = "oci-docker:example.invalid/pinned:7.0";
+      };
+    } [ ''incus_instance.validation-name must set name = "validation-name", got "validation-other"'' ]
+    ++ integrationFailureChecks "undeclared instance invalid integration" {
+      resource.incus_instance."validation-rogue" = {
+        name = "validation-rogue";
+        remote = "tiny1";
+        project = "lab-default";
+        type = "container";
+        image = "oci-docker:example.invalid/pinned:8.0";
+      };
+    } [ "incus_instance.validation-rogue is not a declared workload" ]
+    ++
+      integrationFailureChecks "instance project mismatch invalid integration"
+        {
+          workloads."validation-project-drift" = {
+            runtime = "oci";
+            project = "lab-default";
+            oci.image = "oci-docker:example.invalid/pinned:9.0";
+          };
+          resource.incus_instance."validation-project-drift" = {
+            project = lib.mkForce "lab-gpu";
+          };
+        }
+        [
+          ''incus_instance.validation-project-drift project "lab-gpu" must match workloads.validation-project-drift.project "lab-default"''
+        ]
+    ++ integrationFailureChecks "volume missing remote invalid integration" {
+      resource.incus_storage_volume."validation-vol" = {
+        name = "validation-vol";
+        project = "lab-default";
+        lifecycle.prevent_destroy = true;
+      };
+      resource.incus_instance."validation-vol-owner" = {
+        name = "validation-vol-owner";
+        remote = "tiny1";
+        project = "lab-default";
+        type = "container";
+        image = "oci-docker:example.invalid/pinned:10.0";
+        device = [
+          {
+            name = "vol";
+            type = "disk";
+            properties = {
+              source = "validation-vol";
+              path = "/vol";
+            };
+          }
+        ];
+      };
+    } [ "incus_storage_volume.validation-vol must set an explicit remote" ]
+    ++
+      integrationFailureChecks "depends_on missing target invalid integration"
+        {
+          workloads."validation-depends" = {
+            runtime = "oci";
+            oci.image = "oci-docker:example.invalid/pinned:11.0";
+          };
+          resource.incus_instance."validation-depends" = {
+            depends_on = [ "incus_storage_volume.validation-missing" ];
+          };
+        }
+        [
+          ''incus_instance.validation-depends depends_on entry "incus_storage_volume.validation-missing" does not match any declared resource''
+        ]
+    ++
+      integrationFailureChecks "profile null without default invalid integration"
+        {
+          workloads."validation-profile-null" = {
+            runtime = "nixos-container";
+            remote = "starship";
+            project = "lab-ai";
+            nixos.configuration = { };
+          };
+        }
+        [
+          ''workloads.validation-profile-null omits profile, but platform.hosts.starship.projects.lab-ai.profiles does not list "default"''
+        ]
+    ++
+      integrationFailureChecks "tools volume writable invalid integration"
+        {
+          workloads."validation-tools" = {
+            runtime = "oci";
+            oci.image = "oci-docker:example.invalid/pinned:12.0";
+          };
+          resource.incus_instance."validation-tools" = {
+            config."oci.entrypoint" = "/tools/sops exec-env /persist/etc/sops/validation.yaml /app";
+            device = [
+              {
+                name = "tools";
+                type = "disk";
+                properties = {
+                  source = "oci-tools-sops";
+                  path = "/tools";
+                };
+              }
+            ];
+          };
+        }
+        [
+          ''incus_instance.validation-tools device "tools" must mount oci-tools-sops read-only (readonly = "true")''
+          ''incus_instance.validation-tools must set config."environment.SOPS_AGE_KEY_FILE" to /persist/etc/sops/age.key''
+        ];
+
   ociNames = [
     "bindery"
     "byparr"
@@ -1566,6 +2328,7 @@ let
     ++ extraIntegrationAssertions
     ++ contractIntegrationAssertions
     ++ contractFailureAssertions
+    ++ declarationFailureAssertions
     ++ ociMigrationAssertions;
 in
 if failures != [ ] then

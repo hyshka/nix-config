@@ -37,6 +37,7 @@ in
     name = "calibre-persist";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };

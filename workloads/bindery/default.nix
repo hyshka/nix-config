@@ -54,6 +54,7 @@ in
     name = "bindery-config";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     config."initial.uid" = "999";
     config."initial.gid" = toString platform.ids.mediaGid;

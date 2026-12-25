@@ -60,6 +60,7 @@
     name = "samba-persist";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
@@ -68,6 +69,7 @@
     name = "samba-tm_share";
     pool = "default";
     project = "lab-default";
+    remote = "tiny1";
     config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
