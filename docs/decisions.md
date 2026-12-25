@@ -185,6 +185,7 @@ reason. Put details in the linked doc.
   `validate`, `tofu`, `publish`, and `upgrade`. Validate and lint hold no
   deployment credential, publish holds only the Niks3 write token, upgrade holds
   only Incus access, and tofu holds the state, encryption, and Incus
-  credentials. Every job's `runs-on` label matches its runner label, and one
+  credentials. Every job that runs on `starship` has a `runs-on` label matching
+  its runner label; `renovate` and `flake-checker` stay on `ubuntu-latest`. One
   `upgrade` job loops `platform.tiers` through `upgradeTierOrder` instead of one
   job per tier. See `docs/ci-runners.md`.

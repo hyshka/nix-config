@@ -1,6 +1,7 @@
 # CI runners
 
-Forgejo Actions jobs run on four Forgejo Runner instances on `starship`. Each
+Forgejo Actions jobs that run Nix run on four Forgejo Runner instances on
+`starship`; `renovate` and `flake-checker` stay on `ubuntu-latest`. Each
 instance is its own systemd service with its own registration, state directory,
 and systemd credential set, so a job holds only the credentials its class needs.
 

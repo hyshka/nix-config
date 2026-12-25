@@ -65,7 +65,7 @@ jobs:
       forgejo.event_name != 'pull_request' && forgejo.ref == 'refs/heads/main'
     runs-on: upgrade
     env:
-      CI: true
+      CI: "true"
     steps:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Activate tiers
@@ -74,6 +74,13 @@ jobs:
 
           export INCUS_CONF="$RUNTIME_DIRECTORY"
 
-          for tier in $(nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep " " names'); do
+          order="$(nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep " " names')"
+          read -ra tiers <<<"$order"
+          if [ "${#tiers[@]}" -eq 0 ]; then
+            echo "upgrade: upgradeTierOrder returned no tiers" >&2
+            exit 1
+          fi
+
+          for tier in "${tiers[@]}"; do
             nix run .#upgrade-tier -- "$tier"
           done

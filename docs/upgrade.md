@@ -80,14 +80,22 @@ The `upgrade` job reads the tier order from the flake and runs each tier in
 turn:
 
 ```bash
-for tier in $(nix eval --raw .#upgradeTierOrder \
-  --apply 'names: builtins.concatStringsSep " " names'); do
+order="$(nix eval --raw .#upgradeTierOrder \
+  --apply 'names: builtins.concatStringsSep " " names')"
+read -ra tiers <<<"$order"
+if [ "${#tiers[@]}" -eq 0 ]; then
+  echo "upgrade: upgradeTierOrder returned no tiers" >&2
+  exit 1
+fi
+for tier in "${tiers[@]}"; do
   nix run .#upgrade-tier -- "$tier"
 done
 ```
 
+The job fails if `upgradeTierOrder` fails to evaluate or returns no tiers.
 `upgradeTierOrder` is `platform.tiers` (`platform.nix`), so adding a tier needs
-no workflow change.
+no workflow change; `upgrade-tier` validates its tier argument against the same
+order.
 
 Tier membership comes from Nix metadata in `upgradeTiers`. The tiers are
 `default` first, then `critical` (`caddy` and `forgejo` today). Setting
@@ -102,9 +110,9 @@ the operator either reverts the change in git or fixes forward; the next
 main-branch run activates the result. A guest already on the target toplevel
 still has its healthcheck polled and fails the tier if it is unhealthy.
 Failed tiers stop the chain. The job runs on the `upgrade` runner, which holds
-only the Incus client certificate, key, and remote configuration, so it has no
-AWS, S3, encryption, or Niks3 credential and does not update the live/previous
-cache pins. See [`ci-runners.md`](ci-runners.md).
+only the Incus client certificate, key, pinned server certificates, and remote
+configuration, so it has no AWS, S3, encryption, or Niks3 credential and does
+not update the live/previous cache pins. See [`ci-runners.md`](ci-runners.md).
 
 `upgrade` requires a readable `$INCUS_CONF/config.yml` when `CI` is set, and
 fails before any Incus call when the runner did not provide one. A local run
@@ -174,7 +182,7 @@ the guest and reruns.
 
 ```bash
 bash scripts/test-upgrade.sh          # all suites
-bash scripts/test-upgrade.sh health   # activation, env, or health only
+bash scripts/test-upgrade.sh env      # or activation, health
 bash scripts/test-upgrade-tier.sh     # tier runner order and stop-on-failure
 nix build .#checks.x86_64-linux.upgrade-tiers
 ```
@@ -183,8 +191,9 @@ The test suite uses a fake `incus` and checks the command order, cache-only
 copy, stop-on-failure behavior, already-live skip with health still polled,
 transport-error reporting, current-system verification, health polling, and the
 `CI` environment check on `$INCUS_CONF/config.yml`.
-`test-upgrade-tier.sh` checks tier evaluation, the platform tier loop, and
-stop-on-failure with a fake `upgrade`. The tier membership check is
+`test-upgrade-tier.sh` checks tier evaluation, the deploy workflow's tier
+loop including evaluation and empty-order failures, and stop-on-failure with a
+fake `upgrade`. The tier membership check is
 `nix build .#checks.x86_64-linux.upgrade-tiers`. The healthcheck module check
 is `nix build .#checks.x86_64-linux.healthcheck-module`.
 

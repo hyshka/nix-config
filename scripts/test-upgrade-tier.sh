@@ -10,8 +10,15 @@ cat >"$tmp/bin/nix" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$FAKE_NIX_LOG"
-if [ "${FAKE_NIX_FAIL:-0}" = 1 ]; then
-	echo "fake nix eval failure" >&2
+if [ "${1:-}" = run ]; then
+	if [ "${2:-}" != ".#upgrade-tier" ] || [ "${3:-}" != "--" ] || [ "$#" -ne 4 ]; then
+		echo "unexpected nix run invocation: $*" >&2
+		exit 1
+	fi
+	exec "$FAKE_ROOT/scripts/upgrade-tier.sh" "$4"
+fi
+if [ "${1:-}" != eval ]; then
+	echo "unexpected nix invocation: $*" >&2
 	exit 1
 fi
 mode=""
@@ -27,12 +34,25 @@ for arg in "$@"; do
 	--raw) raw=1 ;;
 	*'#upgradeTiers.default') mode=default ;;
 	*'#upgradeTiers.critical') mode=critical ;;
+	*'#upgradeTiers.'*) mode=unknown-tier ;;
 	*'#upgradeTierOrder') mode=order ;;
 	esac
 done
+if [ "${FAKE_NIX_FAIL:-0}" = 1 ]; then
+	echo "fake nix eval failure" >&2
+	exit 1
+fi
+if [ -n "${FAKE_NIX_FAIL_MODE:-}" ] && [ "$FAKE_NIX_FAIL_MODE" = "$mode" ]; then
+	echo "fake nix eval failure for $mode" >&2
+	exit 1
+fi
 case "$mode" in
 default) printf 'alpha\nbeta\n' ;;
 critical) printf '%s' "${FAKE_CRITICAL_NAMES:-}" ;;
+unknown-tier)
+	echo "unexpected tier evaluation: $*" >&2
+	exit 1
+	;;
 order)
 	[ "$raw" -eq 1 ] || {
 		echo "tier order eval must pass --raw" >&2
@@ -42,7 +62,7 @@ order)
 		echo "unexpected tier order apply expression: $apply" >&2
 		exit 1
 	}
-	printf '%s' "${FAKE_TIER_ORDER:-default critical}"
+	printf '%s' "${FAKE_TIER_ORDER-default critical}"
 	;;
 *)
 	echo "unexpected nix invocation: $*" >&2
@@ -71,8 +91,33 @@ chmod +x "$tmp/bin/upgrade"
 export PATH="$tmp/bin:$PATH"
 export FAKE_NIX_LOG="$tmp/nix.log"
 export FAKE_UPGRADE_LOG="$tmp/upgrade.log"
+export FAKE_ROOT="$root"
 
 cd "$root"
+
+workflow="$root/.forgejo/workflows/deploy.yml"
+workflow_step="$(
+	awk '
+		/^      - name: Activate tiers$/ { step = 1; next }
+		step && /^        run: \|$/ { body = 1; next }
+		body {
+			if ($0 ~ /^[[:space:]]*$/) {
+				print ""
+				next
+			}
+			if ($0 ~ /^          /) {
+				sub(/^          /, "")
+				print
+				next
+			}
+			exit
+		}
+	' "$workflow"
+)"
+if [ -z "$workflow_step" ]; then
+	echo "could not extract the upgrade workflow step from $workflow" >&2
+	exit 1
+fi
 
 pass=0
 fail=0
@@ -80,8 +125,8 @@ fail=0
 reset_case() {
 	: >"$FAKE_NIX_LOG"
 	: >"$FAKE_UPGRADE_LOG"
-	unset FAKE_NIX_FAIL FAKE_UPGRADE_FAIL FAKE_UPGRADE_FAIL_EXIT \
-		FAKE_CRITICAL_NAMES FAKE_TIER_ORDER
+	unset FAKE_NIX_FAIL FAKE_NIX_FAIL_MODE FAKE_UPGRADE_FAIL \
+		FAKE_UPGRADE_FAIL_EXIT FAKE_CRITICAL_NAMES FAKE_TIER_ORDER
 }
 
 run_tier() {
@@ -95,12 +140,9 @@ run_tier_loop() {
 	set +e
 	output="$(
 		exec 2>&1
-		set -euo pipefail
-		order="$(nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep " " names')"
-		read -ra tiers <<<"$order"
-		for tier in "${tiers[@]}"; do
-			"$root/scripts/upgrade-tier.sh" "$tier"
-		done
+		RUNTIME_DIRECTORY="$tmp/runtime"
+		export RUNTIME_DIRECTORY
+		eval "$workflow_step"
 	)"
 	status=$?
 	set -e
@@ -147,11 +189,19 @@ reset_case
 run_tier staging
 assert_eq "invalid tier exits 2" "2" "$status"
 assert_contains "invalid tier prints usage on stderr" "usage:" "$output"
-assert_empty "invalid tier calls no nix" "$(cat "$FAKE_NIX_LOG")"
+assert_contains "invalid tier reads the tier order" "#upgradeTierOrder" "$(cat "$FAKE_NIX_LOG")"
+assert_empty "invalid tier evaluates no tier names" "$(grep -o '#upgradeTiers\.' "$FAKE_NIX_LOG" || true)"
 assert_empty "invalid tier calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
 
 reset_case
-export FAKE_NIX_FAIL=1
+export FAKE_NIX_FAIL_MODE=order
+run_tier default
+assert_nonzero "tier order evaluation failure exits nonzero" "$status"
+assert_contains "tier order evaluation failure reports the order" "failed to evaluate tier order" "$output"
+assert_empty "tier order evaluation failure calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
+
+reset_case
+export FAKE_NIX_FAIL_MODE=default
 run_tier default
 assert_nonzero "nix eval failure exits nonzero" "$status"
 assert_contains "nix eval failure reports the tier" "failed to evaluate tier default" "$output"
@@ -176,6 +226,13 @@ assert_empty "empty critical tier calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
 assert_contains "critical tier evaluates upgradeTiers.critical" "path:$root#upgradeTiers.critical" "$(cat "$FAKE_NIX_LOG")"
 
 reset_case
+export FAKE_TIER_ORDER=default
+run_tier critical
+assert_eq "tier absent from upgradeTierOrder exits 2" "2" "$status"
+assert_contains "tier absent from upgradeTierOrder prints usage" "usage:" "$output"
+assert_empty "tier absent from upgradeTierOrder calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
+
+reset_case
 export FAKE_CRITICAL_NAMES=$'gamma\n'
 run_tier_loop
 assert_eq "tier loop exits zero" "0" "$status"
@@ -197,10 +254,23 @@ run_tier_loop
 assert_nonzero "tier loop fails when the tier order evaluation fails" "$status"
 assert_empty "tier loop order failure calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
 
-workflow="$root/.forgejo/workflows/deploy.yml"
+reset_case
+export FAKE_TIER_ORDER=""
+run_tier_loop
+assert_nonzero "tier loop fails when the tier order is empty" "$status"
+assert_empty "empty tier order calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
+assert_contains "empty tier order reports no tiers" "returned no tiers" "$output"
+
+reset_case
+export FAKE_TIER_ORDER="   "
+run_tier_loop
+assert_nonzero "tier loop fails when the tier order is blank" "$status"
+assert_empty "blank tier order calls no upgrade" "$(cat "$FAKE_UPGRADE_LOG")"
+
 assert_eq "deploy workflow runs exactly one upgrade job" "1" "$(grep -c 'runs-on: upgrade' "$workflow" || true)"
 assert_eq "deploy workflow has no per-tier upgrade jobs" "0" "$(grep -c 'upgrade-default\|upgrade-critical' "$workflow" || true)"
 assert_contains "deploy workflow loops the platform tier order" "nix eval --raw .#upgradeTierOrder --apply 'names: builtins.concatStringsSep \" \" names'" "$(cat "$workflow")"
+assert_contains "deploy workflow step captures the tier order before looping" "order=\"\$(nix eval --raw .#upgradeTierOrder --apply" "$workflow_step"
 
 if [ "$fail" -ne 0 ]; then
 	echo "upgrade-tier tests failed: $fail failed, $pass passed" >&2
