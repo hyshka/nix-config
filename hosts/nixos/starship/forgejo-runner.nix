@@ -109,7 +109,7 @@ let
       name = "validate";
       label = "validate:host";
       capacity = 2;
-      uuid = "00000000-0000-4000-8000-000000000001";
+      uuid = "e9e7e957-01e4-48b0-9796-cdb19231877b";
       tokenSecret = "forgejo-validate-runner-token";
     };
 
@@ -131,7 +131,7 @@ let
       name = "publish";
       label = "publish:host";
       capacity = 1;
-      uuid = "00000000-0000-4000-8000-000000000002";
+      uuid = "8ea9de27-805d-45d5-88c9-0e22c122ef3d";
       tokenSecret = "forgejo-publish-runner-token";
       credentials = [
         "niks3-api-token:${config.sops.secrets.niks3-api-token.path}"
@@ -142,7 +142,7 @@ let
       name = "upgrade";
       label = "upgrade:host";
       capacity = 1;
-      uuid = "00000000-0000-4000-8000-000000000003";
+      uuid = "18fd2f5d-53ad-459a-a943-7a4c3e5c0df2";
       tokenSecret = "forgejo-upgrade-runner-token";
       incus = true;
       credentials = incusCredentials;
