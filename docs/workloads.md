@@ -161,11 +161,10 @@ invariants E1-E10 and their exemptions are in
 
 ## Operator prerequisites
 
-- **Starship storage pool.** Starship's live `default` pool is `btrfs` and
-  image-backed, while its preseed declares a `dir` pool. Preseed overwrites
-  existing entities on every boot, so migrate or replace the existing
-  `default` pool before deploying starship with this preseed entry, and verify
-  the pool on deploy.
+- **Starship storage pool.** Starship's `default` pool is preseeded as
+  `btrfs` at `/var/lib/incus/disks/default.img` with size `100GiB`, matching
+  the existing live pool. Deploying `starship` should leave the pool unchanged;
+  verify it after the manual host deploy.
 - **CI runner registration.** `validate:host`, `publish:host`, and
   `upgrade:host` are new runner registrations; `tofu:host` keeps its existing
   UUID. Register the three new runners in Forgejo, add

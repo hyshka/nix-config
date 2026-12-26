@@ -73,9 +73,10 @@ let
         };
         pools = {
           default = {
-            driver = "dir";
-            description = "SSD-backed storage for databases and container state";
-            source = "/var/lib/incus/storage-pools/default";
+            driver = "btrfs";
+            description = "";
+            source = "/var/lib/incus/disks/default.img";
+            size = "100GiB";
           };
         };
         projects = {

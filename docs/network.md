@@ -23,14 +23,13 @@ are declared in `hosts/registry.nix`. The public `images`, `oci-docker`, and
 | Public remotes | `images`, `oci-docker`, `oci-github` | `workloads/tofu.nix` |
 | Bridge on `tiny1` | `incusbr0` `10.223.27.1/24` | `hosts/nixos/tiny1/services/incus.nix` |
 | Bridge on `starship` | `incusbr0` `10.166.156.1/24` | `hosts/nixos/starship/incus.nix` |
-| Pool `default` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |
+| Pool `default` on `tiny1` | `dir`, `/var/lib/incus/storage-pools/default`, SSD | host preseed |
+| Pool `default` on `starship` | `btrfs`, `/var/lib/incus/disks/default.img`, 100GiB | host preseed |
 | Pool `storage` | `dir`, `/mnt/storage/incus`, HDD | host preseed |
 | Projects | `lab-default`; `lab-gpu` (tiny1) and `lab-ai` (starship) for device passthrough | host preseed |
 
-`starship`'s preseed declares `default` as a `dir` pool at
-`/var/lib/incus/storage-pools/default`, but its live `default` pool is `btrfs`
-image-backed. Preseed overwrites existing entities on every boot, so migrate or
-replace the live pool before the manual `starship` deploy and verify it after.
+`starship`'s preseed matches its existing `btrfs` image-backed `default` pool,
+so the manual `starship` deploy should not change the pool; verify it after.
 See [workloads.md](workloads.md#operator-prerequisites).
 
 Workloads get DHCP addresses and are addressed as `<name>.incus`, which the

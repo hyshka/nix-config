@@ -219,10 +219,9 @@ list (not `_meta`, which holds derived metadata). The validators cover:
   `publish`, and `upgrade`), never inside `forgejo-docker-runner` containers.
   tiny1's pools are `dir`, and virtiofs is slow for many small files.
   `/persist` stays on virtiofs and is backup-worthy.
-- Starship's live `default` storage pool is `btrfs` image-backed, while its
-  preseed declares a `dir` pool. Preseed overwrites existing entities on every
-  boot, so migrate or replace the existing `default` pool before deploying
-  starship with this preseed entry, and verify the pool on deploy.
+- Starship's default storage pool preseed matches the existing live pool:
+  `btrfs` image-backed at `/var/lib/incus/disks/default.img`, size `100GiB`.
+  Deploying starship should leave the pool unchanged; verify it after deploy.
 
 ### Calibre user database
 

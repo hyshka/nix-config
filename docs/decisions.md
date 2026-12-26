@@ -241,9 +241,9 @@ reason. Put details in the linked doc.
   it declares TCP 80 and 443 plus the loopback-only admin port 2019. The
   `scadrial` host Caddy firewall still allows UDP 443 and stays host-owned.
 - **2026-12-24:** Declare `starship`'s `default` storage pool in host preseed as
-  `dir` at `/var/lib/incus/storage-pools/default`. Live `default` is `btrfs`
-  image-backed, and preseed overwrites existing entities on boot, so migrate or
-  replace the live pool before the manual `starship` deploy and verify it after.
+  `btrfs` image-backed at `/var/lib/incus/disks/default.img` with size
+  `100GiB`, matching the existing live pool so the manual `starship` deploy
+  leaves storage unchanged; verify the pool after deploy.
 - **2026-12-24:** A pull request labelled `tofu-plan` runs
   `nix run .#workloads -- plan -refresh=false` and never publishes or upgrades.
   Main applies, and drift runs `plan -detailed-exitcode`.

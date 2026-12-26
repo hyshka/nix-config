@@ -91,7 +91,12 @@ in
       storage_pools = lib.mapAttrsToList (name: pool: {
         inherit name;
         inherit (pool) driver description;
-        config.source = pool.source;
+        config = {
+          inherit (pool) source;
+        }
+        // lib.optionalAttrs (pool ? size) {
+          inherit (pool) size;
+        };
       }) hostFacts.pools;
 
       profiles = lib.concatLists (
