@@ -6,7 +6,6 @@
 }:
 let
   bridge = (import ../../platform.nix).hosts.tiny1.bridge;
-  bridgeSubnet = (import ../bridge-subnet.nix) bridge.ipv4;
 in
 {
   # No /persist volume; the base image's fake mount would fail without one.
@@ -37,7 +36,7 @@ in
     # https://docs.paperless-ngx.com/configuration/
     settings = {
       PAPERLESS_URL = "https://paperless.home.hyshka.com";
-      PAPERLESS_TRUSTED_PROXIES = bridgeSubnet.cidr;
+      PAPERLESS_TRUSTED_PROXIES = bridge.subnet;
       # Pocket ID auth
       PAPERLESS_APPS = "allauth.socialaccount.providers.openid_connect";
       PAPERLESS_SOCIALACCOUNT_PROVIDERS = builtins.toJSON {

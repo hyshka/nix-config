@@ -6,7 +6,6 @@
 }:
 let
   bridge = (import ../../platform.nix).hosts.tiny1.bridge;
-  bridgeSubnet = (import ../bridge-subnet.nix) bridge.ipv4;
 in
 {
   fileSystems."/persist".enable = lib.mkForce false;
@@ -110,7 +109,7 @@ in
         "netbios name" = "tiny1";
         "server string" = "samba";
         "hosts allow" = [
-          bridgeSubnet.prefix
+          bridge.prefix
           "192.168.1."
           "127."
           "100."

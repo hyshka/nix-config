@@ -27,6 +27,8 @@ let
           name = "incusbr0";
           ipv4 = "10.223.27.1/24";
           gateway = "10.223.27.1";
+          subnet = "10.223.27.0/24";
+          prefix = "10.223.27.";
         };
         pools = {
           default = {
@@ -70,6 +72,8 @@ let
           name = "incusbr0";
           ipv4 = "10.166.156.1/24";
           gateway = "10.166.156.1";
+          subnet = "10.166.156.0/24";
+          prefix = "10.166.156.";
         };
         pools = {
           default = {
