@@ -8,20 +8,33 @@ albums:
 people: []
 show_time: true
 time_format: 12
+show_am_pm: true
 show_date: true
-disable_screensaver: true
+date_format: "DDDD, MMMM D"
+font_size: 140
+duration: 45
 optimize_images: true
+disable_screensaver: true
 layout: splitview
+transition: cross-fade
+cross_fade_transition_duration: 2
+show_progress_bar: false
+hide_cursor: true
+disable_navigation: false
 sleep_start: 22
 sleep_end: 7
-sleep_dim_screen: true
-transition: cross-fade
-show_progress_bar: true
-show_album_name: true
+sleep_icon: false
+show_album_name: false
 show_person_name: true
-show_person_age: true
-show_image_time: true
-image_time_format: 12
+show_person_age: false
+show_image_time: false
 show_image_date: true
-show_image_location: true
-show_user: true
+image_date_format: "MMMM D, YYYY"
+show_image_location: false
+show_owner: false
+show_user: false
+more_info:
+  display: false
+burn_in_interval: 5
+burn_in_duration: 30
+burn_in_opacity: 70
