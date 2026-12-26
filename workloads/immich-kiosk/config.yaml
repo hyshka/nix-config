@@ -3,9 +3,9 @@ immich_external_url: "https://immich.home.hyshka.com"
 kiosk:
   port: 3000
   behind_proxy: true
-albums: []
-people:
-  - "5578979b-3ce7-4ea1-bc67-3137ab7a1376"
+albums:
+  - "01ee0ca8-4408-4b95-82a8-3696c87bbd54"
+people: []
 show_time: true
 time_format: 12
 show_date: true
