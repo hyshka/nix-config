@@ -6,7 +6,7 @@
 }:
 let
   platform = import ../platform.nix;
-  validate = import ../workloads/validate.nix { inherit lib; };
+  validate = import ../workloads/validation.nix { inherit lib; };
   projectMod = import ../workloads/project.nix { inherit lib; };
 
   inherit (validate)
