@@ -59,6 +59,7 @@
     environment = {
       RESTIC_REPOSITORY = config.services.restic.backups.hyshka.repository;
       RESTIC_PASSWORD_FILE = config.sops.secrets.restic_password.path;
+      RESTIC_CACHE_DIR = "/var/cache/restic-backups-hyshka";
     };
     serviceConfig = {
       Type = "oneshot";
@@ -104,6 +105,7 @@
     environment = {
       RESTIC_REPOSITORY = config.services.restic.backups.hyshka.repository;
       RESTIC_PASSWORD_FILE = config.sops.secrets.restic_password.path;
+      RESTIC_CACHE_DIR = "/var/cache/restic-backups-hyshka";
     };
     serviceConfig = {
       Type = "oneshot";
