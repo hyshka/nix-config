@@ -1,5 +1,6 @@
 {
   imports = [
+    ./b2.nix
     ./cloudflare.nix
   ];
 
