@@ -41,10 +41,10 @@
           num_ctx = 262144;
         };
       };
-      "mimo-v2.6:9b-64k-coding" = {
+      "mimo-v2.6:9b-128k-coding" = {
         from = "mimo-v2.6:9b";
         parameters = {
-          num_ctx = 65536;
+          num_ctx = 131072;
         };
       };
       "qwen3.5:2b-nothink" = {
