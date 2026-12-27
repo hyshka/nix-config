@@ -208,6 +208,11 @@
         modules = [ ./workloads/config.nix ];
         extraArgs = { inherit inputs lib; };
       };
+      cloudTerraformConfiguration = terranix.lib.terranixConfiguration {
+        system = "x86_64-linux";
+        modules = [ ./cloud/config.nix ];
+        extraArgs = { inherit inputs lib; };
+      };
 
       infra = terraformConfiguration.passthru._meta;
 
@@ -242,6 +247,10 @@
           config = terraformConfiguration;
           varFile = tofuVarsFile;
           description = "OpenTofu root for Incus workloads (CI-managed)";
+        };
+        cloud = {
+          config = cloudTerraformConfiguration;
+          description = "OpenTofu root for cloud infrastructure (operator)";
         };
       };
 
