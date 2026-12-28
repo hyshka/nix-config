@@ -1,9 +1,8 @@
 # Workloads
 
-This is the canonical overview for Incus workloads in this repository. It
-describes the current tree. The target model, its invariants, and known gaps
-are in [plans/end-state.md](plans/end-state.md). The workload contract and
-validation reference is [../workloads/README.md](../workloads/README.md).
+This is the canonical overview for Incus workloads in this repository. The
+workload contract and validation reference is
+[../workloads/README.md](../workloads/README.md).
 
 ## Lifecycle
 
@@ -82,9 +81,7 @@ source for fleet facts consumed by both host preseed and workloads.
 
 ## Required invariants
 
-These are enforced today by evaluation, validation, and CI. The target
-invariants E1-E10 and their exemptions are in
-[plans/end-state.md](plans/end-state.md).
+These are enforced today by evaluation, validation, and CI.
 
 - **Single sources.** Hosts are listed once in `hosts/registry.nix`. Fleet
   facts live in `platform.nix`. Host preseed owns platform resources and
@@ -263,16 +260,13 @@ workloads only and never deploys a host. A workload apply must not depend on a
 new host profile.
 
 `cloud/` is a future separate OpenTofu root for cloud resources. It is not
-created by this plan and is not wired into the `workloads/` app or CI; when
-added, it is applied manually and kept separate from the workload root.
+created yet and is not wired into the `workloads/` app or CI; when added, it is
+applied manually and kept separate from the workload root.
 
-## Current versus target
+## Further reading
 
 This document and [../workloads/README.md](../workloads/README.md) describe
-the current tree. [plans/end-state.md](plans/end-state.md) defines the target
-model, current gaps, and exemptions; read it before changing the workload
-model or adding a workload. Settled choices are recorded in
-[decisions.md](decisions.md). Activation and healthcheck details are in
-[upgrade.md](upgrade.md); base images in [base-images.md](base-images.md);
-cache and pin behavior in [cache.md](cache.md); CI credentials in
-[ci-runners.md](ci-runners.md).
+the current tree. Settled choices are recorded in [decisions.md](decisions.md).
+Activation and healthcheck details are in [upgrade.md](upgrade.md); base
+images in [base-images.md](base-images.md); cache and pin behavior in
+[cache.md](cache.md); CI credentials in [ci-runners.md](ci-runners.md).

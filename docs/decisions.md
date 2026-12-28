@@ -33,8 +33,8 @@ reason. Put details in the linked doc.
   Renovate cannot attach compare links for branch-tracked inputs.
 - **2026-11:** Lint and validate read GitHub anonymously. A token is worse than
   none for these jobs.
-- **2026-11:** The workload target, invariants, and exemptions live in
-  `docs/plans/end-state.md`. State every new workload against it.
+- **2026-11:** Workload invariants and decisions live in `docs/workloads.md`
+  and this file. State every new workload against them.
 - **2026-11:** Default PR jobs are credentialless. `tofu-plan` is the opt-in
   trust decision.
 - **2026-11:** Remove `raw.idmap = "both 0 0"`. Until it is gone, a workload
@@ -58,16 +58,14 @@ reason. Put details in the linked doc.
   plaintext at rest.
 - **2026-11:** Do not use Incus snapshots. Make schema changes
   backward-compatible for one release or fix forward.
-- **2026-11:** `conformance` is a manual live check, not a PR gate. E9 is a
-  review mistake detector, not a proof.
+- **2026-11:** E9 is a review mistake detector, not a proof.
 - **2026-11:** Caddy stays a Nix configuration. A route change rebuilds and
   restarts it.
 - **2026-11:** Workload identity lives at `/persist/etc/sops/age.key`, not in
   the SSH host key.
 - **2026-11:** Adopt the Incus-exec closure push for LXC and the VM. CI builds
   the closure, publish caches it, and `upgrade` switches in place. The root is
-  mutable and regenerable. `/nix` is not durable. See
-  `docs/plans/end-state.md`.
+  mutable and regenerable. `/nix` is not durable.
 - **2026-11:** Reject per-workload images. `dir` has no optimized image volume,
   the full image is unpacked on every rebuild, and the fingerprint coupling
   replaces the fleet. See `docs/plans/activation-models.md`.
@@ -119,12 +117,14 @@ reason. Put details in the linked doc.
   is an out-of-band `incus project unset` or a project delete.
 - **2026-12:** Workload identities live at `/persist/etc/sops/age.key`. A
   workload without `/persist` gets a persist volume. The operator pushes the
-  key into a running instance or directly into a custom volume with
-  `--uid 0 --gid 0`; both delivery paths keep guest root mapped to raw id 0 on
-  shifted volumes. Volume-only pushes use the volume root path
-  (`/etc/sops/age.key`), while the guest sees `/persist/etc/sops/age.key`.
-- **2026-12:** One age recipient per workload in `.sops.yaml`. The operator age
-  key replaces PGP on workload files. Host rules keep PGP.
+  key into the `<name>-persist` custom volume at `/etc/sops/age.key` with
+  `--uid <oci.uid> --gid <oci.gid>` and mode `0400`; the guest sees
+  `/persist/etc/sops/age.key`. The volume API works when the guest mounts
+  `/persist` read-only. A shifted volume stores raw container ids, so the
+  volume API takes the same ids; root workloads use `0:0`.
+- **2026-12:** Each workload file has its own workload age recipient plus the
+  shared operator recipient in `.sops.yaml`. The operator age key replaces PGP
+  on workload files. Host rules keep PGP.
 - **2026-12:** A key rollout is a prep merge for the volume, an operator
   keygen, then one flip merge that sets the key path and re-encrypts. The flip
   never lands before the key exists.
@@ -151,9 +151,7 @@ reason. Put details in the linked doc.
   world-executable static `sops` at `/sops`; `pkgsStatic.sops` is a normal Nix
   dependency of the tofu config. The operator pushes ciphertext to the
   workload's persist volume and restarts the instance; CI holds no sops key.
-  `silverbullet`, `decluttarr`, and `homepage` use this channel with their own
-  age identities and keep their ciphertext in `workloads/*/secrets/*.yaml` as the
-  rotation source.
+  Ciphertext lives in `workloads/*/secrets/*.yaml` as the rotation source.
 - **2026-12:** Restic on `starship` covers all custom volumes as well as
   `/etc/ssh`, excluding Ollama model blobs that the workload re-pulls at boot.
   The `ai` and `openchamber` volumes hold workload age keys and app state and
@@ -229,8 +227,11 @@ reason. Put details in the linked doc.
   committed ciphertext, pushes it to the workload persist volume with the
   workload uid/gid and mode `0400`, restarts the instance, and verifies the
   volume copy. There is no rotation script and CI holds no sops key.
-- **2026-12-24:** Keep `ntfy`'s `/persist` mount writable as the OCI
-  secret-volume exception. Remove its host port declaration and proxy device;
+- **2026-12-24:** OCI ciphertext volumes stay writable when attached to one
+  container. Ciphertext only needs read-only mounts when it is shared across
+  multiple containers; splitting it onto a dedicated read-only volume adds no
+  security for a single attachment and loses consistency, so it is not done.
+- **2026-12-24:** Remove `ntfy`'s host port declaration and proxy device;
   Caddy routes `ntfy.home.hyshka.com` over the bridge and Grafana posts to
   `http://ntfy.incus:2586/grafana`.
 - **2026-12-24:** Keep `openchamber` on `starship` as the ingress exception.

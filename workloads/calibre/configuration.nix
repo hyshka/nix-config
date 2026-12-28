@@ -9,7 +9,6 @@ let
   library = "/mnt/books";
 in
 {
-  # No /persist volume; the base image's fake mount would fail without one.
   fileSystems."/persist".enable = lib.mkForce false;
   environment.persistence."/persist".directories = lib.mkForce [ ];
 

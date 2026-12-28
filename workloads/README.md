@@ -9,8 +9,7 @@ tooling, not a workload.
 
 This file is the contract and validation reference. The architecture overview,
 lifecycle, and operator runbooks are in
-[`../docs/workloads.md`](../docs/workloads.md). The target model is in
-[`../docs/plans/end-state.md`](../docs/plans/end-state.md).
+[`../docs/workloads.md`](../docs/workloads.md).
 
 ## Contract: `workloads.<name>`
 

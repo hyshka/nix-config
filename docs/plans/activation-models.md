@@ -1,8 +1,7 @@
 # Activation models
 
 > **Decision record.** The Incus-exec closure push is implemented in the current
-> tree. Current behavior is in [Workloads](../workloads.md); the target is in
-> [Workload end state](end-state.md).
+> tree. Current behavior is in [Workloads](../workloads.md).
 
 **Decision: Incus-exec closure push for LXC and the VM.** This page records the
 paths considered and why the others were rejected.

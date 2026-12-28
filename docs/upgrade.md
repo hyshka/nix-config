@@ -3,8 +3,7 @@
 `nix run .#upgrade -- <name>` activates an existing NixOS workload closure on
 its running instance. It is the only activation verb and is forward-only: a
 failure stops and reports, and never rolls back or changes application data.
-The target model is in [plans/end-state.md](plans/end-state.md); the workload
-architecture is in [workloads.md](workloads.md).
+The workload architecture is in [workloads.md](workloads.md).
 
 ## Command
 

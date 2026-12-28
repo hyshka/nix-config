@@ -52,8 +52,8 @@ modules receive `inputs`, `outputs`, and `infra` through `specialArgs`.
 `workloads/<name>/default.nix` declares the typed `workloads.<name>` contract
 (`workloads/schema.nix`, `workloads/validate.nix`); raw
 `resource.incus_instance` and `resource.incus_storage_volume` are escape
-hatches. Read `workloads/README.md` for the contract and
-`docs/plans/end-state.md` for the target where docs differ.
+hatches. Read `workloads/README.md` for the contract and `docs/workloads.md`
+for the architecture and runbooks.
 
 sops-nix uses age; `.sops.yaml` holds rules and key/rotation commands. New
 creation rules list age recipients only; lint checks encryption and
@@ -78,5 +78,4 @@ workload configs. CI holds no sops key; OCI rotation is the manual runbook in
   `ci`, `chore`, `revert`, `bump`. Explain why in the body when not obvious.
 - Use Context7 MCP for upstream library, module, provider, and CLI schema;
   `context7-libraries` maps topics to IDs.
-- `.forgejo/workflows`: apply/drift run only on `main` on `tofu:host`; PR jobs
-  carry no credentials. Details: `docs/ci-runners.md`, `docs/decisions.md`.
+- `.forgejo/workflows`: details in `docs/ci-runners.md`, `docs/decisions.md`.

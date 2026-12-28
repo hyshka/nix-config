@@ -48,7 +48,6 @@ workload closure; CI runs both on `main`. Host deploys remain manual.
 
 - [Workloads](docs/workloads.md) - lifecycle, glossary, ownership, invariants, runbooks
 - [Workload contract and validation](workloads/README.md)
-- [End-state target](docs/plans/end-state.md)
 - [Upgrade and activation](docs/upgrade.md)
 - [Base images](docs/base-images.md)
 - [Closure cache](docs/cache.md)
