@@ -1,15 +1,14 @@
-name: Flake Inputs
+name: Flake Nightly
 on:
   schedule:
-    - cron: "0 0 * * 0" # weekly on Sunday at 00:00 UTC
+    - cron: "0 2 * * *"
   workflow_dispatch:
 concurrency:
-  group: flake-inputs
+  group: flake-nightly
   cancel-in-progress: false
 jobs:
   update:
     name: Update flake inputs
-    # ref_name is "main" for both push and schedule runs.
     if: forgejo.ref_name == 'main'
     runs-on: validate
     timeout-minutes: 60
@@ -23,5 +22,7 @@ jobs:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           token: ${{ secrets.RENOVATE_TOKEN }}
-      - name: Update and open pull request
-        run: nix shell --inputs-from . nixpkgs#jq nixpkgs#curl -c bash .forgejo/scripts/flake-inputs.sh weekly
+      - name: Update tagged inputs
+        run: nix shell --inputs-from . nixpkgs#jq nixpkgs#curl -c bash .forgejo/scripts/flake-inputs.sh tags
+      - name: Update llm-agents
+        run: nix shell --inputs-from . nixpkgs#jq nixpkgs#curl -c bash .forgejo/scripts/flake-inputs.sh input llm-agents

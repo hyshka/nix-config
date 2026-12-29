@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-	echo "usage: flake-inputs.sh <input NAME|weekly>" >&2
+	echo "usage: flake-inputs.sh <input NAME|tags|weekly>" >&2
 	exit 2
 }
 
@@ -11,7 +11,7 @@ case "$mode" in
 input)
 	[ "$#" -eq 2 ] || usage
 	;;
-weekly)
+tags | weekly)
 	[ "$#" -eq 1 ] || usage
 	;;
 *) usage ;;
@@ -78,17 +78,27 @@ root_input_names() {
 	jq -r '.nodes.root.inputs | keys[]' flake.lock | sort
 }
 
-tagged_input_names() {
+tagged_lock_entries() {
+	local lock="$1"
 	jq -r '
 		. as $lock
-		| ($lock.nodes.root.inputs | keys[])
-		| . as $name
+		| ($lock.nodes.root.inputs | to_entries[])
+		| .key as $name
+		| select(.value | type == "string")
+		| .value as $key
+		| ($lock.nodes[$key] // {}) as $node
+		| ($node.original // {}) as $o
 		| select(
-			($lock.nodes[$name].original // {}) as $o
-			| $o.type == "github"
+			$o.type == "github"
 				and (($o.ref // "") | test("^v?[0-9]+(\\.[0-9]+)*$"))
 		)
-	' flake.lock | sort
+		| [$name, $o.owner, $o.repo, $o.ref]
+		| @tsv
+	' "$lock" | sort
+}
+
+tagged_input_names() {
+	tagged_lock_entries flake.lock | cut -f1
 }
 
 weekly_inputs() {
@@ -299,7 +309,78 @@ weekly_mode() {
 	publish_pr "$branch" "chore(flake): update inputs" "$body_file"
 }
 
+latest_version_tag() {
+	local owner="$1"
+	local repo="$2"
+	local url="https://github.com/$owner/$repo.git"
+	local refs
+	if ! refs="$(git ls-remote --refs --tags "$url")"; then
+		echo "failed to list tags for $owner/$repo" >&2
+		return 1
+	fi
+	local latest
+	latest="$(printf '%s\n' "$refs" |
+		sed 's#^.*refs/tags/##' |
+		grep -E '^v?[0-9]+(\.[0-9]+)*$' |
+		sort -V |
+		tail -n 1 || true)"
+	if [ -z "$latest" ]; then
+		echo "no version tags found for $owner/$repo" >&2
+		return 1
+	fi
+	printf '%s\n' "$latest"
+}
+
+replace_flake_input_url() {
+	local old_url="$1"
+	local new_url="$2"
+	if ! grep -Fq -- "$old_url" flake.nix; then
+		echo "flake.nix is missing $old_url" >&2
+		exit 1
+	fi
+	local tmp="$work_dir/flake.nix.new"
+	: >"$tmp"
+	local line
+	while IFS= read -r line || [ -n "$line" ]; do
+		printf '%s\n' "${line//"$old_url"/"$new_url"}" >>"$tmp"
+	done <flake.nix
+	mv "$tmp" flake.nix
+}
+
+tags_mode() {
+	local base_lock="$work_dir/flake.lock.base"
+	git show "${base_ref}:flake.lock" >"$base_lock"
+	local entries
+	entries="$(tagged_lock_entries "$base_lock")"
+	local name owner repo current
+	while IFS=$'\t' read -r name owner repo current; do
+		[ -n "$name" ] || continue
+		local latest
+		if ! latest="$(latest_version_tag "$owner" "$repo")"; then
+			exit 1
+		fi
+		if [ "$latest" = "$current" ]; then
+			continue
+		fi
+		local branch="flake-input/$name"
+		git checkout -B "$branch" "$base_ref"
+		replace_flake_input_url \
+			"\"github:$owner/$repo/$current\"" \
+			"\"github:$owner/$repo/$latest\""
+		nix flake update "$name"
+		{
+			echo 'Automated by nix flake update.'
+			echo
+			echo '### Updated input'
+			echo
+			echo "- \`$name\`: [\`$current\` → \`$latest\`](https://github.com/$owner/$repo/compare/$current...$latest)"
+		} >"$body_file"
+		publish_pr "$branch" "chore(flake): bump $name to $latest" "$body_file"
+	done <<<"$entries"
+}
+
 case "$mode" in
 input) input_mode "$1" ;;
+tags) tags_mode ;;
 weekly) weekly_mode ;;
 esac

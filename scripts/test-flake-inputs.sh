@@ -29,11 +29,37 @@ if [ "\${1:-}" = ls-remote ]; then
 	origin)
 		exec "$real_git" "\$@"
 		;;
+	esac
+	case "\${2:-} \${3:-}" in
+	"--refs --tags")
+		url="\${4:-}"
+		;;
 	*)
 		echo "unexpected git ls-remote: \$*" >&2
 		exit 1
 		;;
 	esac
+	case "\$url" in
+	https://github.com/*.git)
+		tags_file="\$FAKE_TAGS_DIR/\${url#https://github.com/}"
+		tags_file="\${tags_file%.git}"
+		[ -f "\$tags_file" ] || {
+			echo "no fake tags for \$url" >&2
+			exit 1
+		}
+		n=0
+		while IFS= read -r tag; do
+			[ -n "\$tag" ] || continue
+			n=\$((n + 1))
+			printf '%040d\trefs/tags/%s\n' "\$n" "\$tag"
+		done <"\$tags_file"
+		;;
+	*)
+		echo "unexpected git ls-remote: \$*" >&2
+		exit 1
+		;;
+	esac
+	exit 0
 fi
 exec "$real_git" "\$@"
 EOF
@@ -198,6 +224,7 @@ api_state="$tmp/api-state.json"
 nix_log="$tmp/nix.log"
 curl_log="$tmp/curl.log"
 git_log="$tmp/git.log"
+tags_dir="$tmp/tags"
 
 export PATH="$tmp/bin:$PATH"
 export FAKE_API_STATE="$api_state"
@@ -205,6 +232,7 @@ export FAKE_API_URL="http://api.test/api/v1"
 export FAKE_CURL_LOG="$curl_log"
 export FAKE_NIX_LOG="$nix_log"
 export FAKE_GIT_LOG="$git_log"
+export FAKE_TAGS_DIR="$tags_dir"
 export FORGEJO_API_TOKEN="test"
 export FORGEJO_API_URL="$FAKE_API_URL"
 export FORGEJO_REPOSITORY="hyshka/nix-config"
@@ -303,6 +331,13 @@ reset_logs() {
 	: >"$nix_log"
 	: >"$curl_log"
 	: >"$git_log"
+}
+
+write_tags() {
+	local repo="$1"
+	shift
+	mkdir -p "$(dirname "$tags_dir/$repo")"
+	printf '%s\n' "$@" >"$tags_dir/$repo"
 }
 
 run_flake_inputs() {
@@ -426,5 +461,70 @@ assert_eq "no-op input leaves HEAD at base ref" \
 assert_eq "no-op input creates no remote branch" "$remote_before" \
 	"$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
 assert_eq "no-op input changes no API state" "$api_before" "$(cat "$api_state")"
+
+git -C "$work" checkout -q main
+write_tags nix-community/disko v0.9.0 v1.0.0 v1.10.0 v1.9.0 v2.0.0-rc1 assets documentation
+reset_logs
+run_flake_inputs tags
+assert_eq "tags exits 0" "0" "$rc"
+assert_eq "tags updates disko" "flake update disko" "$(cat "$nix_log")"
+grep -Fqx -- "ls-remote --refs --tags https://github.com/nix-community/disko.git" "$git_log" ||
+	fail "tags did not query disko tags with git ls-remote: $(cat "$git_log")"
+git --git-dir="$origin" rev-parse --verify --quiet refs/heads/flake-input/disko >/dev/null ||
+	fail "tags did not push branch flake-input/disko: $(cat "$tmp/run.err")"
+branch_nix="$(git --git-dir="$origin" show refs/heads/flake-input/disko:flake.nix)"
+grep -Fq -- 'github:nix-community/disko/v1.10.0' <<<"$branch_nix" ||
+	fail "tags did not select the latest version tag v1.10.0: $branch_nix"
+if grep -Fq -- 'github:nix-community/disko/v1.0.0' <<<"$branch_nix"; then
+	fail "tags left the old disko pin in flake.nix: $branch_nix"
+fi
+assert_eq "tags commits flake.nix and flake.lock" $'flake.lock\nflake.nix' \
+	"$(git --git-dir="$origin" diff --name-only refs/heads/main refs/heads/flake-input/disko | sort)"
+assert_eq "tags commit author" "flake-inputs[bot] <noreply@hyshka.com>" \
+	"$(git --git-dir="$origin" log -1 --format='%an <%ae>' refs/heads/flake-input/disko)"
+pr_json="$(jq -c --arg b "flake-input/disko" '[.[] | select(.head.ref == $b)]' "$api_state")"
+assert_eq "tags opens one PR" "1" "$(jq 'length' <<<"$pr_json")"
+pr="$(jq -c '.[0]' <<<"$pr_json")"
+assert_eq "tags PR title" "chore(flake): bump disko to v1.10.0" "$(jq -r '.title' <<<"$pr")"
+expected_line="- \`disko\`: [\`v1.0.0\` → \`v1.10.0\`](https://github.com/nix-community/disko/compare/v1.0.0...v1.10.0)"
+body="$(jq -r '.body' <<<"$pr")"
+expected_body="$(printf '%s\n\n%s\n\n%s' 'Automated by nix flake update.' '### Updated input' "$expected_line")"
+assert_eq "tags PR body" "$expected_body" "$body"
+assert_eq "tags PR labels" "1,2" "$(jq -r '.labels | sort | join(",")' <<<"$pr")"
+
+git -C "$work" checkout -q main
+write_tags nix-community/disko v0.9.0 v1.0.0
+reset_logs
+head_before="$(git -C "$work" rev-parse HEAD)"
+branch_before="$(git -C "$work" branch --show-current)"
+status_before="$(git -C "$work" status --porcelain)"
+remote_before="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
+api_before="$(cat "$api_state")"
+flake_before="$(cat "$work/flake.nix")"
+run_flake_inputs tags
+assert_eq "no-op tags exits 0" "0" "$rc"
+assert_eq "no-op tags leaves HEAD" "$head_before" "$(git -C "$work" rev-parse HEAD)"
+assert_eq "no-op tags leaves branch" "$branch_before" "$(git -C "$work" branch --show-current)"
+assert_eq "no-op tags leaves work tree unchanged" "$status_before" "$(git -C "$work" status --porcelain)"
+assert_eq "no-op tags leaves remote refs" "$remote_before" \
+	"$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
+assert_eq "no-op tags leaves API state" "$api_before" "$(cat "$api_state")"
+assert_eq "no-op tags leaves flake.nix unchanged" "$flake_before" "$(cat "$work/flake.nix")"
+assert_eq "no-op tags runs no nix update" "" "$(cat "$nix_log")"
+assert_eq "no-op tags makes no API calls" "" "$(cat "$curl_log")"
+assert_eq "no-op tags only queries tags" \
+	"ls-remote --refs --tags https://github.com/nix-community/disko.git" "$(cat "$git_log")"
+
+write_tags nix-community/disko v2.0.0-rc1 assets documentation
+reset_logs
+run_flake_inputs tags
+[ "$rc" -ne 0 ] || fail "tags with no version tags exited 0"
+grep -Fq 'no version tags found for nix-community/disko' "$tmp/run.err" ||
+	fail "tags without version tags did not report an error: $(cat "$tmp/run.err")"
+assert_eq "failed tags leaves HEAD" "$head_before" "$(git -C "$work" rev-parse HEAD)"
+assert_eq "failed tags leaves remote refs" "$remote_before" \
+	"$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
+assert_eq "failed tags leaves API state" "$api_before" "$(cat "$api_state")"
+assert_eq "failed tags leaves flake.nix unchanged" "$flake_before" "$(cat "$work/flake.nix")"
 
 echo "flake-inputs tests passed"
