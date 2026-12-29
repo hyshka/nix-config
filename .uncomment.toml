@@ -3,4 +3,4 @@ preserve_patterns = ["https://", "SPDX", "Copyright"]
 remove_todos = true
 remove_docs = true
 use_default_ignores = true
-exclude = [".forgejo/workflows/**"]
+exclude = [".forgejo/workflows/**", "**/.terraform.lock.hcl" ]

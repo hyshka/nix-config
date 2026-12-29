@@ -3,7 +3,6 @@ let
   domain = "hyshka.com";
 in
 {
-  # https://search.opentofu.org/provider/cloudflare/cloudflare/latest
   terraform.required_providers.cloudflare = {
     source = "cloudflare/cloudflare";
     version = "5.30.0";

@@ -2,6 +2,7 @@
   imports = [
     ./b2.nix
     ./cloudflare.nix
+    ./tailscale.nix
   ];
 
   terraform.backend.s3 = {
