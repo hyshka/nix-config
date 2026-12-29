@@ -8,7 +8,7 @@ in
     project = "lab-default";
     routes.pinchflat.port = 8945;
     oci = {
-      image = "oci-github:kieraneglin/pinchflat@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202";
+      image = "oci-github:thebadfella/pinchflat-ngx:2026.12.1@sha256:173086af1891a95eedc2b3422f3111c633b84a4086b3cdc2795a9be05631afc1";
       type = "container";
     };
   };
