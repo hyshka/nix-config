@@ -281,3 +281,6 @@ reason. Put details in the linked doc.
   they publish release branches, not tags, and `terranix` stays weekly because
   its latest release tag `2.9.0` predates the `assertions` option used by
   `workloads/config.nix`. Compare links come from tags or the lock diff.
+- **2026-12-29:** Restricted project device grants follow least privilege:
+  allow a device class only when a workload in that project needs it. `lab-gpu`
+  keeps `restricted.devices.proxy` off. See `docs/workloads.md`.

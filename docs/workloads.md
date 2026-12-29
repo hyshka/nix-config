@@ -45,6 +45,11 @@ Host preseed owns platform resources. Workload apply never manages pools,
 bridges, profiles, projects, or restrictions. `platform.nix` is the shared
 source for fleet facts consumed by both host preseed and workloads.
 
+Device grants on restricted projects follow least privilege: allow a device
+class only when a workload in that project needs it. Preseed merges project
+config and never revokes an omitted key, so removing a grant requires an
+out-of-band `incus project unset <project> <key>`.
+
 ## Glossary
 
 | Term | Meaning |
