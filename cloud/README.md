@@ -3,8 +3,19 @@
 ## OpenTofu
 
 ```sh
-# pbkdf2 key provider passphrase
-export TF_ENCRYPTION=''
+export TF_ENCRYPTION='{"key_provider":{"pbkdf2":{"tofu":{"passphrase":"xxx"}}},"method":{"aes_gcm":{"tofu":{"keys":"key_provider.pbkdf2.tofu"}}},"state":{"method":"method.aes_gcm.tofu"},"plan":{"method":"method.aes_gcm.tofu"}}'
+```
+
+## namecheap
+
+- Registrar. Use Cloudflare for DNS.
+- [Provider source](https://search.opentofu.org/provider/namecheap/namecheap/latest)
+
+```sh
+export NAMECHEAP_USER_NAME=xxx
+export NAMECHEAP_API_USER=xxx
+export NAMECHEAP_API_KEY=xxx
+export TF_VAR_namecheap_registrant='{first_name="xxx",last_name="xxx",address1="xxx",city="xxx",state_province="xxx",postal_code="xxx",country="CA",phone="+1.xxx",email_address="xxx"}'
 ```
 
 ## cloudflare

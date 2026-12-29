@@ -2,6 +2,7 @@
   imports = [
     ./b2.nix
     ./cloudflare.nix
+    ./namecheap.nix
     ./tailscale.nix
   ];
 
