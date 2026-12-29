@@ -15,7 +15,6 @@ jobs:
     env:
       FORGEJO_API_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
       FORGEJO_REPOSITORY: ${{ forgejo.repository }}
-      FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
       FORGEJO_API_URL: ${{ forgejo.api_url }}
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
     steps:

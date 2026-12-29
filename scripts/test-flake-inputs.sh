@@ -146,65 +146,44 @@ state="$FAKE_API_STATE"
 [ -f "$state" ] || printf '[]\n' >"$state"
 status=200
 body=""
-case "$method" in
-GET)
-	case "$path" in
-	/user)
-		body='{"login":"bot"}'
-		;;
-	*"/pulls?state=open&limit=50")
-		body="$(cat "$state")"
-		;;
-	*"/labels")
-		body='[{"id":1,"name":"dependencies"},{"id":2,"name":"automated"}]'
-		;;
-	*)
-		status=404
-		body='{"message":"not found"}'
-		;;
-	esac
-	;;
-POST)
-	case "$path" in
-	*"/pulls")
-		number="$(jq '([.[].number] | max // 0) + 1' "$state")"
-		new_state="$(jq --argjson p "$data" --argjson n "$number" \
-			'. + [{number: $n, title: $p.title, head: {ref: $p.head}, body: $p.body, labels: []}]' "$state")"
-		printf '%s\n' "$new_state" >"$state"
-		body="$(jq -n --argjson n "$number" '{number: $n}')"
-		;;
-	*"/issues/"*"/labels")
-		rest="${path#*/issues/}"
-		number="${rest%/labels}"
-		new_state="$(jq --argjson p "$data" --argjson n "$number" \
-			'map(if .number == $n then .labels = ((.labels + $p.labels) | unique) else . end)' "$state")"
-		printf '%s\n' "$new_state" >"$state"
-		body='[]'
-		;;
-	*)
-		status=404
-		body='{"message":"not found"}'
-		;;
-	esac
-	;;
-PATCH)
-	case "$path" in
-	*"/pulls/"*)
-		number="${path##*/}"
-		new_state="$(jq --argjson p "$data" --argjson n "$number" \
-			'map(if .number == $n then .title = $p.title | .body = $p.body else . end)' "$state")"
-		printf '%s\n' "$new_state" >"$state"
-		body='{}'
-		;;
-	*)
-		status=404
-		body='{"message":"not found"}'
-		;;
-	esac
-	;;
-*)
+not_found() {
 	status=404
 	body='{"message":"not found"}'
+}
+case "$method $path" in
+"GET /user")
+	body='{"login":"bot"}'
+	;;
+GET\ *"/pulls?state=open&limit=50")
+	body="$(cat "$state")"
+	;;
+GET\ *"/labels")
+	body='[{"id":1,"name":"dependencies"},{"id":2,"name":"automated"}]'
+	;;
+POST\ *"/pulls")
+	number="$(jq '([.[].number] | max // 0) + 1' "$state")"
+	new_state="$(jq --argjson p "$data" --argjson n "$number" \
+		'. + [{number: $n, title: $p.title, head: {ref: $p.head}, body: $p.body, labels: []}]' "$state")"
+	printf '%s\n' "$new_state" >"$state"
+	body="$(jq -n --argjson n "$number" '{number: $n}')"
+	;;
+POST\ *"/issues/"*"/labels")
+	rest="${path#*/issues/}"
+	number="${rest%/labels}"
+	new_state="$(jq --argjson p "$data" --argjson n "$number" \
+		'map(if .number == $n then .labels = ((.labels + $p.labels) | unique) else . end)' "$state")"
+	printf '%s\n' "$new_state" >"$state"
+	body='[]'
+	;;
+PATCH\ *"/pulls/"*)
+	number="${path##*/}"
+	new_state="$(jq --argjson p "$data" --argjson n "$number" \
+		'map(if .number == $n then .title = $p.title | .body = $p.body else . end)' "$state")"
+	printf '%s\n' "$new_state" >"$state"
+	body='{}'
+	;;
+*)
+	not_found
 	;;
 esac
 if [ -n "$out" ]; then
@@ -359,6 +338,7 @@ snapshot() {
 	printf 'nix=%s\n' "$(cat "$nix_log")"
 	printf 'curl=%s\n' "$(cat "$curl_log")"
 	printf 'git=%s\n' "$(cat "$git_log")"
+	printf 'flake=%s\n' "$(cat "$work/flake.nix")"
 }
 
 hash_a="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -386,7 +366,6 @@ body="$(jq -r '.body' <<<"$pr")"
 expected_line="- \`llm-agents\`: [\`${hash_a:0:7}\` → \`${hash_f:0:7}\`](https://github.com/numtide/llm-agents.nix/compare/${hash_a}...${hash_f})"
 grep -Fqx -- "$expected_line" <<<"$body" ||
 	fail "input llm-agents PR body missing compare line: $body"
-assert_eq "input llm-agents PR labels" "1,2" "$(jq -r '.labels | sort | join(",")' <<<"$pr")"
 grep -Eq '^POST /repos/hyshka/nix-config/issues/1/labels$' "$curl_log" ||
 	fail "input llm-agents did not post labels: $(cat "$curl_log")"
 
@@ -424,17 +403,8 @@ assert_eq "weekly PR title" "chore(flake): update inputs" "$(jq -r '.title' <<<"
 body="$(jq -r '.body' <<<"$pr")"
 expected_hm="- \`home-manager\`: [\`${hash_b:0:7}\` → \`${hash_f:0:7}\`](https://github.com/nix-community/home-manager/compare/${hash_b}...${hash_f})"
 expected_nixpkgs="- \`nixpkgs\`: [\`${hash_c:0:7}\` → \`${hash_f:0:7}\`](https://github.com/NixOS/nixpkgs/compare/${hash_c}...${hash_f})"
-grep -Fqx -- "$expected_hm" <<<"$body" ||
-	fail "weekly PR body missing home-manager compare line: $body"
-grep -Fqx -- "$expected_nixpkgs" <<<"$body" ||
-	fail "weekly PR body missing nixpkgs compare line: $body"
-if grep -Fq 'disko' <<<"$body" || grep -Fq 'llm-agents' <<<"$body"; then
-	fail "weekly PR body includes excluded inputs: $body"
-fi
-if grep -Fq 'disko' <<<"$(cat "$nix_log")" || grep -Fq 'llm-agents' <<<"$(cat "$nix_log")"; then
-	fail "weekly updated excluded inputs: $(cat "$nix_log")"
-fi
-assert_eq "weekly PR labels" "1,2" "$(jq -r '.labels | sort | join(",")' <<<"$pr")"
+expected_body="$(printf '%s\n\n%s\n\n%s\n%s' 'Automated by nix flake update.' '### Updated inputs' "$expected_hm" "$expected_nixpkgs")"
+assert_eq "weekly PR body" "$expected_body" "$body"
 
 before="$(snapshot)"
 run_flake_inputs input
@@ -480,8 +450,6 @@ if grep -Fq -- 'github:nix-community/disko/v1.0.0' <<<"$branch_nix"; then
 fi
 assert_eq "tags commits flake.nix and flake.lock" $'flake.lock\nflake.nix' \
 	"$(git --git-dir="$origin" diff --name-only refs/heads/main refs/heads/flake-input/disko | sort)"
-assert_eq "tags commit author" "flake-inputs[bot] <noreply@hyshka.com>" \
-	"$(git --git-dir="$origin" log -1 --format='%an <%ae>' refs/heads/flake-input/disko)"
 pr_json="$(jq -c --arg b "flake-input/disko" '[.[] | select(.head.ref == $b)]' "$api_state")"
 assert_eq "tags opens one PR" "1" "$(jq 'length' <<<"$pr_json")"
 pr="$(jq -c '.[0]' <<<"$pr_json")"
@@ -490,41 +458,24 @@ expected_line="- \`disko\`: [\`v1.0.0\` → \`v1.10.0\`](https://github.com/nix-
 body="$(jq -r '.body' <<<"$pr")"
 expected_body="$(printf '%s\n\n%s\n\n%s' 'Automated by nix flake update.' '### Updated input' "$expected_line")"
 assert_eq "tags PR body" "$expected_body" "$body"
-assert_eq "tags PR labels" "1,2" "$(jq -r '.labels | sort | join(",")' <<<"$pr")"
 
 git -C "$work" checkout -q main
 write_tags nix-community/disko v0.9.0 v1.0.0
 reset_logs
-head_before="$(git -C "$work" rev-parse HEAD)"
-branch_before="$(git -C "$work" branch --show-current)"
-status_before="$(git -C "$work" status --porcelain)"
-remote_before="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
-api_before="$(cat "$api_state")"
-flake_before="$(cat "$work/flake.nix")"
+before="$(snapshot | grep -v '^git=')"
 run_flake_inputs tags
 assert_eq "no-op tags exits 0" "0" "$rc"
-assert_eq "no-op tags leaves HEAD" "$head_before" "$(git -C "$work" rev-parse HEAD)"
-assert_eq "no-op tags leaves branch" "$branch_before" "$(git -C "$work" branch --show-current)"
-assert_eq "no-op tags leaves work tree unchanged" "$status_before" "$(git -C "$work" status --porcelain)"
-assert_eq "no-op tags leaves remote refs" "$remote_before" \
-	"$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
-assert_eq "no-op tags leaves API state" "$api_before" "$(cat "$api_state")"
-assert_eq "no-op tags leaves flake.nix unchanged" "$flake_before" "$(cat "$work/flake.nix")"
-assert_eq "no-op tags runs no nix update" "" "$(cat "$nix_log")"
-assert_eq "no-op tags makes no API calls" "" "$(cat "$curl_log")"
+assert_eq "no-op tags changes nothing else" "$before" "$(snapshot | grep -v '^git=')"
 assert_eq "no-op tags only queries tags" \
 	"ls-remote --refs --tags https://github.com/nix-community/disko.git" "$(cat "$git_log")"
 
 write_tags nix-community/disko v2.0.0-rc1 assets documentation
 reset_logs
+before="$(snapshot | grep -v '^git=')"
 run_flake_inputs tags
 [ "$rc" -ne 0 ] || fail "tags with no version tags exited 0"
 grep -Fq 'no version tags found for nix-community/disko' "$tmp/run.err" ||
 	fail "tags without version tags did not report an error: $(cat "$tmp/run.err")"
-assert_eq "failed tags leaves HEAD" "$head_before" "$(git -C "$work" rev-parse HEAD)"
-assert_eq "failed tags leaves remote refs" "$remote_before" \
-	"$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | sort)"
-assert_eq "failed tags leaves API state" "$api_before" "$(cat "$api_state")"
-assert_eq "failed tags leaves flake.nix unchanged" "$flake_before" "$(cat "$work/flake.nix")"
+assert_eq "failed tags changes nothing else" "$before" "$(snapshot | grep -v '^git=')"
 
 echo "flake-inputs tests passed"

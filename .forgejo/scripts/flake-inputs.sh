@@ -21,7 +21,12 @@ shift
 cd "$(git rev-parse --show-toplevel)"
 
 base_ref="${BASE_REF:-origin/main}"
-token="${FORGEJO_API_TOKEN:-}"
+: "${FORGEJO_API_TOKEN:?}"
+: "${FORGEJO_REPOSITORY:?}"
+: "${FORGEJO_API_URL:?}"
+token="$FORGEJO_API_TOKEN"
+repo="$FORGEJO_REPOSITORY"
+api="${FORGEJO_API_URL%/}"
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
@@ -75,7 +80,7 @@ def comparelink($old; $new):
 JQ
 
 root_input_names() {
-	jq -r '.nodes.root.inputs | keys[]' flake.lock | sort
+	jq -r '.nodes.root.inputs | keys[]' "$1" | sort
 }
 
 tagged_lock_entries() {
@@ -97,31 +102,23 @@ tagged_lock_entries() {
 	' "$lock" | sort
 }
 
-tagged_input_names() {
-	tagged_lock_entries flake.lock | cut -f1
-}
-
 weekly_inputs() {
+	local lock="$1"
 	local tagged
-	tagged="$(tagged_input_names)"
+	tagged="$(tagged_lock_entries "$lock" | cut -f1)"
 	local name
 	while IFS= read -r name; do
-		case "$name" in
-		llm-agents) continue ;;
-		esac
-		if ! printf '%s\n' "$tagged" | grep -Fxq -- "$name"; then
-			printf '%s\n' "$name"
-		fi
-	done < <(root_input_names)
+		[ "$name" != llm-agents ] || continue
+		grep -Fxq -- "$name" <<<"$tagged" || printf '%s\n' "$name"
+	done < <(root_input_names "$lock")
 }
 
 lock_diff_lines() {
-	local old_lock="$1"
-	jq -r --slurpfile old "$old_lock" -f "$jq_file" flake.lock
+	local old="$1"
+	jq -r --slurpfile old "$old" -f "$jq_file" flake.lock
 }
 
 build_body() {
-	local old_lock="$1"
 	local lines
 	lines="$(lock_diff_lines "$old_lock")"
 	if [ -z "$lines" ]; then
@@ -141,17 +138,12 @@ request() {
 	local method="$1"
 	local url="$2"
 	local data="${3:-}"
-	local status=""
+	local status
+	local args=(-sS -X "$method" -H "Authorization: token $token" -o "$resp_file" -w '%{http_code}')
 	if [ -n "$data" ]; then
-		status="$(curl -sS -X "$method" \
-			-H "Authorization: token $token" \
-			-H "Content-Type: application/json" \
-			--data "$data" -o "$resp_file" -w '%{http_code}' "$url")" || true
-	else
-		status="$(curl -sS -X "$method" \
-			-H "Authorization: token $token" \
-			-o "$resp_file" -w '%{http_code}' "$url")" || true
+		args+=(-H "Content-Type: application/json" --data "$data")
 	fi
+	status="$(curl "${args[@]}" "$url")" || true
 	case "$status" in
 	2[0-9][0-9]) return 0 ;;
 	esac
@@ -172,60 +164,12 @@ publish_pr() {
 	git -c user.name="flake-inputs[bot]" -c user.email="noreply@hyshka.com" \
 		commit -m "$title"
 
-	if [ "${DRY_RUN:-0}" = "1" ]; then
-		echo "pr title: $title"
-		echo "branch: $branch"
-		cat "$body"
-		return 0
-	fi
-
-	if [ -z "$token" ]; then
-		echo "FORGEJO_API_TOKEN is empty" >&2
-		exit 1
-	fi
-
-	local repo=""
-	local remote
-	remote="$(git remote get-url --push origin 2>/dev/null || true)"
-	case "$remote" in
-	http://* | https://*)
-		local rest="${remote#*://}"
-		rest="${rest#*@}"
-		repo="${rest#*/}"
-		repo="${repo%.git}"
-		;;
-	esac
-	[ -n "$repo" ] || repo="${FORGEJO_REPOSITORY:-hyshka/nix-config}"
-
-	case "$repo" in
-	*/*) ;;
-	*)
-		echo "cannot resolve owner/repo from '$repo'" >&2
-		exit 1
-		;;
-	esac
-
-	local api
-	if [ -n "${FORGEJO_API_URL:-}" ]; then
-		api="${FORGEJO_API_URL%/}"
-	else
-		local server="${FORGEJO_SERVER_URL:-https://code.home.hyshka.com}"
-		api="${server%/}/api/v1"
-	fi
-
-	echo "api: $api"
-	echo "repo: $repo"
-
-	if request GET "$api/user"; then
-		echo "token user: $(jq -r '.login // "?"' "$resp_file")"
-	fi
-
-	local remote_sha=""
+	local remote_sha
 	remote_sha="$(git ls-remote origin "refs/heads/$branch" | awk '{print $1}')"
 	local skip_push=0
 	if [ -n "$remote_sha" ]; then
 		git fetch --no-tags --quiet origin "refs/heads/$branch"
-		if [ "$(git rev-parse "FETCH_HEAD^{tree}")" = "$(git rev-parse "HEAD^{tree}")" ]; then
+		if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
 			skip_push=1
 		fi
 	fi
@@ -266,47 +210,42 @@ publish_pr() {
 	fi
 }
 
-input_mode() {
-	local name="$1"
-	local names
-	names="$(root_input_names)"
-	if ! grep -Fxq -- "$name" <<<"$names"; then
-		echo "unknown flake input: $name" >&2
-		exit 1
-	fi
-	local branch="flake-input/$name"
-	git show "${base_ref}:flake.lock" >"$old_lock"
+update_and_publish() {
+	local branch="$1"
+	local title="$2"
+	shift 2
+
 	git checkout -B "$branch" "$base_ref"
-	nix flake update "$name"
+	nix flake update "$@"
 	if git diff --quiet -- flake.lock; then
 		echo "flake.lock already current"
 		return 0
 	fi
-	build_body "$old_lock"
-	publish_pr "$branch" "chore(flake): update $name" "$body_file"
+	build_body
+	publish_pr "$branch" "$title" "$body_file"
+}
+
+input_mode() {
+	local name="$1"
+	git show "${base_ref}:flake.lock" >"$old_lock"
+	if ! grep -Fxq -- "$name" <<<"$(root_input_names "$old_lock")"; then
+		echo "unknown flake input: $name" >&2
+		exit 1
+	fi
+	update_and_publish "flake-input/$name" "chore(flake): update $name" "$name"
 }
 
 weekly_mode() {
-	local names
-	names="$(weekly_inputs)"
-	if [ -z "$names" ]; then
-		return 0
-	fi
-	local branch="flake-inputs"
 	git show "${base_ref}:flake.lock" >"$old_lock"
-	git checkout -B "$branch" "$base_ref"
+	local names
+	names="$(weekly_inputs "$old_lock")"
+	[ -n "$names" ] || return 0
 	local -a args=()
 	local name
 	while IFS= read -r name; do
 		args+=("$name")
 	done <<<"$names"
-	nix flake update "${args[@]}"
-	if git diff --quiet -- flake.lock; then
-		echo "flake.lock already current"
-		return 0
-	fi
-	build_body "$old_lock"
-	publish_pr "$branch" "chore(flake): update inputs" "$body_file"
+	update_and_publish flake-inputs "chore(flake): update inputs" "${args[@]}"
 }
 
 latest_version_tag() {
@@ -334,46 +273,40 @@ latest_version_tag() {
 replace_flake_input_url() {
 	local old_url="$1"
 	local new_url="$2"
-	if ! grep -Fq -- "$old_url" flake.nix; then
-		echo "flake.nix is missing $old_url" >&2
-		exit 1
+	local count
+	count="$(grep -F -o -- "$old_url" flake.nix | wc -l | tr -d ' ')"
+	if [ "$count" -ne 1 ]; then
+		echo "flake.nix contains $old_url $count times, expected 1" >&2
+		return 1
 	fi
-	local tmp="$work_dir/flake.nix.new"
-	: >"$tmp"
-	local line
-	while IFS= read -r line || [ -n "$line" ]; do
-		printf '%s\n' "${line//"$old_url"/"$new_url"}" >>"$tmp"
-	done <flake.nix
-	mv "$tmp" flake.nix
+	sed -i "s|$old_url|$new_url|g" flake.nix
 }
 
 tags_mode() {
-	local base_lock="$work_dir/flake.lock.base"
-	git show "${base_ref}:flake.lock" >"$base_lock"
+	git show "${base_ref}:flake.lock" >"$old_lock"
 	local entries
-	entries="$(tagged_lock_entries "$base_lock")"
-	local name owner repo current
-	while IFS=$'\t' read -r name owner repo current; do
+	entries="$(tagged_lock_entries "$old_lock")"
+	local name owner owner_repo current latest branch
+	while IFS=$'\t' read -r name owner owner_repo current; do
 		[ -n "$name" ] || continue
-		local latest
-		if ! latest="$(latest_version_tag "$owner" "$repo")"; then
+		if ! latest="$(latest_version_tag "$owner" "$owner_repo")"; then
 			exit 1
 		fi
 		if [ "$latest" = "$current" ]; then
 			continue
 		fi
-		local branch="flake-input/$name"
+		branch="flake-input/$name"
 		git checkout -B "$branch" "$base_ref"
 		replace_flake_input_url \
-			"\"github:$owner/$repo/$current\"" \
-			"\"github:$owner/$repo/$latest\""
+			"\"github:$owner/$owner_repo/$current\"" \
+			"\"github:$owner/$owner_repo/$latest\""
 		nix flake update "$name"
 		{
 			echo 'Automated by nix flake update.'
 			echo
 			echo '### Updated input'
 			echo
-			echo "- \`$name\`: [\`$current\` → \`$latest\`](https://github.com/$owner/$repo/compare/$current...$latest)"
+			echo "- \`$name\`: [\`$current\` → \`$latest\`](https://github.com/$owner/$owner_repo/compare/$current...$latest)"
 		} >"$body_file"
 		publish_pr "$branch" "chore(flake): bump $name to $latest" "$body_file"
 	done <<<"$entries"
