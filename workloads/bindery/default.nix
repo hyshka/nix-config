@@ -8,7 +8,7 @@ in
     project = "lab-default";
     routes.bindery.port = 8787;
     oci = {
-      image = "oci-github:vavallee/bindery:v1.58.0@sha256:9a8f4744afb360dc1702db8fba144fde5251b045eb216e4588cad94ed608f6ca";
+      image = "oci-github:vavallee/bindery:v1.58.1@sha256:4384e85ff62ed4ffe7bb76b0e2401e61c7915d7d00db4b2bacc60de84754b359";
       type = "container";
     };
   };
