@@ -24,4 +24,4 @@ jobs:
         with:
           token: ${{ secrets.RENOVATE_TOKEN }}
       - name: Update and open pull request
-        run: nix shell --inputs-from . nixpkgs#jq nixpkgs#curl -c bash .forgejo/scripts/flake-inputs.sh
+        run: nix shell --inputs-from . nixpkgs#jq nixpkgs#curl -c bash .forgejo/scripts/flake-inputs.sh weekly

@@ -1,11 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+	echo "usage: flake-inputs.sh <input NAME|weekly>" >&2
+	exit 2
+}
+
+mode="${1:-}"
+case "$mode" in
+input)
+	[ "$#" -eq 2 ] || usage
+	;;
+weekly)
+	[ "$#" -eq 1 ] || usage
+	;;
+*) usage ;;
+esac
+shift
+
 cd "$(git rev-parse --show-toplevel)"
 
 base_ref="${BASE_REF:-origin/main}"
-branch="${BRANCH:-flake-inputs}"
-title="${PR_TITLE:-chore(flake): update inputs}"
 token="${FORGEJO_API_TOKEN:-}"
 
 work_dir="$(mktemp -d)"
@@ -14,6 +29,7 @@ trap 'rm -rf "$work_dir"' EXIT
 old_lock="$work_dir/flake.lock.old"
 body_file="$work_dir/body.md"
 jq_file="$work_dir/compare.jq"
+resp_file="$work_dir/resp.json"
 
 cat >"$jq_file" <<'JQ'
 def revof:
@@ -58,82 +74,64 @@ def comparelink($old; $new):
 | .[]
 JQ
 
-git show "${base_ref}:flake.lock" >"$old_lock"
-git checkout -B "$branch" "$base_ref"
+root_input_names() {
+	jq -r '.nodes.root.inputs | keys[]' flake.lock | sort
+}
 
-nix flake update
+tagged_input_names() {
+	jq -r '
+		. as $lock
+		| ($lock.nodes.root.inputs | keys[])
+		| . as $name
+		| select(
+			($lock.nodes[$name].original // {}) as $o
+			| $o.type == "github"
+				and (($o.ref // "") | test("^v?[0-9]+(\\.[0-9]+)*$"))
+		)
+	' flake.lock | sort
+}
 
-if git diff --quiet -- flake.lock; then
-	echo "flake.lock already current"
-	exit 0
-fi
+weekly_inputs() {
+	local tagged
+	tagged="$(tagged_input_names)"
+	local name
+	while IFS= read -r name; do
+		case "$name" in
+		llm-agents) continue ;;
+		esac
+		if ! printf '%s\n' "$tagged" | grep -Fxq -- "$name"; then
+			printf '%s\n' "$name"
+		fi
+	done < <(root_input_names)
+}
 
-lines="$(jq -r --slurpfile old "$old_lock" -f "$jq_file" flake.lock)"
-if [ -z "$lines" ]; then
-	echo "flake.lock changed without a tracked input rev change" >&2
-	exit 1
-fi
+lock_diff_lines() {
+	local old_lock="$1"
+	jq -r --slurpfile old "$old_lock" -f "$jq_file" flake.lock
+}
 
-{
-	echo 'Automated by nix flake update.'
-	echo
-	echo "### Updated inputs"
-	echo
-	printf '%s\n' "$lines"
-} >"$body_file"
-
-git -c user.name="flake-inputs[bot]" -c user.email="noreply@hyshka.com" \
-	commit -m "$title" -- flake.lock
-
-if [ "${DRY_RUN:-0}" = "1" ]; then
-	echo "pr title: $title"
-	echo "branch: $branch"
-	cat "$body_file"
-	exit 0
-fi
-
-if [ -z "$token" ]; then
-	echo "FORGEJO_API_TOKEN is empty" >&2
-	exit 1
-fi
-
-repo=""
-remote="$(git remote get-url --push origin 2>/dev/null || true)"
-case "$remote" in
-http://* | https://*)
-	rest="${remote#*://}"
-	rest="${rest#*@}"
-	repo="${rest#*/}"
-	repo="${repo%.git}"
-	;;
-esac
-[ -n "$repo" ] || repo="${FORGEJO_REPOSITORY:-hyshka/nix-config}"
-
-case "$repo" in
-*/*) ;;
-*)
-	echo "cannot resolve owner/repo from '$repo'" >&2
-	exit 1
-	;;
-esac
-
-if [ -n "${FORGEJO_API_URL:-}" ]; then
-	api="${FORGEJO_API_URL%/}"
-else
-	server="${FORGEJO_SERVER_URL:-https://code.home.hyshka.com}"
-	api="${server%/}/api/v1"
-fi
-
-echo "api: $api"
-echo "repo: $repo"
-
-resp_file="$work_dir/resp.json"
+build_body() {
+	local old_lock="$1"
+	local lines
+	lines="$(lock_diff_lines "$old_lock")"
+	if [ -z "$lines" ]; then
+		echo "flake.lock changed without a tracked input rev change" >&2
+		exit 1
+	fi
+	{
+		echo 'Automated by nix flake update.'
+		echo
+		echo "### Updated inputs"
+		echo
+		printf '%s\n' "$lines"
+	} >"$body_file"
+}
 
 request() {
-	method="$1"
-	url="$2"
-	data="${3:-}"
-	status=""
+	local method="$1"
+	local url="$2"
+	local data="${3:-}"
+	local status=""
 	if [ -n "$data" ]; then
 		status="$(curl -sS -X "$method" \
 			-H "Authorization: token $token" \
@@ -155,35 +153,153 @@ request() {
 	return 1
 }
 
-if request GET "$api/user"; then
-	echo "token user: $(jq -r '.login // "?"' "$resp_file")"
-fi
+publish_pr() {
+	local branch="$1"
+	local title="$2"
+	local body="$3"
 
-git push --force origin "HEAD:refs/heads/$branch"
+	git add -u
+	git -c user.name="flake-inputs[bot]" -c user.email="noreply@hyshka.com" \
+		commit -m "$title"
 
-request GET "$api/repos/$repo/pulls?state=open&limit=50" || exit 1
-number="$(jq -r --arg b "$branch" '[.[] | select(.head.ref == $b) | .number][0] // empty' "$resp_file")"
+	if [ "${DRY_RUN:-0}" = "1" ]; then
+		echo "pr title: $title"
+		echo "branch: $branch"
+		cat "$body"
+		return 0
+	fi
 
-if [ -z "$number" ]; then
-	payload="$(jq -n --arg title "$title" --arg head "$branch" --rawfile body "$body_file" \
-		'{title: $title, head: $head, base: "main", body: $body}')"
-	request POST "$api/repos/$repo/pulls" "$payload" || {
-		echo "hint: opening a pull request needs a token owned by a user with pull request access to $repo" >&2
+	if [ -z "$token" ]; then
+		echo "FORGEJO_API_TOKEN is empty" >&2
 		exit 1
-	}
-	number="$(jq -r '.number // empty' "$resp_file")"
-	echo "opened PR #$number"
-else
-	payload="$(jq -n --arg title "$title" --rawfile body "$body_file" \
-		'{title: $title, body: $body}')"
-	request PATCH "$api/repos/$repo/pulls/$number" "$payload" || exit 1
-	echo "updated PR #$number"
-fi
+	fi
 
-request GET "$api/repos/$repo/labels" || exit 1
-label_ids="$(jq -c '[.[] | select(.name == "dependencies" or .name == "automated") | .id]' "$resp_file")"
-if [ "$label_ids" != "[]" ]; then
-	request POST "$api/repos/$repo/issues/$number/labels" "{\"labels\": $label_ids}" || exit 1
-else
-	echo "labels dependencies/automated not found; PR left unlabeled" >&2
-fi
+	local repo=""
+	local remote
+	remote="$(git remote get-url --push origin 2>/dev/null || true)"
+	case "$remote" in
+	http://* | https://*)
+		local rest="${remote#*://}"
+		rest="${rest#*@}"
+		repo="${rest#*/}"
+		repo="${repo%.git}"
+		;;
+	esac
+	[ -n "$repo" ] || repo="${FORGEJO_REPOSITORY:-hyshka/nix-config}"
+
+	case "$repo" in
+	*/*) ;;
+	*)
+		echo "cannot resolve owner/repo from '$repo'" >&2
+		exit 1
+		;;
+	esac
+
+	local api
+	if [ -n "${FORGEJO_API_URL:-}" ]; then
+		api="${FORGEJO_API_URL%/}"
+	else
+		local server="${FORGEJO_SERVER_URL:-https://code.home.hyshka.com}"
+		api="${server%/}/api/v1"
+	fi
+
+	echo "api: $api"
+	echo "repo: $repo"
+
+	if request GET "$api/user"; then
+		echo "token user: $(jq -r '.login // "?"' "$resp_file")"
+	fi
+
+	local remote_sha=""
+	remote_sha="$(git ls-remote origin "refs/heads/$branch" | awk '{print $1}')"
+	local skip_push=0
+	if [ -n "$remote_sha" ]; then
+		git fetch --no-tags --quiet origin "refs/heads/$branch"
+		if [ "$(git rev-parse "FETCH_HEAD^{tree}")" = "$(git rev-parse "HEAD^{tree}")" ]; then
+			skip_push=1
+		fi
+	fi
+	if [ "$skip_push" -eq 1 ]; then
+		echo "remote branch $branch already has this tree"
+	else
+		git push --force origin "HEAD:refs/heads/$branch"
+	fi
+
+	request GET "$api/repos/$repo/pulls?state=open&limit=50" || exit 1
+	local number
+	number="$(jq -r --arg b "$branch" '[.[] | select(.head.ref == $b) | .number][0] // empty' "$resp_file")"
+
+	local payload
+	if [ -z "$number" ]; then
+		payload="$(jq -n --arg title "$title" --arg head "$branch" --rawfile body "$body" \
+			'{title: $title, head: $head, base: "main", body: $body}')"
+		request POST "$api/repos/$repo/pulls" "$payload" || {
+			echo "hint: opening a pull request needs a token owned by a user with pull request access to $repo" >&2
+			exit 1
+		}
+		number="$(jq -r '.number // empty' "$resp_file")"
+		echo "opened PR #$number"
+	else
+		payload="$(jq -n --arg title "$title" --rawfile body "$body" \
+			'{title: $title, body: $body}')"
+		request PATCH "$api/repos/$repo/pulls/$number" "$payload" || exit 1
+		echo "updated PR #$number"
+	fi
+
+	request GET "$api/repos/$repo/labels" || exit 1
+	local label_ids
+	label_ids="$(jq -c '[.[] | select(.name == "dependencies" or .name == "automated") | .id]' "$resp_file")"
+	if [ "$label_ids" != "[]" ]; then
+		request POST "$api/repos/$repo/issues/$number/labels" "{\"labels\": $label_ids}" || exit 1
+	else
+		echo "labels dependencies/automated not found; PR left unlabeled" >&2
+	fi
+}
+
+input_mode() {
+	local name="$1"
+	local names
+	names="$(root_input_names)"
+	if ! grep -Fxq -- "$name" <<<"$names"; then
+		echo "unknown flake input: $name" >&2
+		exit 1
+	fi
+	local branch="flake-input/$name"
+	git show "${base_ref}:flake.lock" >"$old_lock"
+	git checkout -B "$branch" "$base_ref"
+	nix flake update "$name"
+	if git diff --quiet -- flake.lock; then
+		echo "flake.lock already current"
+		return 0
+	fi
+	build_body "$old_lock"
+	publish_pr "$branch" "chore(flake): update $name" "$body_file"
+}
+
+weekly_mode() {
+	local names
+	names="$(weekly_inputs)"
+	if [ -z "$names" ]; then
+		return 0
+	fi
+	local branch="flake-inputs"
+	git show "${base_ref}:flake.lock" >"$old_lock"
+	git checkout -B "$branch" "$base_ref"
+	local -a args=()
+	local name
+	while IFS= read -r name; do
+		args+=("$name")
+	done <<<"$names"
+	nix flake update "${args[@]}"
+	if git diff --quiet -- flake.lock; then
+		echo "flake.lock already current"
+		return 0
+	fi
+	build_body "$old_lock"
+	publish_pr "$branch" "chore(flake): update inputs" "$body_file"
+}
+
+case "$mode" in
+input) input_mode "$1" ;;
+weekly) weekly_mode ;;
+esac
