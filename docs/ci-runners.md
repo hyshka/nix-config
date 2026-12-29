@@ -7,7 +7,7 @@ and systemd credential set, so a job holds only the credentials its class needs.
 
 | Instance | Label | Capacity | Credentials | Jobs |
 | --- | --- | --- | --- | --- |
-| `validate` | `validate:host` | 2 | none | `lint`, `tofu-validate`, `flake-inputs` |
+| `validate` | `validate:host` | 2 | none | `lint`, `tofu-validate`, `flake-nightly`, `flake-weekly` |
 | `tofu` | `tofu:host` | 1 | AWS state keys, `TF_ENCRYPTION`, Incus client cert and key, pinned server certs, Incus remote config | `apply` (plan and apply), `drift` |
 | `publish` | `publish:host` | 1 | Niks3 write token | `publish` |
 | `upgrade` | `upgrade:host` | 1 | Incus client cert and key, pinned server certs, Incus remote config | `upgrade` |

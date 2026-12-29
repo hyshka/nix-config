@@ -15,7 +15,7 @@
     };
 
     niks3 = {
-      url = "github:Mic92/niks3";
+      url = "github:Mic92/niks3/v1.20.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -37,17 +37,17 @@
     };
 
     lanzaboote = {
-      url = "github:nix-community/lanzaboote";
+      url = "github:nix-community/lanzaboote/v1.2.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     disko = {
-      url = "github:nix-community/disko";
+      url = "github:nix-community/disko/v1.13.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     catppuccin = {
-      url = "github:catppuccin/nix";
+      url = "github:catppuccin/nix/v26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -62,7 +62,7 @@
     };
 
     openchamber = {
-      url = "github:openchamber/openchamber";
+      url = "github:openchamber/openchamber/v2.12.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -72,7 +72,7 @@
     };
 
     unocss-language-server = {
-      url = "github:xna00/unocss-language-server";
+      url = "github:xna00/unocss-language-server/v0.1.9";
       # Do not follow nixpkgs to avoid pnpmDeps hash mismatch in the unocss-language-server nix pkg
       #inputs.nixpkgs.follows = "nixpkgs";
     };
