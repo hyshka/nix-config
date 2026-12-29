@@ -32,6 +32,9 @@ in
       scrolling = {
         history = 0;
       };
+      terminal = {
+        osc52 = "OnlyCopy";
+      };
       cursor = {
         vi_mode_style = {
           blinking = "On";

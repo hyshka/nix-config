@@ -49,8 +49,10 @@
       bind-key -T copy-mode-vi 'v' send -X begin-selection
       bind-key -T copy-mode-vi 'Space' send -X halfpage-down
       bind-key -T copy-mode-vi 'BSpace' send -X halfpage-up
-      # 24 bit color
-      set -as terminal-features ",alacritty*:RGB"
+      # 24 bit color and clipboard forwarding to Alacritty
+      set -as terminal-features ",alacritty*:RGB:clipboard"
+      # Accept application clipboard writes and forward them to the outer terminal
+      set -g set-clipboard on
       # Set the display panes timeout
       set-option -g display-panes-time 4000
       # Enable persistent sessions
