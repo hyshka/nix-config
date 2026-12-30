@@ -58,7 +58,7 @@ reason. Put details in the linked doc.
   plaintext at rest.
 - **2026-11:** Do not use Incus snapshots. Make schema changes
   backward-compatible for one release or fix forward.
-- **2026-11:** E9 is a review mistake detector, not a proof.
+- **2026-11:** Static validation and review are mistake detectors, not a proof.
 - **2026-11:** Caddy stays a Nix configuration. A route change rebuilds and
   restarts it.
 - **2026-11:** Workload identity lives at `/persist/etc/sops/age.key`, not in
@@ -284,3 +284,5 @@ reason. Put details in the linked doc.
 - **2026-12-29:** Restricted project device grants follow least privilege:
   allow a device class only when a workload in that project needs it. `lab-gpu`
   keeps `restricted.devices.proxy` off. See `docs/workloads.md`.
+- **2026-12-30:** Workload policy exceptions are documented in
+  `docs/workloads.md`; declare them in code only when a check consumes them.
