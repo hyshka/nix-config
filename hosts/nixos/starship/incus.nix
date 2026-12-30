@@ -61,6 +61,11 @@ in
         "core.https_address" = ":8443";
         "core.metrics_address" = "0.0.0.0:8444";
         "core.metrics_authentication" = "true";
+        "logging.loki01.target.type" = "loki";
+        "logging.loki01.target.address" = "http://tiny1.tail7dfc7.ts.net:3030";
+        "logging.loki01.target.instance" = "starship";
+        "logging.loki01.target.labels" = "level,action";
+        "logging.loki01.types" = "lifecycle,logging";
       };
       networks = [
         {

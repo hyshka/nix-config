@@ -84,6 +84,11 @@ Everything needed to deploy and recover stays out of the CI/CD `workloads/` root
 | Metrics | node exporter `scadrial:9100` and AdGuard exporter `scadrial:9618`, scraped by `tiny1` | `hosts/nixos/scadrial/services/monitoring.nix` |
 | State store | SeaweedFS `tiny1:8333`, tailnet only | `hosts/nixos/tiny1/services/seaweedfs.nix` |
 | Closure cache | Niks3 `tiny1:5751`, tailnet and bridge read-only | `hosts/nixos/tiny1/services/niks3.nix` |
+| Logs | Push-only Loki proxy `tiny1:3030`; Loki loopback `127.0.0.1:3031`; Grafana on `tiny1:3002` | `hosts/nixos/tiny1/services/grafana/` |
+
+`tiny1` allows TCP 3030 on `incusbr0` and `tailscale0`, and the tailnet ACL
+lets `starship` reach `tiny1` on TCP 3030 so its workloads can push logs. The
+proxy accepts only `POST /loki/api/v1/push`; Loki itself stays on loopback.
 
 The AdGuard exporter logs in as the AdGuard Home web user. That user is `admin`
 by default. Its password is the sops key `adguard_exporter_password` on

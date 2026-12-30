@@ -69,6 +69,11 @@ in
         "core.https_address" = ":8443";
         "core.metrics_address" = "127.0.0.1:8444";
         "core.metrics_authentication" = "true";
+        "logging.loki01.target.type" = "loki";
+        "logging.loki01.target.address" = "http://127.0.0.1:3030";
+        "logging.loki01.target.instance" = "tiny1";
+        "logging.loki01.target.labels" = "level,action";
+        "logging.loki01.types" = "lifecycle,logging";
         "oidc.client.id" = "e8b1278a-ef80-45d7-844a-2712342e7471";
         "oidc.issuer" = "https://auth.home.hyshka.com";
         "oidc.scopes" = "openid,email,profile";

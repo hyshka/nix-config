@@ -99,6 +99,11 @@ let
         ];
       }
       {
+        src = [ "host:starship" ];
+        dst = [ "host:tiny1" ];
+        ip = [ "tcp:3030" ];
+      }
+      {
         src = [ "autogroup:admin" ];
         dst = [ "tag:s3" ];
         ip = [

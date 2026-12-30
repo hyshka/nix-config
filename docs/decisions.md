@@ -284,3 +284,7 @@ reason. Put details in the linked doc.
 - **2026-12-29:** Restricted project device grants follow least privilege:
   allow a device class only when a workload in that project needs it. `lab-gpu`
   keeps `restricted.devices.proxy` off. See `docs/workloads.md`.
+- **2026-12-30:** Incus workloads ship logs to tiny1 Loki. NixOS workloads
+  ship journald through Alloy and a push-only proxy; Loki stays loopback-only.
+  Incus forwards lifecycle and server events for OCI instances, which lack
+  journald; OCI application stdout is not shipped. See `docs/workloads.md`.

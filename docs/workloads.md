@@ -84,6 +84,23 @@ out-of-band `incus project unset <project> <key>`.
 | OCI image | Upstream registry, pinned in `workloads/<name>/default.nix` | Upstream tag or digest | Digest bump replaces the instance through apply; volumes survive. |
 | Future `cloud/` root | Separate manual-only OpenTofu root | Not created yet | Not wired into `workloads/` or CI. |
 
+## Log shipping
+
+NixOS workloads (`nixos-container` and `nixos-vm`) run Alloy and push their
+systemd journal through the push-only proxy on `tiny1:3030` (`10.223.27.1:3030`
+from `tiny1` workloads, `tiny1.tail7dfc7.ts.net:3030` from `starship`
+workloads). Loki listens on loopback `127.0.0.1:3031`; Grafana and Prometheus
+query it there. Journald streams carry `job="systemd-journal"`, `host` set to
+the Incus host, `project`, `instance` set to the workload hostname, and the
+journal's `unit`, `user_unit`, `boot_id`, and `level` labels. OCI images have no
+journald; the Incus servers on `tiny1` and `starship` forward instance lifecycle
+and server log events to the same Loki with `app="incus"`, `type`, `location`,
+`instance` set to the Incus host, lifecycle `name`/`project`, and promoted
+`level`/`action` labels. Application stdout inside OCI images is not captured.
+`tiny1` allows TCP 3030 on `incusbr0` and `tailscale0`, and the tailnet ACL
+allows `starship` to reach `tiny1` on TCP 3030. See [network.md](network.md)
+and [decisions.md](decisions.md).
+
 ## Required invariants
 
 These are enforced today by evaluation, validation, and CI.

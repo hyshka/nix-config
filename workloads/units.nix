@@ -68,6 +68,7 @@ let
         inherit inputs;
         inherit workloadMetadata;
         workloadRemote = workload.remote;
+        workloadProject = workload.project or "lab-default";
       };
     };
 in

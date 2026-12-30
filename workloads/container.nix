@@ -13,6 +13,7 @@
     ../modules/nixos/nix-cache.nix
     ../modules/nixos/healthcheck.nix
     ../modules/nixos/workload-sops.nix
+    ../modules/nixos/workload-logs.nix
   ];
 
   services.nix-cache.enable = true;
