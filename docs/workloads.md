@@ -117,10 +117,12 @@ The durable boundaries are:
   `nixos.configuration`, OCI runtimes use `oci.image`.
 - **Durable state.** State survives in guarded custom volumes; placement and
   ownership follow the workload and platform declarations. Shared volumes
-  mount read-only, and ownership-pinned volumes are shifted. A workload that
-  persists a path under `/var/lib/private` keeps `/persist/var/lib/private` and
-  `/var/lib/private` at mode `0700`, because systemd refuses `DynamicUser`
-  state directories when the private root is too permissive.
+  mount read-only. Ownership-pinned volumes and volumes shared across differing
+  ID maps are shifted; single-attached volumes keep the default unshifted
+  ownership. A workload that persists a path under `/var/lib/private` keeps
+  `/persist/var/lib/private` and `/var/lib/private` at mode `0700`, because
+  systemd refuses `DynamicUser` state directories when the private root is too
+  permissive.
 - **Identity and secrets.** Non-root OCI workloads set `oci.uid`/`oci.gid`.
   Secrets stay ciphertext in git; CI holds no sops key and never decrypts.
   Each workload has its own age recipient. Secret-bearing OCI instances keep

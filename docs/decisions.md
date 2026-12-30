@@ -292,5 +292,9 @@ reason. Put details in the linked doc.
   journald; OCI application stdout is not shipped. See `docs/workloads.md`.
 - **2026-12-30:** Shared custom volumes mount read-only, and secret-bearing OCI
   instances keep `security.nesting` off. `security.shifted` is required for
-  ownership-pinned volumes. Restricted-project device grants stay owned by host
-  preseed; workloads cannot target the unrestricted `default` project.
+  ownership-pinned volumes and volumes shared across differing ID maps;
+  single-attached volumes keep the default `false` so on-disk ownership stays
+  under high subordinate IDs. Incus rejects mismatched ID maps at startup, so
+  validation does not duplicate that check. Restricted-project device grants
+  stay owned by host preseed; workloads cannot target the unrestricted `default`
+  project.

@@ -158,9 +158,11 @@ recipient checks live in `scripts/check-sops.sh`.
 ## State, secrets, and VMs
 
 - App state lives in guarded `incus_storage_volume` resources on the
-  `default` pool, mounted at `/persist` or the app's data path with
-  `security.shifted = "true"` where used. A secret-bearing NixOS workload
-  gets its age recipient in `.sops.yaml` and its ciphertext under
+  `default` pool, mounted at `/persist` or the app's data path.
+  `security.shifted = "true"` is set only for ownership-pinned volumes and
+  volumes shared across differing ID maps; single-attached volumes leave the
+  default `false`. A secret-bearing NixOS workload gets its age recipient in
+  `.sops.yaml` and its ciphertext under
   `workloads/<name>/secrets/`; the shared
   `modules/nixos/workload-sops.nix` sets `sops.age.keyFile` to
   `platform.sopsKeyPath` and configs do not repeat it. A workload without
