@@ -1,6 +1,7 @@
 {
   cache = {
     url = "http://tiny1.tail7dfc7.ts.net:5751";
+    bridgeUrl = "http://10.223.27.1:5751";
     publicKey = "nix-cache-1:7yLfCZE5Ne+JpeFrE0JbiqQsROI3wvutyhi2kB/927E=";
   };
 

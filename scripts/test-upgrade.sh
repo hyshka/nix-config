@@ -43,9 +43,9 @@ case "$mode" in
 metadata)
 	cat <<'JSON'
 {
-  "media-arr": {"remote": "tiny1", "project": "arr", "routes": {}},
-  "oci-svc": {"remote": "tiny1", "project": "ops", "routes": {}},
-  "bad-path": {"remote": "tiny1", "project": "default", "routes": {}}
+  "media-arr": {"remote": "tiny1", "project": "arr", "cacheUrl": "http://cache.bridge:5751", "routes": {}},
+  "oci-svc": {"remote": "tiny1", "project": "ops", "cacheUrl": "http://cache.bridge:5751", "routes": {}},
+  "bad-path": {"remote": "tiny1", "project": "default", "cacheUrl": "http://cache.bridge:5751", "routes": {}}
 }
 JSON
 	;;
@@ -422,8 +422,8 @@ run_activation_suite() {
 	reset_case
 	unset UPGRADE_CACHE_URL
 	run_upgrade media-arr
-	assert_nonzero "missing UPGRADE_CACHE_URL fails without wrapper default" "$status"
-	assert_empty "missing UPGRADE_CACHE_URL fails before any incus call" "$(cat "$FAKE_INCUS_LOG")"
+	assert_eq "metadata cache URL is used when env is unset" "0" "$status"
+	assert_contains "metadata cache URL reaches copy" "copy|--from|http://cache.bridge:5751|$toplevel" "$(cat "$FAKE_INCUS_LOG")"
 }
 
 run_health_suite() {

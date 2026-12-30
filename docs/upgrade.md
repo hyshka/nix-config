@@ -18,7 +18,7 @@ was published to the cache.
 
 The command uses existing flake outputs:
 
-- `workloadMetadata.<name>` gives `remote` and `project`.
+- `workloadMetadata.<name>` gives `remote`, `project`, and `cacheUrl`.
 - `incusConfigurations.<name>.config.system.build.toplevel` gives the
   content-addressed target toplevel.
 
@@ -44,12 +44,13 @@ detached unit.
    The explicit feature flag is required because the guest Nix configuration
    does not enable the `nix-command` experimental feature. Negative narinfo
    caching is disabled for the copy so a closure published after an earlier
-   failed attempt is visible immediately. The `nix run .#upgrade` wrapper sets
-   `UPGRADE_CACHE_URL` from `platform.cache.url` (`platform.nix`) when unset,
-   and an explicit `UPGRADE_CACHE_URL` overrides it; running
-   `scripts/upgrade.sh` directly requires `UPGRADE_CACHE_URL`. The copy uses
-   only the signed cache; the guest's existing Nix configuration supplies
-   cache trust. If the copy fails, no profile or switch command runs.
+   failed attempt is visible immediately. The cache URL comes from
+   `workloadMetadata.<name>.cacheUrl`: `tiny1` workloads use the bridge gateway
+   (`platform.cache.bridgeUrl`) so they do not depend on tailnet DNS, and other
+   remotes use `platform.cache.url`. An explicit `UPGRADE_CACHE_URL` overrides
+   it. The copy uses only the signed cache; the guest's existing Nix
+   configuration supplies cache trust. If the copy fails, no profile or switch
+   command runs.
 2. **Set the system profile.** The guest runs
    `/run/current-system/sw/bin/nix-env` with
    `--profile /nix/var/nix/profiles/system --set <toplevel>`. This is explicit

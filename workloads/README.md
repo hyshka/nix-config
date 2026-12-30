@@ -119,7 +119,8 @@ See [`../docs/base-images.md`](../docs/base-images.md).
 
 Ingress is derived in Nix. Workload routes come from
 `workloads.<name>.routes`; non-workload routes are `platform.inlineRoutes`.
-The flake exports `workloadMetadata` (remote, project, routes, activation) and
+The flake exports `workloadMetadata` (remote, project, cacheUrl, routes,
+activation) and
 `exposedPorts` (host firewall entries from `ports`) without evaluating
 workload closures. Caddy imports the metadata; the host imports
 `hosts/common/infra-ports.nix` for firewall entries.

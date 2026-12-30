@@ -2372,6 +2372,7 @@ let
         web = {
           remote = "tiny1";
           project = "lab-default";
+          cacheUrl = "http://10.223.27.1:5751";
           activation = "closure";
           routes.app = {
             host = "app.home.hyshka.com";
@@ -2381,6 +2382,7 @@ let
         oci-app = {
           remote = "tiny1";
           project = "lab-default";
+          cacheUrl = "http://10.223.27.1:5751";
           activation = "tofu";
           routes.app = {
             host = "app.home.hyshka.com";

@@ -1,5 +1,6 @@
 { lib }:
 let
+  platform = import ../platform.nix;
   contract = import ./contract.nix;
 
   upgradeTiers =
@@ -50,15 +51,22 @@ let
     {
       workloads ? { },
     }:
-    lib.mapAttrs (name: workload: {
-      remote = workload.remote or "tiny1";
-      project = workload.project or "lab-default";
-      routes = lib.mapAttrs (label: route: {
-        host = "${label}.home.hyshka.com";
-        upstream = "http://${name}.incus:${toString route.port}";
-      }) (workload.routes or { });
-      activation = contract.activationOf workload;
-    }) workloads;
+    lib.mapAttrs (
+      name: workload:
+      let
+        remote = workload.remote or "tiny1";
+      in
+      {
+        inherit remote;
+        project = workload.project or "lab-default";
+        cacheUrl = if remote == "tiny1" then platform.cache.bridgeUrl else platform.cache.url;
+        routes = lib.mapAttrs (label: route: {
+          host = "${label}.home.hyshka.com";
+          upstream = "http://${name}.incus:${toString route.port}";
+        }) (workload.routes or { });
+        activation = contract.activationOf workload;
+      }
+    ) workloads;
 in
 {
   inherit

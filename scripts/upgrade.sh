@@ -20,7 +20,6 @@ if [ -n "${CI:-}" ]; then
 	fi
 fi
 
-cache_url="${UPGRADE_CACHE_URL:?UPGRADE_CACHE_URL is required}"
 health_timeout="${UPGRADE_HEALTH_TIMEOUT:-120}"
 poll_interval="${UPGRADE_POLL_INTERVAL:-2}"
 health_call_timeout="${UPGRADE_HEALTH_CALL_TIMEOUT:-10}"
@@ -41,6 +40,13 @@ project="$(jq -er --arg name "$name" '.[$name].project' <<<"$metadata")" || {
 	echo "upgrade: missing project for workload: $name" >&2
 	exit 1
 }
+cache_url="${UPGRADE_CACHE_URL:-}"
+if [ -z "$cache_url" ]; then
+	cache_url="$(jq -er --arg name "$name" '.[$name].cacheUrl' <<<"$metadata")" || {
+		echo "upgrade: missing cache URL for workload: $name" >&2
+		exit 1
+	}
+fi
 
 if ! toplevel="$(
 	nix eval --raw --option allow-import-from-derivation true \

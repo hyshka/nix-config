@@ -516,10 +516,7 @@
               jq
               nix
             ];
-            text = ''
-              export UPGRADE_CACHE_URL="''${UPGRADE_CACHE_URL:-${platform.cache.url}}"
-            ''
-            + builtins.readFile ./scripts/upgrade.sh;
+            text = builtins.readFile ./scripts/upgrade.sh;
           };
           upgradeTier = pkgs.writeShellApplication {
             name = "upgrade-tier";
