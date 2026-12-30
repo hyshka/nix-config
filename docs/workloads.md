@@ -164,6 +164,23 @@ These are enforced today by evaluation, validation, and CI.
   It is forward-only, stops its tier on a failed healthcheck, and never rolls
   back. Host deploys remain manual; CI applies workloads only.
 
+## Workload exceptions
+
+These are deliberate, documented exceptions to the normal workload policy.
+They are not evaluated checks today; move an entry into code only when a
+validation check consumes it.
+
+| Workload | Policy | Reason | Removed when |
+| --- | --- | --- | --- |
+| `samba` | Host ports | SMB publishes TCP 139 and 445, and Avahi mDNS publishes UDP 5353; none are HTTP | Never, unless SMB is dropped |
+| `forgejo` | Host ports | Git SSH on 2222 is not HTTP. Caddy's layer4 plugin could front one TCP port, but that makes ingress a dependency for git SSH; not adopted | Never, unless git SSH moves behind an ingress that owns the port |
+| `syncthing` | Host ports | Sync uses TCP/UDP 22000, not HTTP; the GUI/API stays on the bridge | Never, unless Syncthing is dropped |
+| `caddy` | Host ports | Owns TCP 80 and 443 by definition | Never |
+| `openchamber` | Host ports | Exposed manually with `tailscale serve` on `starship`; `starship` has no ingress workload | `starship` gets an ingress workload |
+
+`/mnt/storage` host binds and the settled OCI writable-ciphertext policy are
+accepted policy, not workload exceptions.
+
 ## Tasks, files, commands, and checks
 
 | Task | Files | Command | Check |
