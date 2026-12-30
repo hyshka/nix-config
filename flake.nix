@@ -430,6 +430,7 @@
             module = ./modules/nixos/healthcheck.nix;
           };
           workload-logs = import ./tests/workload-logs.nix { inherit lib pkgs; };
+          workload-persistence = import ./tests/workload-persistence.nix { inherit lib pkgs; };
           upgrade-tiers = import ./tests/upgrade-tiers.nix { inherit lib pkgs; };
           platform = import ./tests/platform.nix { inherit lib pkgs; };
           identity-allowlists = import ./tests/identity-allowlists.nix {

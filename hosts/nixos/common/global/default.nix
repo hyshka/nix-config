@@ -19,6 +19,7 @@
   ++ (builtins.attrValues (
     builtins.removeAttrs outputs.nixosModules [
       "workload-logs"
+      "workload-persistence"
       "workload-sops"
     ]
   ));
