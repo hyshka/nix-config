@@ -48,7 +48,8 @@ source for fleet facts consumed by both host preseed and workloads.
 Device grants on restricted projects follow least privilege: allow a device
 class only when a workload in that project needs it. Preseed merges project
 config and never revokes an omitted key, so removing a grant requires an
-out-of-band `incus project unset <project> <key>`.
+out-of-band `incus project unset <project> <key>`. Host preseed restricts
+`unix-char` to `lab-ai`. See `docs/decisions.md`.
 
 ## Glossary
 
@@ -103,63 +104,29 @@ and [decisions.md](decisions.md).
 
 ## Required invariants
 
-These are enforced today by evaluation, validation, and CI.
+The contract and validation source of truth is `workloads/schema.nix`,
+`workloads/config.nix`, `workloads/validation.nix`, and `workloads/units.nix`.
+The durable boundaries are:
 
 - **Single sources.** Hosts are listed once in `hosts/registry.nix`. Fleet
   facts live in `platform.nix`. Host preseed owns platform resources and
-  security-sensitive restrictions; workload config and OpenTofu never own
-  them.
+  security-sensitive restrictions; the workload root owns only workload
+  resources.
 - **Typed declaration.** Every workload has one `workloads.<name>` entry and
-  exactly one `resource.incus_instance.<name>`. The instance key, `name`,
-  `remote`, `project`, and `profile` match the contract and
-  `platform.hosts`. Closure runtimes set `nixos.configuration` and not `oci`;
-  OCI runtimes set `oci.image` and not `nixos`.
-- **Volumes.** Every `incus_storage_volume` sets `name`, explicit `remote`,
-  explicit `project`, explicit `pool`, and `lifecycle.prevent_destroy = true`.
-  It must be attached to an instance; its placement must exist in
-  `platform.hosts` and match every attaching instance. Its `pool` must be
-  accessible to that project in
-  `platform.hosts.<remote>.projects.<project>.pools`; any declared disk-device
-  `pool` is checked the same way, while host binds without `pool` are allowed.
-  Removing the last consumer requires removing the volume in the same change.
-  Pre-existing volumes whose provider state lacks `remote` keep
-  `lifecycle.ignore_changes = [ "remote" ]`; without it the provider replaces
-  them when the explicit `tiny1` value matches `default_remote`. Moving one of
-  those volumes to another remote later needs an explicit state migration, not
-  a config-only change.
-- **Images.** Closure instances target a `platform.baseTargets` entry, use
-  the alias `nixos/base/<kind>`, and list `"image"` in
-  `lifecycle.ignore_changes`. OCI images must be pinned by tag or digest,
-  must not use `:latest`, and must not set a tier or appear in
-  `upgradeTiers`.
-- **Identity.** `raw.idmap` entries must parse, map no host or container id
-  `0`, stay inside the host's `restricted.idmap.uid`/`gid` allowlist and
-  root `subUidRanges`/`subGidRanges`, and match the workload's pinned
-  mappings. `oci.uid`/`oci.gid` and volume `initial.uid`/`initial.gid` must be
-  allowed non-zero values for the workload. Numeric ids are preserved. A
-  malformed host allowlist fails evaluation instead of disabling the check.
-- **Ingress and devices.** Proxy endpoints are TCP or UDP with comma-separated
-  single ports and no ranges, `bind` is host, `unix:` is rejected, and each
-  listen port is declared in `workloads.<name>.ports` with the matching
-  protocol. Routes are unique per
-  remote and label; workload routes cannot point at a missing instance, and
-  inline routes are rejected when their upstream host is `<name>.incus` for
-  the route's label or a declared workload with no instance (external targets
-  such as `haos.incus` stay allowed). `lab-ai` char devices must be `/dev/kfd`.
-  `oci-tools-sops` mounts are read-only and only in `tiny1`/`lab-default`.
-- **NixOS workload assertions.** Each workload closure disables sshd, enables
-  Nix and switch, disables installer tools and `nixos-rebuild`, sets a
-  healthcheck command, does not open TCP 22 directly or through
-  `allowedTCPPortRanges`, and uses
-  `platform.sopsKeyPath` for `sops.age.keyFile` through the shared
-  `modules/nixos/workload-sops.nix`.
-- **Dependencies and routes.** `depends_on` entries must name a declared
-  `incus_instance`, `incus_storage_volume`, or `incus_image`. Inline Caddy
-  routes live in `platform.inlineRoutes`; workload routes come from
-  `workloads.<name>.routes`.
-- **Secrets.** No sops payload plaintext enters git, state, plans, closures,
-  or instance config. CI holds no sops key and never decrypts. OCI ciphertext
-  rotation is manual.
+  one matching `resource.incus_instance.<name>`; closure runtimes use
+  `nixos.configuration`, OCI runtimes use `oci.image`.
+- **Durable state.** State survives in guarded custom volumes; placement and
+  ownership follow the workload and platform declarations. Shared volumes
+  mount read-only, and ownership-pinned volumes are shifted.
+- **Identity and secrets.** Non-root OCI workloads set `oci.uid`/`oci.gid`.
+  Secrets stay ciphertext in git; CI holds no sops key and never decrypts.
+  Each workload has its own age recipient. Secret-bearing OCI instances keep
+  `security.nesting` off.
+- **Ingress and devices.** Proxy devices and routes are declarative; host
+  preseed restricts device grants to the projects that need them.
+- **NixOS workload assertions.** Closure assertions live in `workloads/units.nix`.
+- **Dependencies and routes.** `depends_on` targets stay inside the workload
+  root; inline Caddy routes live in `platform.inlineRoutes`.
 - **Activation.** `upgrade` is the only activation verb for NixOS workloads.
   It is forward-only, stops its tier on a failed healthcheck, and never rolls
   back. Host deploys remain manual; CI applies workloads only.

@@ -1,7 +1,6 @@
 { lib }:
 let
   platform = import ../platform.nix;
-  tiny1IncusIds = import ../hosts/nixos/tiny1/incus-ids.nix;
   resources = import ./resources.nix { inherit lib; };
   projectMod = import ./project.nix { inherit lib; };
   contract = import ./contract.nix;
@@ -41,6 +40,38 @@ let
         && builtins.isAttrs (device.properties or null)
       ) (deviceListOf instance)
     );
+
+  sourceMatchesVolume =
+    volumeName: source:
+    builtins.isString source && (source == volumeName || lib.hasPrefix "${volumeName}/" source);
+
+  volumeAttachments =
+    instances: storageVolumes: key:
+    let
+      volume = storageVolumes.${key};
+      volumeName =
+        if builtins.isAttrs volume && builtins.isString (volume.name or null) then volume.name else key;
+    in
+    lib.concatMap (
+      instanceName:
+      let
+        instance = instances.${instanceName};
+        deviceList =
+          if builtins.isAttrs instance && builtins.isList (instance.device or null) then
+            instance.device
+          else
+            [ ];
+      in
+      map (device: { inherit instanceName device; }) (
+        builtins.filter (
+          device:
+          builtins.isAttrs device
+          && (device.type or null) == "disk"
+          && builtins.isAttrs (device.properties or null)
+          && sourceMatchesVolume volumeName (device.properties.source or null)
+        ) deviceList
+      )
+    ) (builtins.attrNames instances);
 
   unixCharViolations =
     {
@@ -95,7 +126,7 @@ let
       ) instances
     );
 
-  parseProxyEndpoint =
+  parseProxyEndpointParts =
     value:
     if !builtins.isString value then
       null
@@ -108,6 +139,7 @@ let
       else
         let
           scheme = builtins.elemAt parts 0;
+          address = builtins.elemAt parts 1;
           portTexts = lib.splitString "," (builtins.elemAt parts 2);
         in
         if !builtins.all (token: builtins.match "[0-9]+" token != null) portTexts then
@@ -120,8 +152,41 @@ let
             null
           else
             {
-              inherit scheme ports;
+              inherit scheme address ports;
             };
+
+  parseProxyEndpoint =
+    value:
+    let
+      parsed = parseProxyEndpointParts value;
+    in
+    if parsed == null then
+      null
+    else
+      {
+        inherit (parsed) scheme ports;
+      };
+
+  isLoopbackAddress =
+    address:
+    if !builtins.isString address then
+      false
+    else
+      let
+        unwrapped =
+          if lib.hasPrefix "[" address && lib.hasSuffix "]" address then
+            lib.removePrefix "[" (lib.removeSuffix "]" address)
+          else
+            address;
+        octets = lib.splitString "." unwrapped;
+      in
+      unwrapped == "::1"
+      || unwrapped == "localhost"
+      || (
+        builtins.length octets == 4
+        && builtins.head octets == "127"
+        && builtins.all (octet: builtins.match "[0-9]+" octet != null) octets
+      );
 
   portType = lib.types.submodule {
     options = {
@@ -186,29 +251,40 @@ let
                 ]
               else
                 [ ];
-          listen = parseProxyEndpoint (properties.listen or null);
+          listen = parseProxyEndpointParts (properties.listen or null);
           declaredPorts = declaredPortsFor instanceName;
-          listenPortViolations =
+          declaredForPort =
+            port:
+            builtins.filter (
+              declared: declared.port == port && (declared.protocol or "tcp") == listen.scheme
+            ) declaredPorts;
+          undeclaredPorts =
+            if listen == null then [ ] else builtins.filter (port: declaredForPort port == [ ]) listen.ports;
+          listenPortViolations = map (
+            port:
+            "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in workloads.${instanceName}.ports"
+          ) undeclaredPorts;
+          loopbackScopeViolations =
             if listen == null then
               [ ]
             else
-              let
-                undeclaredPorts = builtins.filter (
-                  port:
-                  !(lib.any (
-                    declared: declared.port == port && (declared.protocol or "tcp") == listen.scheme
-                  ) declaredPorts)
-                ) listen.ports;
-              in
-              map (
+              lib.concatMap (
                 port:
-                "${prefix}: proxy listen port ${listen.scheme}/${toString port} is not declared in workloads.${instanceName}.ports"
-              ) undeclaredPorts;
+                let
+                  matching = declaredForPort port;
+                in
+                if matching == [ ] || !(isLoopbackAddress listen.address) then
+                  [ ]
+                else
+                  lib.optional (builtins.any (declared: (declared.interfaces or [ ]) != [ "lo" ]) matching)
+                    "${prefix}: proxy listen port ${listen.scheme}/${toString port} is loopback-only and must be declared in workloads.${instanceName}.ports with interfaces = [ \"lo\" ]"
+              ) listen.ports;
         in
         bindViolations
         ++ endpointViolations "listen"
         ++ endpointViolations "connect"
-        ++ listenPortViolations;
+        ++ listenPortViolations
+        ++ loopbackScopeViolations;
     in
     lib.concatLists (
       lib.mapAttrsToList (
@@ -329,6 +405,24 @@ let
     lib.mapAttrsToList (_: group: "duplicate base image resource label '${builtins.head group}'") (
       lib.filterAttrs (_: group: builtins.length group > 1) (lib.groupBy (label: label) labels)
     );
+
+  platformResourceViolations =
+    {
+      resources ? { },
+      ...
+    }:
+    let
+      allowed = [
+        "incus_image"
+        "incus_instance"
+        "incus_storage_volume"
+      ];
+    in
+    lib.concatMap (
+      key:
+      lib.optional (!(builtins.elem key allowed))
+        "resource.${key} is not a workload resource; platform resources belong in host preseed (allowed: ${lib.concatStringsSep ", " allowed})"
+    ) (builtins.attrNames resources);
 
   ociImageReferencePinned =
     image:
@@ -475,6 +569,9 @@ let
         ++ lib.optional (
           host != null && hostProject == null
         ) "workloads.${name} targets project ${project} on ${remote}, which platform.hosts does not declare"
+        ++ lib.optional (
+          project == "default"
+        ) "workloads.${name} targets unrestricted project default; use a restricted project"
         ++
           lib.optional (profile != null && !(builtins.elem profile allowedProfiles))
             "workloads.${name} profile ${builtins.toJSON profile} is not in platform.hosts.${remote}.projects.${project}.profiles (allowed: ${lib.concatStringsSep ", " allowedProfiles})"
@@ -504,6 +601,23 @@ let
         guarded = builtins.isAttrs volume && ((volume.lifecycle or { }).prevent_destroy or null) == true;
       in
       lib.optional (!guarded) "incus_storage_volume.${key} must set lifecycle.prevent_destroy = true"
+    ) (builtins.attrNames storageVolumes);
+
+  volumeShiftedViolations =
+    {
+      storageVolumes ? { },
+      ...
+    }:
+    lib.concatMap (
+      key:
+      let
+        volume = storageVolumes.${key};
+        volumeConfig =
+          if builtins.isAttrs volume && builtins.isAttrs (volume.config or null) then volume.config else { };
+        pinned = volumeConfig ? "initial.uid" || volumeConfig ? "initial.gid";
+      in
+      lib.optional (pinned && (volumeConfig."security.shifted" or null) != "true")
+        ''incus_storage_volume.${key} must set config."security.shifted" = "true" when ownership is pinned''
     ) (builtins.attrNames storageVolumes);
 
   volumeAttachmentViolations =
@@ -537,7 +651,7 @@ let
                 builtins.isAttrs device
                 && (device.type or null) == "disk"
                 && builtins.isAttrs properties
-                && (properties.source or null) == volumeName
+                && sourceMatchesVolume volumeName (properties.source or null)
               ) deviceList
             )
           ) (builtins.attrValues instances);
@@ -550,6 +664,32 @@ let
       lib.optional (
         !storageVolumeAttached key volume
       ) "incus_storage_volume.${key} is not attached to any incus_instance; remove it with its workload"
+    ) (builtins.attrNames storageVolumes);
+
+  sharedVolumeReadonlyViolations =
+    {
+      instances ? { },
+      storageVolumes ? { },
+      ...
+    }:
+    lib.concatMap (
+      key:
+      let
+        attachments = volumeAttachments instances storageVolumes key;
+        attachedInstances = lib.unique (map (attachment: attachment.instanceName) attachments);
+      in
+      if builtins.length attachedInstances <= 1 then
+        [ ]
+      else
+        lib.concatMap (
+          attachment:
+          let
+            deviceName =
+              if builtins.isString (attachment.device.name or null) then attachment.device.name else "<unnamed>";
+          in
+          lib.optional ((attachment.device.properties.readonly or null) != "true")
+            ''incus_instance.${attachment.instanceName} device "${deviceName}" attaches shared volume ${key} writable; shared volumes must mount read-only (readonly = "true")''
+        ) attachments
     ) (builtins.attrNames storageVolumes);
 
   identityMediaGid = platform.ids.mediaGid;
@@ -593,278 +733,63 @@ let
     };
   };
 
-  defaultHostIdmapPolicies = {
-    tiny1 = {
-      allowlists = tiny1IncusIds.idmapAllowlists;
-      subUidRanges = map (r: {
-        first = r.startUid;
-        last = r.startUid + r.count - 1;
-      }) tiny1IncusIds.subUidRanges;
-      subGidRanges = map (r: {
-        first = r.startGid;
-        last = r.startGid + r.count - 1;
-      }) tiny1IncusIds.subGidRanges;
-    };
-  };
+  allowedAccountIdsFor = workload: field: lib.attrByPath [ workload field ] [ ] workloadAccountIds;
 
-  parseIdentityDecimal =
-    s:
-    if builtins.isInt s then
-      if s >= 0 then s else null
-    else if builtins.isString s then
-      let
-        m = builtins.match "0*([0-9]+)" s;
-      in
-      if m == null then null else builtins.fromJSON (builtins.head m)
+  identityValueText =
+    value:
+    if builtins.isInt value then
+      toString value
+    else if builtins.isString value then
+      value
     else
       null;
 
-  parseIdentityRange =
-    s:
-    if !builtins.isString s then
-      null
-    else
-      let
-        single = builtins.match "([0-9]+)" s;
-        pair = builtins.match "([0-9]+)-([0-9]+)" s;
-      in
-      if single != null then
-        let
-          n = parseIdentityDecimal (builtins.head single);
-        in
-        {
-          first = n;
-          last = n;
-          count = 1;
-        }
-      else if pair != null then
-        let
-          a = parseIdentityDecimal (builtins.elemAt pair 0);
-          b = parseIdentityDecimal (builtins.elemAt pair 1);
-        in
-        if a != null && b != null && a <= b then
-          {
-            first = a;
-            last = b;
-            count = b - a + 1;
-          }
-        else
-          null
-      else
-        null;
-
-  parseIdmapAllowlist =
-    text:
-    if !builtins.isString text then
-      null
-    else
-      let
-        tokens = builtins.filter (t: t != "") (map lib.trim (lib.splitString "," text));
-        ranges = map parseIdentityRange tokens;
-      in
-      if builtins.any (r: r == null) ranges then null else ranges;
-
-  parseRawIdmapLine =
-    rawLine:
-    let
-      line = lib.trim rawLine;
-      tokens = lib.splitString " " line;
-      kind = if builtins.length tokens > 0 then builtins.elemAt tokens 0 else "";
-      hostRange =
-        if builtins.length tokens >= 2 then parseIdentityRange (builtins.elemAt tokens 1) else null;
-      nsRange =
-        if builtins.length tokens >= 3 then parseIdentityRange (builtins.elemAt tokens 2) else null;
-    in
-    if line == "" then
-      null
-    else if builtins.length tokens != 3 then
-      {
-        error = "expected 3 fields '<uid|gid|both> <host> <container>'";
-        inherit line;
-      }
-    else if
-      !(builtins.elem kind [
-        "uid"
-        "gid"
-        "both"
-      ])
-    then
-      {
-        error = "type must be uid, gid, or both";
-        inherit line;
-      }
-    else if hostRange == null || nsRange == null then
-      {
-        error = "invalid id or range (expected non-negative N or A-B with A <= B)";
-        inherit line;
-      }
-    else if hostRange.count != nsRange.count then
-      {
-        error = "host and container ranges have different sizes";
-        inherit line;
-      }
-    else
-      {
-        value = {
-          inherit kind line;
-          hostFirst = hostRange.first;
-          hostLast = hostRange.last;
-          containerFirst = nsRange.first;
-          containerLast = nsRange.last;
-        };
-      };
-
-  parseRawIdmap =
-    text:
-    if !builtins.isString text then
-      [
-        {
-          error = "raw.idmap must be a string";
-          line = builtins.toJSON text;
-        }
-      ]
-    else
-      builtins.filter (x: x != null) (map parseRawIdmapLine (lib.splitString "\n" text));
-
-  expandRawIdmapEntry =
-    entry:
-    let
-      base = builtins.removeAttrs entry [
-        "kind"
-        "line"
-      ];
-    in
-    if entry.kind == "both" then
-      [
-        (base // { kind = "uid"; })
-        (base // { kind = "gid"; })
-      ]
-    else
-      [ (base // { inherit (entry) kind; }) ];
-
-  idmapRangeCoveredByAny =
-    inner: ranges: builtins.any (r: inner.first >= r.first && inner.last <= r.last) ranges;
-
-  allowedAccountIdsFor = workload: field: lib.attrByPath [ workload field ] [ ] workloadAccountIds;
-
-  checkNonZeroAllowedNumber =
+  checkAllowedIdentity =
     targetLabel: workloadName: fieldLabel: allowed: value:
     let
-      n = parseIdentityDecimal value;
+      text = identityValueText value;
+      allowedText = map toString allowed;
     in
-    if n == null then
-      [
-        "identity: ${targetLabel} ${fieldLabel} ${builtins.toJSON value} is not a non-negative integer for workload ${workloadName}"
-      ]
-    else
-      lib.optional (n == 0 || !(builtins.elem n allowed))
-        "identity: ${targetLabel} ${fieldLabel} ${toString n} is not an allowed non-zero value for workload ${workloadName} (allowed: ${lib.concatStringsSep "," (map toString allowed)})";
+    lib.optional (text == null || !(builtins.elem text allowedText))
+      "identity: ${targetLabel} ${fieldLabel} ${builtins.toJSON value} is not an allowed non-zero value for workload ${workloadName} (allowed: ${lib.concatStringsSep "," allowedText})";
 
   instanceIdentityViolations =
-    policies: instanceName: instance:
+    instanceName: instance:
     if !builtins.isAttrs instance then
       [ ]
     else
       let
         instanceConfig = if builtins.isAttrs (instance.config or null) then instance.config else { };
         target = "incus_instance.${instanceName}";
-        project = if builtins.isString (instance.project or null) then instance.project else "default";
-        remote = if builtins.isString (instance.remote or null) then instance.remote else "tiny1";
-        hostPolicy = lib.attrByPath [ remote ] null policies;
-        projectAllowlist =
-          if hostPolicy != null then lib.attrByPath [ "allowlists" project ] null hostPolicy else null;
-        allowlistValue =
-          field:
-          if builtins.isAttrs projectAllowlist && builtins.hasAttr field projectAllowlist then
-            builtins.getAttr field projectAllowlist
-          else
-            null;
-
-        uidAllow = if projectAllowlist != null then parseIdmapAllowlist (allowlistValue "uid") else null;
-        gidAllow = if projectAllowlist != null then parseIdmapAllowlist (allowlistValue "gid") else null;
-
-        allowedIdmapEntries = lib.concatMap (
-          line:
-          lib.concatMap (item: if item ? value then expandRawIdmapEntry item.value else [ ]) (
-            parseRawIdmap line
-          )
-        ) (lib.attrByPath [ instanceName ] [ ] workloadIdmapAllowlists);
-
-        hostRangeText =
-          e:
-          if e.hostFirst == e.hostLast then
-            toString e.hostFirst
-          else
-            "${toString e.hostFirst}-${toString e.hostLast}";
-
-        checkExpanded =
-          entry:
-          lib.concatMap (
-            sub:
-            let
-              isUid = sub.kind == "uid";
-              allowRanges = if isUid then uidAllow else gidAllow;
-              subRanges =
-                if hostPolicy == null then
-                  null
-                else if isUid then
-                  hostPolicy.subUidRanges
-                else
-                  hostPolicy.subGidRanges;
-              allowKey = if isUid then "restricted.idmap.uid" else "restricted.idmap.gid";
-              subKey = if isUid then "subUidRanges" else "subGidRanges";
-              kindLabel = if isUid then "uid" else "gid";
-              subHost = {
-                first = sub.hostFirst;
-                last = sub.hostLast;
-              };
-            in
-            lib.optional (allowRanges != null && !(idmapRangeCoveredByAny subHost allowRanges))
-              "identity: ${target} raw.idmap line \"${entry.line}\" host ${kindLabel} range ${hostRangeText sub} is outside ${allowKey} for project ${project}"
-            ++
-              lib.optional (subRanges != null && !(idmapRangeCoveredByAny subHost subRanges))
-                "identity: ${target} raw.idmap line \"${entry.line}\" host ${kindLabel} range ${hostRangeText sub} is outside root ${subKey}"
-            ++
-              lib.optional (!(builtins.elem sub allowedIdmapEntries))
-                "identity: ${target} raw.idmap line \"${entry.line}\" mapping ${sub.kind} ${hostRangeText sub} -> ${toString sub.containerFirst} is not allowed for workload ${instanceName}"
-          ) (expandRawIdmapEntry entry);
-
+        allowedIdmapLines = workloadIdmapAllowlists.${instanceName} or [ ];
+        rawIdmap = instanceConfig."raw.idmap" or null;
         idmapViolations =
           if !(builtins.hasAttr "raw.idmap" instanceConfig) then
             [ ]
+          else if !builtins.isString rawIdmap then
+            [ "identity: ${target} raw.idmap must be a string" ]
           else
-            let
-              parsed = parseRawIdmap instanceConfig."raw.idmap";
-              itemViolations = lib.concatMap (
-                item:
-                if item ? error then
-                  [ "identity: ${target} raw.idmap invalid line \"${item.line}\": ${item.error}" ]
-                else
-                  lib.optional (
-                    item.value.hostFirst == 0
-                  ) "identity: ${target} raw.idmap line \"${item.value.line}\" maps host id 0"
-                  ++ lib.optional (
-                    item.value.containerFirst == 0
-                  ) "identity: ${target} raw.idmap line \"${item.value.line}\" maps container id 0"
-                  ++ checkExpanded item.value
-              ) parsed;
-            in
-            lib.optional (projectAllowlist == null)
-              "identity: ${target} raw.idmap has no host-owned restricted.idmap allowlist for remote ${remote} project ${project}"
-            ++ itemViolations;
+            lib.concatMap (
+              rawLine:
+              let
+                line = lib.trim rawLine;
+              in
+              lib.optional (line != "" && !(builtins.elem line allowedIdmapLines))
+                "identity: ${target} raw.idmap line \"${line}\" is not an allowed pinned line for workload ${instanceName}"
+            ) (lib.splitString "\n" rawIdmap);
 
         checkInstanceField =
           fieldKey: allowedField:
+          let
+            allowed = allowedAccountIdsFor instanceName allowedField;
+          in
           if !(builtins.hasAttr fieldKey instanceConfig) then
-            [ ]
+            lib.optional (allowed != [ ])
+              "identity: ${target} must set ${fieldKey} to an allowed non-zero value for workload ${instanceName} (allowed: ${lib.concatStringsSep "," (map toString allowed)})"
           else
-            checkNonZeroAllowedNumber target instanceName fieldKey
-              (allowedAccountIdsFor instanceName allowedField)
-              instanceConfig.${fieldKey};
-
-        ociViolations = checkInstanceField "oci.uid" "ociUid" ++ checkInstanceField "oci.gid" "ociGid";
+            checkAllowedIdentity target instanceName fieldKey allowed instanceConfig.${fieldKey};
       in
-      idmapViolations ++ ociViolations;
+      idmapViolations ++ checkInstanceField "oci.uid" "ociUid" ++ checkInstanceField "oci.gid" "ociGid";
 
   volumeIdentityViolations =
     instances: key: volume:
@@ -887,7 +812,7 @@ let
             builtins.isAttrs d
             && (d.type or null) == "disk"
             && builtins.isAttrs (d.properties or null)
-            && (d.properties.source or null) == volumeName
+            && sourceMatchesVolume volumeName (d.properties.source or null)
           ) devices
         ) (builtins.attrNames instances);
 
@@ -897,75 +822,28 @@ let
             [ ]
           else
             let
-              allowedPerInstance = map (iname: allowedAccountIdsFor iname allowedField) attachedNames;
               value = builtins.getAttr fieldKey volumeConfig;
-              n = parseIdentityDecimal value;
+              text = identityValueText value;
+              allowedPerInstance = map (iname: allowedAccountIdsFor iname allowedField) attachedNames;
               displayAllowed = lib.unique (lib.concatLists allowedPerInstance);
+              allowedTextPerInstance = map (map toString) allowedPerInstance;
+              allowed =
+                text != null
+                && attachedNames != [ ]
+                && builtins.all (list: builtins.elem text list) allowedTextPerInstance;
             in
-            if n == null then
-              [
-                "identity: ${target} ${fieldKey} ${builtins.toJSON value} is not a non-negative integer"
-              ]
-            else
-              lib.optional
-                (
-                  n == 0
-                  || attachedNames == [ ]
-                  || !(builtins.all (allowed: builtins.elem n allowed) allowedPerInstance)
-                )
-                "identity: ${target} ${fieldKey} ${toString n} is not an allowed non-zero value for attached workload(s) ${lib.concatStringsSep "," attachedNames} (allowed: ${lib.concatStringsSep "," (map toString displayAllowed)})";
+            lib.optional (!allowed)
+              "identity: ${target} ${fieldKey} ${builtins.toJSON value} is not an allowed non-zero value for attached workload(s) ${lib.concatStringsSep "," attachedNames} (allowed: ${lib.concatStringsSep "," (map toString displayAllowed)})";
       in
       checkVolumeField "initial.uid" "initialUid" ++ checkVolumeField "initial.gid" "initialGid";
-
-  hostPolicyAllowlistViolations =
-    policies:
-    lib.concatLists (
-      lib.mapAttrsToList (
-        remote: policy:
-        let
-          allowlists =
-            if builtins.isAttrs policy && builtins.isAttrs (policy.allowlists or null) then
-              policy.allowlists
-            else
-              { };
-        in
-        lib.concatLists (
-          lib.mapAttrsToList (
-            project: allowlist:
-            lib.concatMap
-              (
-                field:
-                let
-                  value =
-                    if builtins.isAttrs allowlist && builtins.hasAttr field allowlist then
-                      builtins.getAttr field allowlist
-                    else
-                      null;
-                in
-                lib.optional (parseIdmapAllowlist value == null)
-                  "identity: platform host ${remote} restricted.idmap.${field} allowlist for project ${project} is invalid; expected comma-separated non-negative ids or A-B ranges, got ${builtins.toJSON value}"
-              )
-              [
-                "uid"
-                "gid"
-              ]
-          ) allowlists
-        )
-      ) policies
-    );
 
   identityAllowlistViolations =
     {
       instances ? { },
       storageVolumes ? { },
-      hostPolicies ? null,
       ...
     }:
-    let
-      policies = if hostPolicies == null then defaultHostIdmapPolicies else hostPolicies;
-    in
-    hostPolicyAllowlistViolations policies
-    ++ lib.concatLists (lib.mapAttrsToList (instanceIdentityViolations policies) instances)
+    lib.concatLists (lib.mapAttrsToList instanceIdentityViolations instances)
     ++ lib.concatLists (lib.mapAttrsToList (volumeIdentityViolations instances) storageVolumes);
 
   instanceDeclarationViolations =
@@ -1120,7 +998,8 @@ let
       attachingInstances =
         volumeName:
         builtins.filter (
-          instanceName: builtins.elem volumeName (diskDeviceSources instances.${instanceName})
+          instanceName:
+          builtins.any (sourceMatchesVolume volumeName) (diskDeviceSources instances.${instanceName})
         ) instanceNames;
 
       instancePlacement =
@@ -1370,12 +1249,20 @@ let
             keyPathViolations = lib.optional (
               (runsSops && keyFile != sopsKeyPath) || (keyFile != null && keyFile != sopsKeyPath)
             ) ''incus_instance.${instanceName} must set config."${sopsKeyFileKey}" to ${sopsKeyPath}'';
+            nestingViolations =
+              lib.optional
+                (
+                  (runsSops || toolsDevices != [ ] || keyFile != null)
+                  && (instanceConfig."security.nesting" or "false") == "true"
+                )
+                "incus_instance.${instanceName} must not enable security.nesting when it uses ${sopsEntrypointMarker}, mounts ${ociToolsVolume}, or sets ${sopsKeyFileKey}";
           in
           readonlyViolations
           ++ placementViolations
           ++ declaredVolumeViolations
           ++ entrypointViolations
-          ++ keyPathViolations;
+          ++ keyPathViolations
+          ++ nestingViolations;
 
       volumeViolations =
         key: volume:
@@ -1394,6 +1281,7 @@ let
       instances ? { },
       workloads ? { },
       storageVolumes ? { },
+      resources ? { },
       images ? platformBaseImages,
       workloadMetadata ? null,
       inlineRoutes ? platform.inlineRoutes,
@@ -1411,12 +1299,15 @@ let
       // lib.optionalAttrs (workloadMetadata != null) { inherit workloadMetadata; }
     )
     ++ baseViolations { inherit baseTargets; }
+    ++ platformResourceViolations { inherit resources; }
     ++ imageTagViolations { inherit instances; }
     ++ imageLifecycleViolations { inherit instances workloads; }
     ++ imageAliasViolations { inherit instances workloads; }
     ++ baseTargetViolations { inherit workloads baseTargets; }
     ++ volumeGuardViolations { inherit storageVolumes; }
+    ++ volumeShiftedViolations { inherit storageVolumes; }
     ++ volumeAttachmentViolations { inherit instances storageVolumes; }
+    ++ sharedVolumeReadonlyViolations { inherit instances storageVolumes; }
     ++ identityAllowlistViolations { inherit instances storageVolumes; }
     ++ contractViolations { inherit workloads hosts; }
     ++ instanceDeclarationViolations { inherit instances workloads; }
@@ -1436,13 +1327,16 @@ in
     proxyViolations
     routeViolations
     baseViolations
+    platformResourceViolations
     imageLifecycleViolations
     imageAliasViolations
     imageTagViolations
     baseTargetViolations
     contractViolations
     volumeGuardViolations
+    volumeShiftedViolations
     volumeAttachmentViolations
+    sharedVolumeReadonlyViolations
     identityAllowlistViolations
     instanceDeclarationViolations
     volumeDeclarationViolations

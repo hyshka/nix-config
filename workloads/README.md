@@ -84,18 +84,13 @@ the unusual parts in raw resources in the same workload module:
   fragments. The generator supplies `name`, `remote`, `project`, `image`,
   `type` default, closure `lifecycle.ignore_changes = [ "image" ]`, closure
   `depends_on` on the base image, and optional `profiles`. Do not override
-  those fields in a way that breaks the contract. Raw proxy devices define
-  their own `listen`/`connect` endpoints; each listen port must be declared in
-  `workloads.<name>.ports`. Raw `unix-char` devices on `lab-ai` must be
-  `/dev/kfd`. OCI instances that run `/tools/sops` must mount the shared
-  `oci-tools-sops` volume read-only at `/tools` and set
-  `environment.SOPS_AGE_KEY_FILE` to `/persist/etc/sops/age.key`.
+  those fields in a way that breaks the contract. Instance, device, and
+  volume rules live in `workloads/validation.nix`.
 - `resource.incus_storage_volume.<key>` is always explicit. Set `name`,
   `pool`, `remote`, `project`, and `lifecycle.prevent_destroy = true`; attach
   it to a `disk` device on an instance in the same remote/project. A shared
   volume stays in its own module (for example `workloads/oci-tools/`) and must
-  stay declared until its last consumer is removed. Evaluation rejects an
-  unattached volume, a missing guard, or a placement mismatch. Pre-existing
+  stay declared until its last consumer is removed. Pre-existing
   volumes whose provider state lacks `remote` keep
   `lifecycle.ignore_changes = [ "remote" ]`: the Incus provider sees adding
   `remote = "tiny1"` to a state without it as a replacement even when it
@@ -153,42 +148,11 @@ pipeline:
 
 ## Validation rules
 
-`workloads/validate.nix` returns violations as failing assertions at
-evaluation; `workloads/config.nix` exposes them in the top-level `assertions`
-list (not `_meta`, which holds derived metadata). The validators cover:
-
-- **Contract and placement:** runtime/nixos/oci consistency, remote/project
-  existence in `platform.hosts`, profile membership and null-profile default,
-  base target existence, and OCI must not set tier or appear in `upgradeTiers`.
-- **Declarations:** instance key/name/remote/project; every workload has an
-  instance; no undeclared instance; volume key/name and explicit
-  remote/project/pool; `depends_on` entries resolve to declared instances,
-  volumes, or base images; profile null/values match generated `profiles`.
-- **Volumes:** `lifecycle.prevent_destroy = true`, at least one attaching
-  disk device, placement matches every attaching instance, and the target
-  remote/project exists in `platform.hosts`. The explicit `pool` must be
-  accessible to that project in
-  `platform.hosts.<remote>.projects.<project>.pools`; any declared disk-device
-  `pool` must be accessible too, while host binds without `pool` are allowed.
-  Every project pool list must name a pool declared under the host's `pools`.
-- **Images:** `:latest` rejection and tag-or-digest pinning for OCI images,
-  closure instances use
-  `nixos/base/<kind>` and ignore `image`, non-closure instances do not ignore
-  `image`, base image labels are unique, and base targets are valid.
-- **Identity:** `raw.idmap` line syntax, no host/container 0, host allowlist
-  and subuid/gid coverage, and per-workload pinned mappings; `oci.uid`/
-  `oci.gid` and volume `initial.uid`/`initial.gid` must be allowed non-zero
-  values for the workload(s). Host `restricted.idmap` allowlist strings and
-  root subuid/gid ranges live in `hosts/nixos/tiny1/incus-ids.nix`; a malformed
-  allowlist fails evaluation instead of disabling the check. Per-workload
-  pinned idmap and account-id allowlists live in `workloads/validate.nix`.
-- **Ingress and devices:** proxy endpoint shape, `bind = host`, no `unix:`,
-  declared listen ports/protocols, route label uniqueness per remote, missing
-  instance for workload routes, orphaned inline routes that target a managed
-  or same-labelled instance, and `/dev/kfd` only for `lab-ai` char devices.
-- **OCI tools and secrets:** `oci-tools-sops` read-only mounts only in
-  `tiny1`/`lab-default`, declared volume, `/tools/sops` entrypoint requires
-  the tools mount, and `SOPS_AGE_KEY_FILE` must equal `platform.sopsKeyPath`.
+`workloads/validate.nix` is the entrypoint; it exposes `portType` and
+`allViolations` from `workloads/validation.nix`. `workloads/config.nix`
+turns violations into top-level `assertions`. Run `nix run .#eval` to check;
+the validator code is the source of truth for individual rules. Sops
+recipient checks live in `scripts/check-sops.sh`.
 
 ## State, secrets, and VMs
 

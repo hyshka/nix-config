@@ -33,19 +33,13 @@ let
       module = { };
     }
     {
-      name = "media-arr allowed uid/gid subset with ranges and trailing newline";
+      name = "media-arr allowed pinned subset with trailing newline";
       module = instanceModule "media-arr" {
-        config."raw.idmap" = lib.mkForce "uid 274-274 274-274\ngid 13000-13000 13000-13000\n";
+        config."raw.idmap" = lib.mkForce "uid 274 274\ngid 13000 13000\n";
       };
     }
     {
-      name = "immich split uid/gid equivalent of both 999 999";
-      module = instanceModule "immich" {
-        config."raw.idmap" = lib.mkForce "uid 999 999\ngid 999 999";
-      };
-    }
-    {
-      name = "bindery subset of allowed idmap and current oci ids";
+      name = "bindery allowed pinned subset and current oci ids";
       module = instanceModule "bindery" {
         config."raw.idmap" = lib.mkForce "gid 13000 13000";
       };
@@ -67,97 +61,47 @@ let
       };
       match = [
         "immich"
-        "host id 0"
+        "not an allowed pinned line"
       ];
     }
     {
-      name = "bindery uid host 0 mapping";
+      name = "bindery container root id 0 mapping";
       module = instanceModule "bindery" {
-        config."raw.idmap" = lib.mkForce "uid 0 999";
+        config."raw.idmap" = lib.mkForce "uid 999 0";
       };
       match = [
         "bindery"
-        "host id 0"
+        "not an allowed pinned line"
       ];
     }
     {
-      name = "bindery gid host 0 mapping";
-      module = instanceModule "bindery" {
-        config."raw.idmap" = lib.mkForce "gid 0 13000";
-      };
-      match = [
-        "bindery"
-        "host id 0"
-      ];
-    }
-    {
-      name = "immich container root id 0 mapping";
-      module = instanceModule "immich" {
-        config."raw.idmap" = lib.mkForce "both 999 0";
-      };
-      match = [
-        "immich"
-        "container id 0"
-      ];
-    }
-    {
-      name = "bindery host uid drawn from gid-only allowlist entry 13000";
+      name = "bindery host uid drawn from gid-only allowlist entry";
       module = instanceModule "bindery" {
         config."raw.idmap" = lib.mkForce "uid 13000 13000";
       };
       match = [
         "bindery"
-        "restricted.idmap.uid"
+        "not an allowed pinned line"
       ];
     }
     {
-      name = "pinchflat gid 999 not in lab-default gid allowlist";
+      name = "pinchflat gid 999 not allowed";
       module = instanceModule "pinchflat" {
         config."raw.idmap" = lib.mkForce "gid 999 999";
       };
       match = [
         "pinchflat"
-        "restricted.idmap.gid"
+        "not an allowed pinned line"
       ];
     }
     {
-      name = "jellyfin in lab-gpu cannot use lab-default uid 274";
+      name = "jellyfin uid 274 not allowed for workload";
       module = instanceModule "jellyfin" {
         config."raw.idmap" = lib.mkForce "uid 274 274";
       };
       match = [
         "jellyfin"
-        "restricted.idmap.uid"
-      ];
-    }
-    {
-      name = "media-arr subuid-only id 1000 not in restricted.idmap.uid";
-      module = instanceModule "media-arr" {
-        config."raw.idmap" = lib.mkForce "uid 1000 1000";
-      };
-      match = [
-        "media-arr"
-        "restricted.idmap.uid"
-      ];
-    }
-    {
-      name = "bindery host-allowed uid 274 mapping not pinned for bindery";
-      module = instanceModule "bindery" {
-        config."raw.idmap" = lib.mkForce "uid 274 999";
-      };
-      match = [
-        "bindery"
-        "not allowed for workload"
-      ];
-    }
-    {
-      name = "immich both host 999 to unallowed container 1000";
-      module = instanceModule "immich" {
-        config."raw.idmap" = lib.mkForce "both 999 1000";
-      };
-      match = [
-        "immich"
-        "not allowed for workload"
+        "not an allowed pinned line"
       ];
     }
     {
@@ -167,7 +111,7 @@ let
       };
       match = [
         "bindery"
-        "invalid line"
+        "not an allowed pinned line"
       ];
     }
     {
@@ -177,7 +121,7 @@ let
       };
       match = [
         "bindery"
-        "invalid line"
+        "not an allowed pinned line"
       ];
     }
     {
@@ -187,31 +131,11 @@ let
       };
       match = [
         "bindery"
-        "invalid line"
+        "not an allowed pinned line"
       ];
     }
     {
-      name = "raw.idmap reversed range";
-      module = instanceModule "bindery" {
-        config."raw.idmap" = lib.mkForce "uid 999-997 997-999";
-      };
-      match = [
-        "bindery"
-        "invalid line"
-      ];
-    }
-    {
-      name = "raw.idmap mismatched range sizes";
-      module = instanceModule "bindery" {
-        config."raw.idmap" = lib.mkForce "uid 999-1000 999-999";
-      };
-      match = [
-        "bindery"
-        "invalid line"
-      ];
-    }
-    {
-      name = "unknown workload cannot use even host-allowed raw.idmap";
+      name = "unknown workload cannot use raw.idmap";
       module = instanceModule "rogue-idmap" {
         project = "lab-default";
         remote = "tiny1";
@@ -219,11 +143,11 @@ let
       };
       match = [
         "rogue-idmap"
-        "not allowed for workload"
+        "not an allowed pinned line"
       ];
     }
     {
-      name = "default project has no host-owned idmap allowlist";
+      name = "default project raw.idmap rejected";
       module = instanceModule "default-project-idmap" {
         project = "default";
         remote = "tiny1";
@@ -231,7 +155,7 @@ let
       };
       match = [
         "default-project-idmap"
-        "restricted.idmap"
+        "not an allowed pinned line"
       ];
     }
     {
@@ -275,7 +199,7 @@ let
       ];
     }
     {
-      name = "pinchflat oci.gid not from host uid subranges";
+      name = "pinchflat oci.gid not allowed";
       module = instanceModule "pinchflat" {
         config."oci.gid" = lib.mkForce "999";
       };
@@ -292,6 +216,18 @@ let
       match = [
         "bindery"
         "oci.uid"
+      ];
+    }
+    {
+      name = "bindery missing oci pins";
+      module = instanceModule "bindery" {
+        config = lib.mkForce {
+          "raw.idmap" = "uid 999 999\ngid 13000 13000";
+        };
+      };
+      match = [
+        "bindery"
+        "must set oci.uid"
       ];
     }
     {

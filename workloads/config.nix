@@ -37,6 +37,7 @@ let
       workloadMetadata
       upgradeTiers
       ;
+    resources = config.resource or { };
     images = config.resource.incus_image or { };
   };
 

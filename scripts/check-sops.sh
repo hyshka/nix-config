@@ -14,6 +14,51 @@ fail() {
 
 [ -f "$sops_file" ] || fail "missing $sops_file"
 
+operator=$(awk '$1 == "-" && $2 == "&operator" { print $3; exit }' "$sops_file")
+[ -n "$operator" ] || fail "missing &operator age recipient in $sops_file"
+
+duplicates=$(
+	yq -r 'explode(.) | .keys[] | to_entries[] | select(.value | tag == "!!seq") | .value[] | select(test("^age1"))' "$sops_file" |
+		sort | uniq -d
+)
+[ -z "$duplicates" ] || fail "duplicate age recipient(s) in $sops_file: $duplicates"
+
+other_age_recipients=$(
+	yq -r 'explode(.) | .creation_rules[] | select(.path_regex | test("^workloads/") | not) | .key_groups[]?.age[]?' "$sops_file" |
+		sort -u
+)
+
+declare -A workload_recipient=()
+while IFS=$'\t' read -r rule_path age_list; do
+	[ -n "$rule_path" ] || continue
+	if [[ ! $rule_path =~ ^workloads/([^/]+)/secrets/ ]]; then
+		fail "workload creation rule path '$rule_path' must match workloads/<name>/secrets/..."
+	fi
+	workload=${BASH_REMATCH[1]}
+	ages=$(printf '%s\n' "$age_list" | tr ',' '\n' | sed '/^$/d')
+	if [ -n "$(printf '%s\n' "$ages" | sort | uniq -d)" ]; then
+		fail "workload '$workload' creation rule repeats a recipient"
+	fi
+	if ! printf '%s\n' "$ages" | grep -Fxq "$operator"; then
+		fail "workload '$workload' creation rule must include the operator recipient"
+	fi
+	own=$(printf '%s\n' "$ages" | grep -Fxv "$operator" || true)
+	own_count=$(printf '%s\n' "$own" | sed '/^$/d' | wc -l | tr -d ' ')
+	if [ "$own_count" -ne 1 ]; then
+		fail "workload '$workload' creation rule must have exactly one workload recipient besides the operator"
+	fi
+	recipient=$(printf '%s\n' "$own" | sed '/^$/d')
+	if printf '%s\n' "$other_age_recipients" | grep -Fxq "$recipient"; then
+		fail "workload '$workload' reuses a host or user age recipient"
+	fi
+	if [ -n "${workload_recipient[$recipient]:-}" ]; then
+		fail "workloads '${workload_recipient[$recipient]}' and '$workload' share sops recipient '$recipient'"
+	fi
+	workload_recipient[$recipient]=$workload
+done < <(
+	yq -r 'explode(.) | .creation_rules[] | select(.path_regex | test("^workloads/")) | [.path_regex, ([.key_groups[]?.age // []] | flatten | join(","))] | @tsv' "$sops_file"
+)
+
 # Let sops resolve the creation rule. Drop pgp so the probe needs no keyring.
 age_config=$work_dir/sops-age.yaml
 yq 'del(.creation_rules[].key_groups[].pgp)' "$sops_file" >"$age_config"

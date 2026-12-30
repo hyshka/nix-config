@@ -290,3 +290,7 @@ reason. Put details in the linked doc.
   ship journald through Alloy and a push-only proxy; Loki stays loopback-only.
   Incus forwards lifecycle and server events for OCI instances, which lack
   journald; OCI application stdout is not shipped. See `docs/workloads.md`.
+- **2026-12-30:** Shared custom volumes mount read-only, and secret-bearing OCI
+  instances keep `security.nesting` off. `security.shifted` is required for
+  ownership-pinned volumes. Restricted-project device grants stay owned by host
+  preseed; workloads cannot target the unrestricted `default` project.

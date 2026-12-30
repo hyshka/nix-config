@@ -16,13 +16,16 @@ let
     proxyViolations
     routeViolations
     baseViolations
+    platformResourceViolations
     imageLifecycleViolations
     imageAliasViolations
     imageTagViolations
     baseTargetViolations
     contractViolations
     volumeGuardViolations
+    volumeShiftedViolations
     volumeAttachmentViolations
+    sharedVolumeReadonlyViolations
     identityAllowlistViolations
     instanceDeclarationViolations
     volumeDeclarationViolations
@@ -141,11 +144,29 @@ let
     }
   ];
 
+  identityAccountConfig =
+    name:
+    if name == "bindery" then
+      {
+        "oci.uid" = "999";
+        "oci.gid" = "13000";
+      }
+    else if name == "pinchflat" then
+      {
+        "oci.uid" = "998";
+        "oci.gid" = "13000";
+      }
+    else
+      { };
+
   instancesWithRawIdmap = name: project: rawIdmap: {
     ${name} = {
       remote = "tiny1";
       inherit project;
-      config."raw.idmap" = rawIdmap;
+      config = {
+        "raw.idmap" = rawIdmap;
+      }
+      // identityAccountConfig name;
     };
   };
 
@@ -155,14 +176,6 @@ let
       storageVolumes ? { },
     }:
     identityAllowlistViolations { inherit instances storageVolumes; };
-
-  identityFixtureWithPolicy =
-    {
-      hostPolicies,
-      instances ? { },
-      storageVolumes ? { },
-    }:
-    identityAllowlistViolations { inherit hostPolicies instances storageVolumes; };
 
   binderyVolume = initial: {
     "bindery-config" = {
@@ -176,6 +189,10 @@ let
     bindery = {
       remote = "tiny1";
       project = "lab-default";
+      config = {
+        "oci.uid" = "999";
+        "oci.gid" = "13000";
+      };
       device = [
         {
           name = "config";
@@ -314,6 +331,7 @@ let
           "not-a-reference"
         ];
         config."oci.entrypoint" = sopsEntrypoint;
+        config."security.nesting" = "true";
         device = [ (toolsDevice { }) ];
       };
       "profile-generated" = {
@@ -324,6 +342,38 @@ let
         profiles = [ "default" ];
         lifecycle.ignore_changes = [ "image" ];
       };
+      "shared-a" = {
+        remote = "tiny1";
+        project = "lab-default";
+        device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties = {
+              source = "shared-vol";
+              path = "/shared";
+            };
+          }
+        ];
+      };
+      "shared-b" = {
+        remote = "tiny1";
+        project = "lab-default";
+        device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties = {
+              source = "shared-vol";
+              path = "/shared";
+              readonly = "true";
+            };
+          }
+        ];
+      };
+    };
+    resources = {
+      incus_project.validation = { };
     };
     workloads = {
       "gen-bad" = {
@@ -361,6 +411,18 @@ let
         pool = "default";
         project = "lab-default";
         lifecycle.prevent_destroy = true;
+      };
+      "shared-vol" = {
+        name = "shared-vol";
+        pool = "default";
+        project = "lab-default";
+        lifecycle.prevent_destroy = true;
+      };
+      "pinned-vol" = {
+        name = "pinned-vol";
+        pool = "default";
+        project = "lab-default";
+        config."initial.uid" = "999";
       };
     };
     workloadMetadata = {
@@ -594,7 +656,116 @@ let
         }) { }
       )
     )
-
+    (expectNoViolations "proxy loopback listen with lo interface allowed" (
+      proxyFixture
+        (proxyDevice {
+          listen = "tcp:127.0.0.1:2019";
+          connect = "tcp:127.0.0.1:2019";
+        })
+        {
+          workloads.web.ports = [
+            {
+              port = 2019;
+              protocol = "tcp";
+              interfaces = [ "lo" ];
+            }
+          ];
+        }
+    ))
+    (expectViolations "proxy loopback listen without lo interface rejected"
+      [
+        ''proxy listen port tcp/2019 is loopback-only and must be declared in workloads.web.ports with interfaces = [ "lo" ]''
+      ]
+      (
+        proxyFixture
+          (proxyDevice {
+            listen = "tcp:127.0.0.1:2019";
+            connect = "tcp:127.0.0.1:2019";
+          })
+          {
+            workloads.web.ports = [
+              {
+                port = 2019;
+                protocol = "tcp";
+              }
+            ];
+          }
+      )
+    )
+    (expectViolations "proxy IPv6 loopback listen without lo interface rejected"
+      [ "proxy listen port tcp/2019 is loopback-only" ]
+      (
+        proxyFixture
+          (proxyDevice {
+            listen = "tcp:[::1]:2019";
+            connect = "tcp:127.0.0.1:2019";
+          })
+          {
+            workloads.web.ports = [
+              {
+                port = 2019;
+                protocol = "tcp";
+              }
+            ];
+          }
+      )
+    )
+    (expectViolations "proxy localhost listen without lo interface rejected"
+      [ "proxy listen port tcp/2019 is loopback-only" ]
+      (
+        proxyFixture
+          (proxyDevice {
+            listen = "tcp:localhost:2019";
+            connect = "tcp:127.0.0.1:2019";
+          })
+          {
+            workloads.web.ports = [
+              {
+                port = 2019;
+                protocol = "tcp";
+              }
+            ];
+          }
+      )
+    )
+    (expectViolations "proxy loopback listen with additional interface rejected"
+      [ "proxy listen port tcp/2019 is loopback-only" ]
+      (
+        proxyFixture
+          (proxyDevice {
+            listen = "tcp:127.0.0.1:2019";
+            connect = "tcp:127.0.0.1:2019";
+          })
+          {
+            workloads.web.ports = [
+              {
+                port = 2019;
+                protocol = "tcp";
+                interfaces = [
+                  "lo"
+                  "eth0"
+                ];
+              }
+            ];
+          }
+      )
+    )
+    (expectNoViolations "proxy non-loopback listen with lo firewall scope allowed" (
+      proxyFixture
+        (proxyDevice {
+          listen = "tcp:0.0.0.0:2019";
+          connect = "tcp:127.0.0.1:2019";
+        })
+        {
+          workloads.web.ports = [
+            {
+              port = 2019;
+              protocol = "tcp";
+              interfaces = [ "lo" ];
+            }
+          ];
+        }
+    ))
     (expectNoViolations "lab-ai /dev/kfd unix-char allowed" (unixCharViolations {
       instances = {
         "ok-kfd" = {
@@ -852,6 +1023,19 @@ let
         baseTargets = baseTargetsSample ++ [ (builtins.head baseTargetsSample) ];
       })
     )
+    (expectNoViolations "platform resource allowed workload types allowed" (platformResourceViolations {
+      resources = {
+        incus_instance.a = { };
+        incus_storage_volume.b = { };
+        incus_image.c = { };
+      };
+    }))
+    (expectViolations "platform resource rejected"
+      [ "resource.incus_project" "platform resources belong in host preseed" ]
+      (platformResourceViolations {
+        resources.incus_project.bad = { };
+      })
+    )
     (expectNoViolations "baseTargetViolations valid target" (baseTargetViolations {
       workloads.web = {
         runtime = "nixos-container";
@@ -996,6 +1180,17 @@ let
           runtime = "nixos-container";
           remote = "tiny1";
           project = "no-such-project";
+          nixos.configuration = { };
+        };
+      })
+    )
+    (expectViolations "contract unrestricted default project rejected"
+      [ "workloads.web targets unrestricted project default" ]
+      (contractViolations {
+        workloads.web = {
+          runtime = "nixos-container";
+          remote = "tiny1";
+          project = "default";
           nixos.configuration = { };
         };
       })
@@ -1172,6 +1367,15 @@ let
         }
       ];
     }))
+    (expectNoViolations "volume attached by subpath source allowed" (volumeAttachmentViolations {
+      storageVolumes.data.name = "data";
+      instances.app.device = [
+        {
+          type = "disk";
+          properties.source = "data/subdir";
+        }
+      ];
+    }))
     (expectViolations "volume guard missing prevent_destroy rejected"
       [ "incus_storage_volume.data must set lifecycle.prevent_destroy = true" ]
       (volumeGuardViolations {
@@ -1196,10 +1400,151 @@ let
         ];
       })
     )
+    (expectNoViolations "pinned volume shifted true allowed" (volumeShiftedViolations {
+      storageVolumes.data.config."initial.uid" = "999";
+      storageVolumes.data.config."security.shifted" = "true";
+    }))
+    (expectNoViolations "pinned gid volume shifted true allowed" (volumeShiftedViolations {
+      storageVolumes.data.config."initial.gid" = "999";
+      storageVolumes.data.config."security.shifted" = "true";
+    }))
+    (expectViolations "pinned volume shifted missing rejected"
+      [
+        ''incus_storage_volume.data must set config."security.shifted" = "true" when ownership is pinned''
+      ]
+      (volumeShiftedViolations {
+        storageVolumes.data.config."initial.uid" = "999";
+      })
+    )
+    (expectViolations "pinned volume shifted false rejected"
+      [
+        ''incus_storage_volume.data must set config."security.shifted" = "true" when ownership is pinned''
+      ]
+      (volumeShiftedViolations {
+        storageVolumes.data.config."initial.uid" = "999";
+        storageVolumes.data.config."security.shifted" = "false";
+      })
+    )
+    (expectNoViolations "single volume without pins does not require shifted" (volumeShiftedViolations {
+      instances.a.device = [
+        {
+          name = "data";
+          type = "disk";
+          properties.source = "data";
+        }
+      ];
+      storageVolumes.data.name = "data";
+    }))
+    (expectNoViolations "shared volume without pinned ownership does not require shifted"
+      (volumeShiftedViolations {
+        storageVolumes.shared.name = "shared";
+        instances.a.device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties.source = "shared";
+          }
+        ];
+        instances.b.device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties.source = "shared";
+          }
+        ];
+      })
+    )
+    (expectNoViolations "shared volume readonly on every attachment allowed"
+      (sharedVolumeReadonlyViolations {
+        storageVolumes.shared = {
+          name = "shared";
+        };
+        instances.a.device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties = {
+              source = "shared";
+              path = "/shared";
+              readonly = "true";
+            };
+          }
+        ];
+        instances.b.device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties = {
+              source = "shared";
+              path = "/shared";
+              readonly = "true";
+            };
+          }
+        ];
+      })
+    )
+    (expectNoViolations "single attachment volume writable allowed" (sharedVolumeReadonlyViolations {
+      storageVolumes.shared = {
+        name = "shared";
+      };
+      instances.a.device = [
+        {
+          name = "shared";
+          type = "disk";
+          properties = {
+            source = "shared";
+            path = "/shared";
+          };
+        }
+      ];
+    }))
+    (expectViolations "shared volume writable attachment rejected"
+      [
+        ''incus_instance.b device "shared" attaches shared volume shared writable; shared volumes must mount read-only (readonly = "true")''
+      ]
+      (sharedVolumeReadonlyViolations {
+        storageVolumes.shared = {
+          name = "shared";
+        };
+        instances.a.device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties = {
+              source = "shared";
+              path = "/shared";
+              readonly = "true";
+            };
+          }
+        ];
+        instances.b.device = [
+          {
+            name = "shared";
+            type = "disk";
+            properties = {
+              source = "shared";
+              path = "/shared";
+            };
+          }
+        ];
+      })
+    )
 
     (expectNoViolations "identity bindery allowed raw.idmap" (identityFixture {
       instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999\ngid 13000 13000";
     }))
+    (expectViolations "identity bindery missing oci pins rejected"
+      [
+        "incus_instance.bindery must set oci.uid"
+        "incus_instance.bindery must set oci.gid"
+      ]
+      (identityFixture {
+        instances.bindery = {
+          remote = "tiny1";
+          project = "lab-default";
+        };
+      })
+    )
     (expectNoViolations "identity immich both 999 999 allowed in lab-gpu" (identityFixture {
       instances.immich = {
         remote = "tiny1";
@@ -1208,44 +1553,23 @@ let
       };
     }))
     (expectViolations "identity raw.idmap host and container 0 rejected"
-      [
-        "maps host id 0"
-        "maps container id 0"
-      ]
+      [ ''raw.idmap line "both 0 0" is not an allowed pinned line'' ]
       (identityFixture {
         instances = instancesWithRawIdmap "immich" "lab-gpu" "both 0 0";
       })
     )
-    (expectViolations "identity raw.idmap outside project uid allowlist rejected"
-      [ "restricted.idmap.uid" ]
+    (expectViolations "identity raw.idmap outside workload allowlist rejected"
+      [ "not an allowed pinned line" ]
       (identityFixture {
         instances = instancesWithRawIdmap "bindery" "lab-default" "uid 1000 999";
       })
     )
-    (expectViolations "identity both uid half outside uid allowlist rejected" [ "restricted.idmap.uid" ]
+    (expectViolations "identity raw.idmap malformed line rejected" [ "not an allowed pinned line" ]
       (identityFixture {
-        instances = instancesWithRawIdmap "bindery" "lab-default" "both 13000 13000";
+        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999";
       })
     )
-    (expectViolations "identity both gid half outside gid allowlist rejected" [ "restricted.idmap.gid" ]
-      (identityFixture {
-        instances.immich = {
-          remote = "tiny1";
-          project = "lab-default";
-          config."raw.idmap" = "both 999 999";
-        };
-      })
-    )
-    (expectViolations "identity mapping not pinned for workload rejected" [ "not allowed for workload" ]
-      (identityFixture {
-        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 274 999";
-      })
-    )
-    (expectViolations "identity raw.idmap malformed line rejected" [ "invalid line" ] (identityFixture {
-      instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999";
-    }))
-    (expectViolations "identity raw.idmap without host policy rejected"
-      [ "has no host-owned restricted.idmap allowlist" ]
+    (expectViolations "identity raw.idmap unknown workload rejected" [ "not an allowed pinned line" ]
       (identityFixture {
         instances = {
           "starship-idmap" = {
@@ -1256,6 +1580,11 @@ let
         };
       })
     )
+    (expectViolations "identity raw.idmap non-string rejected" [ "raw.idmap must be a string" ]
+      (identityFixture {
+        instances."bindery".config."raw.idmap" = 999;
+      })
+    )
     (expectViolations "identity oci.uid zero and unlisted rejected" [ "oci.uid" ] (identityFixture {
       instances = {
         "immich-kiosk" = {
@@ -1264,7 +1593,7 @@ let
         };
       };
     }))
-    (expectViolations "identity oci.uid borrowed from other workload rejected" [ "bindery oci.uid 998" ]
+    (expectViolations "identity oci.uid borrowed from other workload rejected" [ "bindery oci.uid" ]
       (identityFixture {
         instances = {
           bindery = {
@@ -1297,64 +1626,23 @@ let
         storageVolumes = binderyVolume { "initial.uid" = "999"; };
       })
     )
-    (expectViolations "identity raw.idmap reversed range rejected" [ "invalid line" ] (identityFixture {
-      instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999-997 997-999";
-    }))
-    (expectViolations "identity raw.idmap with extra field rejected" [ "invalid line" ]
-      (identityFixture {
-        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999 999";
-      })
-    )
-    (expectNoViolations "identity valid injected host allowlist allowed" (identityFixtureWithPolicy {
-      hostPolicies = {
-        tiny1 = {
-          allowlists.lab-default = {
-            uid = "999";
-            gid = "13000";
-          };
-          subUidRanges = [
-            {
-              first = 0;
-              last = 100000;
-            }
-          ];
-          subGidRanges = [
-            {
-              first = 0;
-              last = 100000;
-            }
-          ];
+    (expectNoViolations "identity volume without initial pins allowed" (identityFixture {
+      instances = binderyInstanceWithVolume;
+      storageVolumes = {
+        "bindery-config" = {
+          name = "bindery-config";
+          lifecycle.prevent_destroy = true;
         };
       };
-      instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999";
     }))
-    (expectViolations "identity malformed host allowlist fails closed"
-      [
-        "restricted.idmap.uid allowlist for project lab-default is invalid"
-        ''"999,oops"''
-      ]
-      (identityFixtureWithPolicy {
-        hostPolicies = {
-          tiny1 = {
-            allowlists.lab-default = {
-              uid = "999,oops";
-              gid = "13000";
-            };
-            subUidRanges = [
-              {
-                first = 0;
-                last = 100000;
-              }
-            ];
-            subGidRanges = [
-              {
-                first = 0;
-                last = 100000;
-              }
-            ];
-          };
-        };
-        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999";
+    (expectViolations "identity raw.idmap reversed range rejected" [ "not an allowed pinned line" ]
+      (identityFixture {
+        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999-997 997-999";
+      })
+    )
+    (expectViolations "identity raw.idmap with extra field rejected" [ "not an allowed pinned line" ]
+      (identityFixture {
+        instances = instancesWithRawIdmap "bindery" "lab-default" "uid 999 999 999";
       })
     )
 
@@ -1831,6 +2119,54 @@ let
       };
       storageVolumes = toolsVolume;
     }))
+    (expectNoViolations "sops entrypoint nesting false allowed" (ociToolsFixture {
+      instances.app = {
+        remote = "tiny1";
+        project = "lab-default";
+        config."oci.entrypoint" = sopsEntrypoint;
+        config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+        config."security.nesting" = "false";
+        device = [ (toolsDevice { readonly = "true"; }) ];
+      };
+      storageVolumes = toolsVolume;
+    }))
+    (expectViolations "sops entrypoint nesting enabled rejected"
+      [ "incus_instance.app must not enable security.nesting" ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          config."oci.entrypoint" = sopsEntrypoint;
+          config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+          config."security.nesting" = "true";
+          device = [ (toolsDevice { readonly = "true"; }) ];
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
+    (expectViolations "key path without tools entrypoint nesting enabled rejected"
+      [ "incus_instance.app must not enable security.nesting" ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+          config."security.nesting" = "true";
+        };
+      })
+    )
+    (expectViolations "tools mount without sops entrypoint nesting enabled rejected"
+      [ "incus_instance.app must not enable security.nesting" ]
+      (ociToolsFixture {
+        instances.app = {
+          remote = "tiny1";
+          project = "lab-default";
+          config."security.nesting" = "true";
+          device = [ (toolsDevice { readonly = "true"; }) ];
+        };
+        storageVolumes = toolsVolume;
+      })
+    )
     (expectViolations "tools volume writable mount rejected"
       [ ''incus_instance.app device "tools" must mount oci-tools-sops read-only (readonly = "true")'' ]
       (ociToolsFixture {
@@ -1939,12 +2275,15 @@ let
       ++ proxyViolations kitchenSink
       ++ routeViolations kitchenSink
       ++ baseViolations kitchenSink
+      ++ platformResourceViolations kitchenSink
       ++ imageTagViolations kitchenSink
       ++ imageLifecycleViolations kitchenSink
       ++ imageAliasViolations kitchenSink
       ++ baseTargetViolations kitchenSink
       ++ volumeGuardViolations kitchenSink
+      ++ volumeShiftedViolations kitchenSink
       ++ volumeAttachmentViolations kitchenSink
+      ++ sharedVolumeReadonlyViolations kitchenSink
       ++ identityAllowlistViolations kitchenSink
       ++ contractViolations kitchenSink
       ++ instanceDeclarationViolations kitchenSink
@@ -1960,6 +2299,9 @@ let
     (expectEqual "allViolations fixture hits proxyViolations" (proxyViolations kitchenSink != [ ]) true)
     (expectEqual "allViolations fixture hits routeViolations" (routeViolations kitchenSink != [ ]) true)
     (expectEqual "allViolations fixture hits baseViolations" (baseViolations kitchenSink != [ ]) true)
+    (expectEqual "allViolations fixture hits platformResourceViolations" (
+      platformResourceViolations kitchenSink != [ ]
+    ) true)
     (expectEqual "allViolations fixture hits imageTagViolations" (
       imageTagViolations kitchenSink != [ ]
     ) true)
@@ -1975,8 +2317,14 @@ let
     (expectEqual "allViolations fixture hits volumeGuardViolations" (
       volumeGuardViolations kitchenSink != [ ]
     ) true)
+    (expectEqual "allViolations fixture hits volumeShiftedViolations" (
+      volumeShiftedViolations kitchenSink != [ ]
+    ) true)
     (expectEqual "allViolations fixture hits volumeAttachmentViolations" (
       volumeAttachmentViolations kitchenSink != [ ]
+    ) true)
+    (expectEqual "allViolations fixture hits sharedVolumeReadonlyViolations" (
+      sharedVolumeReadonlyViolations kitchenSink != [ ]
     ) true)
     (expectEqual "allViolations fixture hits identityAllowlistViolations" (
       identityAllowlistViolations kitchenSink != [ ]
@@ -2234,6 +2582,29 @@ let
       };
     } [ "lab-ai instance validation-kfd unix-char device kfd must be /dev/kfd" ]
     ++
+      integrationFailureChecks "unrestricted default project invalid integration"
+        {
+          workloads."validation-default-project" = {
+            runtime = "oci";
+            project = "default";
+            oci.image = "oci-docker:example.invalid/pinned:9.0";
+          };
+        }
+        [
+          "workloads.validation-default-project targets unrestricted project default; use a restricted project"
+        ]
+    ++
+      integrationFailureChecks "platform resource invalid integration"
+        {
+          resource.incus_project."validation-project" = {
+            name = "validation-project";
+          };
+        }
+        [
+          "resource.incus_project is not a workload resource"
+          "platform resources belong in host preseed"
+        ]
+    ++
       integrationFailureChecks "latest tag invalid integration"
         {
           resource.incus_instance."validation-latest" = {
@@ -2246,7 +2617,85 @@ let
         }
         [
           ''incus_instance.validation-latest image "oci-docker:example.invalid/tool:latest" must not use the :latest tag''
+        ]
+    ++
+      integrationFailureChecks "loopback proxy scope invalid integration"
+        {
+          workloads."validation-loopback" = {
+            runtime = "oci";
+            ports = [
+              {
+                port = 12348;
+                protocol = "tcp";
+              }
+            ];
+            oci.image = "oci-docker:example.invalid/pinned:7.0";
+          };
+          resource.incus_instance."validation-loopback" = {
+            device = [
+              {
+                name = "admin";
+                type = "proxy";
+                properties = {
+                  listen = "tcp:127.0.0.1:12348";
+                  connect = "tcp:127.0.0.1:12348";
+                  bind = "host";
+                };
+              }
+            ];
+          };
+        }
+        [
+          "proxy listen port tcp/12348 is loopback-only and must be declared in workloads.validation-loopback.ports with interfaces = [ \"lo\" ]"
+        ]
+    ++
+      integrationFailureChecks "unshifted pinned volume invalid integration"
+        {
+          resource.incus_storage_volume."validation-unshifted" = {
+            name = "validation-unshifted";
+            remote = "tiny1";
+            project = "lab-default";
+            pool = "default";
+            config."initial.uid" = "999";
+            lifecycle.prevent_destroy = true;
+          };
+        }
+        [
+          ''incus_storage_volume.validation-unshifted must set config."security.shifted" = "true" when ownership is pinned''
+        ]
+    ++
+      integrationFailureChecks "missing OCI pin invalid integration"
+        {
+          resource.incus_instance.bindery.config = lib.mkForce {
+            "raw.idmap" = "uid 999 999\ngid 13000 13000";
+          };
+        }
+        [
+          "incus_instance.bindery must set oci.uid"
+          "incus_instance.bindery must set oci.gid"
+        ]
+    ++ integrationFailureChecks "OCI secret nesting invalid integration" {
+      workloads."validation-nesting" = {
+        runtime = "oci";
+        oci.image = "oci-docker:example.invalid/pinned:8.0";
+      };
+      resource.incus_instance."validation-nesting" = {
+        config."oci.entrypoint" = "/tools/sops exec-env /persist/etc/sops/validation.yaml /app";
+        config."environment.SOPS_AGE_KEY_FILE" = "/persist/etc/sops/age.key";
+        config."security.nesting" = "true";
+        device = [
+          {
+            name = "tools";
+            type = "disk";
+            properties = {
+              source = "oci-tools-sops";
+              path = "/tools";
+              readonly = "true";
+            };
+          }
         ];
+      };
+    } [ "incus_instance.validation-nesting must not enable security.nesting" ];
 
   extraIntegrationAssertions =
     let
