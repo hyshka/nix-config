@@ -97,7 +97,6 @@ in
     owner = "openchamber";
     group = "openchamber";
     mode = "0600";
-    path = "/var/lib/openchamber/.ssh/id_ed25519";
   };
 
   sops.secrets.forgejo-cli-token = {
@@ -163,22 +162,31 @@ in
       OPENCODE_BINARY = lib.getExe opencode;
     }
     // uvEnv;
-    after = [ "sops-nix.service" ];
-    # Populate SSH key
+    after = [ "sops-install-secrets.service" ];
+    wants = [ "sops-install-secrets.service" ];
     serviceConfig.ExecStartPre = [
       (pkgs.writeShellScript "openchamber-ssh-pre" ''
+        set -eu
         install -d -m 0700 -o openchamber -g openchamber /var/lib/openchamber/.ssh
         install -m 0600 -o openchamber -g openchamber ${openchamberPublicKeyFile} /var/lib/openchamber/.ssh/id_ed25519.pub
+        rm -f /var/lib/openchamber/.ssh/id_ed25519
+        ln -s ${config.sops.secrets.openchamber-ssh-key.path} /var/lib/openchamber/.ssh/id_ed25519
       '')
       (pkgs.writeShellScript "openchamber-forgejo-pre" ''
-        keys=/var/lib/openchamber/.local/share/forgejo-cli/keys.json
-        install -d -m 0700 /var/lib/openchamber/.local/share/forgejo-cli
+        set -eu
+        umask 077
+        runtime=/run/openchamber/forgejo-cli
+        keys=$runtime/keys.json
+        state=/var/lib/openchamber/.local/share/forgejo-cli
+        install -d -m 0700 "$runtime"
         ${pkgs.jq}/bin/jq -n \
           --arg token "$(cat ${config.sops.secrets.forgejo-cli-token.path})" \
           --arg host "code.home.hyshka.com" \
           '{hosts: {($host): {type: "Application", token: $token}}, aliases: {($host + ":2222"): $host}, default_ssh: [$host]}' \
           > "$keys"
-        chmod 0600 "$keys"
+        install -d -m 0700 /var/lib/openchamber/.local/share
+        rm -rf -- "$state"
+        ln -s "$runtime" "$state"
       '')
     ];
   };
