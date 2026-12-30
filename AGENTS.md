@@ -37,8 +37,8 @@ only applies workloads. See [`README.md`](README.md) for deployment details.
 - `platform.nix`: shared fleet facts for host preseed and workloads.
 - `workloads/<name>/`: one Incus workload; read `workloads/README.md` and
   `docs/workloads.md` before changing one.
-- `docs/`: canonical facts and decisions; add new facts here, never as a
-  second copy.
+- `docs/`: canonical facts and decisions; code is truth,
+  never duplicate what code says; only write durable facts.
 - `hosts/nixos/tiny1/services/grafana/`: Prometheus jobs, alerts, dashboards.
 
 Control-plane services live on `scadrial` outside `workloads/` and have no
