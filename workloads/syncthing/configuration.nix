@@ -18,16 +18,23 @@
       owner = config.services.syncthing.user;
       group = config.services.syncthing.group;
     };
+    syncthing_gui_password = {
+      sopsFile = ./secrets/syncthing.yaml;
+      owner = config.services.syncthing.user;
+      group = config.services.syncthing.group;
+    };
   };
 
   services.syncthing = {
     enable = true;
     guiAddress = "0.0.0.0:8384";
+    guiPasswordFile = config.sops.secrets.syncthing_gui_password.path;
     overrideDevices = true;
     overrideFolders = true;
     key = config.sops.secrets.syncthing_key.path;
     cert = config.sops.secrets.syncthing_cert.path;
     settings = {
+      gui.user = "hyshka";
       defaults.folder = {
         path = "/mnt/storage/hyshka/";
         type = "receiveonly";

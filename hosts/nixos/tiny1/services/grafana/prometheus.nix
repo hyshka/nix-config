@@ -8,7 +8,7 @@ in
     group = "prometheus";
     mode = "0400";
   };
-  sops.secrets.syncthing_bearer_token = {
+  sops.secrets.syncthing_gui_password = {
     owner = "prometheus";
     group = "prometheus";
   };
@@ -64,7 +64,10 @@ in
       }
       {
         job_name = "syncthing";
-        authorization.credentials_file = config.sops.secrets.syncthing_bearer_token.path;
+        basic_auth = {
+          username = "hyshka";
+          password_file = config.sops.secrets.syncthing_gui_password.path;
+        };
         static_configs = [
           {
             targets = [ "syncthing.incus:8384" ];
