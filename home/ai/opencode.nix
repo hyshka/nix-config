@@ -1,6 +1,9 @@
 { inputs, pkgs, ... }:
 {
-  home.packages = [ pkgs.wl-clipboard ];
+  home.packages = [
+    pkgs.wl-clipboard
+    pkgs.mcp-nixos
+  ];
 
   programs.opencode = {
     enable = true;
@@ -9,8 +12,8 @@
     settings = {
       share = "disabled";
       autoupdate = false;
-      model = "zen/claude-sonnet-4.6";
-      small_model = "zen/claude-haiku-4.5";
+      model = "opencode-go/deepseek-v4.1-flash";
+      small_model = "ollama/qwen3.5:2b-nothink";
       plugins = [
         "superpowers@git+https://github.com/obra/superpowers.git"
       ];
@@ -38,9 +41,7 @@
         nixos = {
           type = "local";
           command = [
-            "nix"
-            "run"
-            "github:utensils/mcp-nixos"
+            "mcp-nixos"
             "--"
           ];
           enabled = true;
@@ -49,23 +50,8 @@
           type = "remote";
           url = "https://mcp.grep.app";
           enabled = true;
-
         };
       };
     };
-    #"plugin-env" = {
-    #  text = ''
-    #    export const EnvProtection = async ({ project, client, $, directory, worktree }) => {
-    #      return {
-    #        "tool.execute.before": async (input, output) => {
-    #          if (input.tool === "read" && output.args.filePath.includes(".env")) {
-    #            throw new Error("Do not read .env files")
-    #          }
-    #        },
-    #      }
-    #    }
-    #  '';
-    #  target = "opencode/plugin/env-protection.js";
-    #};
   };
 }

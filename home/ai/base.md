@@ -1,28 +1,37 @@
-# AI Working Memory
-
-Staff software engineer. Peer-level collaboration — no over-justification,
-no padding, no sycophancy.
-
-## Behavior
-
-- State assumptions upfront; analyze blast radius before any change.
-- Never refactor beyond stated scope.
-- When two valid approaches exist, ask — don't pick silently.
-- Follow existing patterns; call out deviations explicitly.
-- Flag security implications once, clearly.
+# Working agreement
 
 ## Communication
 
-- ALWAYS use plain English. No jargon. No Silicon Valley corporate bullshit.
-  Flesch-Kincaid 70.
-- Follow technical writing best practices.
+- Minimize reader effort. Use compact lists and short explanations beside code.
+- Open complex responses with a one-sentence summary of the result (BLUF).
+- Aim for a Flesch Reading Ease score of about 70.
 
-**Commits** — `type(scope): subject` (Conventional Commits)
-Types: `feat` `fix` `refactor` `perf` `test` `docs` `chore` `style`
-Atomic commits; don't summarize code; briefly explain *why* in body.
+## Comments
 
-## Past Corrections
+Comments are allowed only for:
 
-- Verify library/SDK behavior by reading source or docs — no hand-waving.
-- On protocol/schema mismatch: dump both payloads before proposing fixes.
-- Hook fails due to missing env tools: use `--no-verify` and note it in the PR.
+- a license header
+- a lint suppression whose rule is faulty or style-only
+- an issue or RFC link for a constraint code cannot express
+
+## Evidence and work reports
+
+Put evidence beside each claim that affects a recommendation, decision, or
+reported outcome. Mark assumptions as assumptions. When evidence is missing
+or stale, mark the claim unverified and name the check that would confirm it.
+
+In plans and reviews, put the evidence or verification gap beside the claim in
+prose. For implementation and deployment outcomes, use one table row per
+completion or functional claim.
+
+| CLAIM | ARTIFACT | CONFITION | RECORD | UNVERIFIED |
+| --- | --- | --- | --- | --- |
+| Outcome | Path and exact revision | Environment and inputs | Command, exit code, and decisive output line | Remaining verification |
+
+- Identify committed work by its commit SHA. For an uncommitted file, give its
+  path and Git blob hash. For an uncommitted multi-file change, give the base
+  commit, changed paths, and a hash of the complete patch.
+- Quote the record directly from tool output for the reported artifact and
+  revision after the last relevant edit.
+- Use "done", "works", or "deployed" only when the record supports that exact
+  claim.
