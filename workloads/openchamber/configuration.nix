@@ -106,7 +106,6 @@ in
     mode = "0400";
   };
 
-  # sudo tailscale serve --bg --https=10000 http://localhost:8888
   # https://github.com/openchamber/openchamber
   services.openchamber = {
     enable = true;

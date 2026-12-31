@@ -5,12 +5,7 @@
     project = "lab-ai";
     profile = "nixos-container";
     nixos.configuration = ./configuration.nix;
-    ports = [
-      {
-        port = 11434;
-        interfaces = [ "tailscale0" ];
-      }
-    ];
+    routes.ollama.port = 11434;
   };
 
   resource.incus_instance.ai = {
@@ -40,14 +35,6 @@
           source = "/dev/kfd";
           path = "/dev/kfd";
           gid = "303";
-        };
-      }
-      {
-        name = "ollama";
-        type = "proxy";
-        properties = {
-          listen = "tcp:0.0.0.0:11434";
-          connect = "tcp:127.0.0.1:11434";
         };
       }
     ];

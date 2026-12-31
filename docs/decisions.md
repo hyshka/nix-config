@@ -154,8 +154,8 @@ reason. Put details in the linked doc.
   Ciphertext lives in `workloads/*/secrets/*.yaml` as the rotation source.
 - **2026-12:** Restic on `starship` covers all custom volumes as well as
   `/etc/ssh`, excluding Ollama model blobs that the workload re-pulls at boot.
-  The `ai` and `openchamber` volumes hold workload age keys and app state and
-  need an offsite copy. `tiny1` still owns pruning.
+  The `ai`, `openchamber`, and `caddy-starship` volumes hold workload age keys
+  and app state and need an offsite copy. `tiny1` still owns pruning.
 - **2026-12:** Nix jobs run on Starship's host runners, not in
   `forgejo-docker-runner` containers. Nix cannot sandbox inside unprivileged job
   containers; root builders create `/homeless-shelter`, and per-job stores make
@@ -234,10 +234,6 @@ reason. Put details in the linked doc.
 - **2026-12-24:** Remove `ntfy`'s host port declaration and proxy device;
   Caddy routes `ntfy.home.hyshka.com` over the bridge and Grafana posts to
   `http://ntfy.incus:2586/grafana`.
-- **2026-12-24:** Keep `openchamber` on `starship` as the ingress exception.
-  Its host port is loopback-only and the operator exposes it manually with
-  `tailscale serve --bg --https=10000 http://localhost:8888`; it has no Caddy
-  route and `starship` has no ingress workload.
 - **2026-12-24:** Drop the unused UDP 443 declaration from the `caddy` workload;
   it declares TCP 80 and 443 plus the loopback-only admin port 2019. The
   `scadrial` host Caddy firewall still allows UDP 443 and stays host-owned.
@@ -298,3 +294,11 @@ reason. Put details in the linked doc.
   validation does not duplicate that check. Restricted-project device grants
   stay owned by host preseed; workloads cannot target the unrestricted `default`
   project.
+- **2026-12-31:** `starship` has its own tailnet-only `caddy-starship` ingress
+  workload. It owns TCP 80 and 443 on `tailscale0`, gets certificates through
+  Cloudflare DNS, and routes explicit `openchamber` and `ollama` hostnames to
+  the Incus bridge. Neither workload publishes a host port; the manual
+  `tailscale serve` command and the `openchamber` ingress exception are gone.
+  The `caddy` and `caddy-starship` workloads share `workloads/caddy/common.nix`.
+  The new workload starts on `tier = "hold"` until its age key is provisioned;
+  the cutover sequence is in `docs/workloads.md`.

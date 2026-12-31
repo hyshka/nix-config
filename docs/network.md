@@ -6,7 +6,7 @@ Facts live in the files named below. This page is the map.
 
 | Host | Role | Runs |
 | --- | --- | --- |
-| `starship` | desktop, GPU | `ai`, `openchamber` |
+| `starship` | desktop, GPU | `ai`, `openchamber`, `caddy-starship` |
 | `tiny1` | server, storage | every workload, plus SeaweedFS (tofu state) |
 | `ashyn` | laptop | — |
 | `scadrial` | high availability, control plane | AdGuard, Pocket ID, Caddy, restic, node exporter |
@@ -65,11 +65,12 @@ Prometheus scrapes `syncthing.incus:8384`. `ntfy` has no host port or proxy
 device; Caddy routes it over the bridge and Grafana posts alerts to
 `http://ntfy.incus:2586/grafana`.
 
-`openchamber` is the ingress exception on `starship`. Its host port declaration
-uses `interfaces = [ "lo" ]`, so the Incus proxy on 8888 is local-only. The
-operator exposes it manually with
-`tailscale serve --bg --https=10000 http://localhost:8888`; there is no Caddy
-route, and `starship` has no ingress workload.
+`caddy-starship` is the tailnet-only ingress workload on `starship`. It owns
+TCP 80 and 443 on `tailscale0` plus the loopback admin port 2019, terminates
+TLS for explicit hostnames through Cloudflare DNS, and renders routes from
+`workloadMetadata` for the `starship` remote. `openchamber` and `ai` publish no
+host ports; it reaches them over the bridge at `openchamber.incus:3000` and
+`ai.incus:11434`.
 
 ## Control plane
 
@@ -109,6 +110,8 @@ carries every name. Explicit records move individual labels off it.
 | `*.home.hyshka.com` | `tiny1` tailnet address | default for every name |
 | `auth.home.hyshka.com` | `scadrial` tailnet address | overrides the wildcard |
 | `adguard.home.hyshka.com` | `scadrial` tailnet address | overrides the wildcard |
+| `openchamber.home.hyshka.com` | `starship` tailnet address | overrides the wildcard |
+| `ollama.home.hyshka.com` | `starship` tailnet address | overrides the wildcard |
 
 Cloudflare resolves the most specific name. A record for one label leaves the
 rest on `tiny1`.

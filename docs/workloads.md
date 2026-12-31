@@ -148,7 +148,6 @@ validation check consumes it.
 | `forgejo` | Host ports | Git SSH on 2222 is not HTTP. Caddy's layer4 plugin could front one TCP port, but that makes ingress a dependency for git SSH; not adopted | Never, unless git SSH moves behind an ingress that owns the port |
 | `syncthing` | Host ports | Sync uses TCP/UDP 22000, not HTTP; the GUI/API stays on the bridge | Never, unless Syncthing is dropped |
 | `caddy` | Host ports | Owns TCP 80 and 443 by definition | Never |
-| `openchamber` | Host ports | Exposed manually with `tailscale serve` on `starship`; `starship` has no ingress workload | `starship` gets an ingress workload |
 
 `/mnt/storage` host binds and the settled OCI writable-ciphertext policy are
 accepted policy, not workload exceptions.
@@ -169,10 +168,29 @@ accepted policy, not workload exceptions.
 
 ## Operator prerequisites
 
+- **`caddy-starship` bootstrap.** The ingress stays on `tier = "hold"` until its
+  age key exists. Deploy the `starship` host first so `infra-ports` opens TCP
+  80 and 443 on `tailscale0`. Apply the workload root to create
+  `caddy-starship-persist`, then push the matching key to
+  `/etc/sops/age.key` as uid 0, gid 0, mode `0400`:
+
+  ```bash
+  incus storage volume file push --project lab-default \
+    --uid 0 --gid 0 --mode 0400 --create-dirs \
+    <age-key> starship:default caddy-starship-persist/etc/sops/age.key
+  ```
+
+  Run `tailscale serve reset` on `starship` and confirm `tailscale serve status`
+  is empty so port 443 is free. Publish, run
+  `nix run .#upgrade -- caddy-starship`, apply `nix run .#cloud -- apply` for
+  the DNS records, and verify both HTTPS hostnames. Remove `tier = "hold"` once
+  the key and routes are live so CI manages the ingress.
+
 - **Starship storage pool.** Starship's `default` pool is preseeded as
   `btrfs` at `/var/lib/incus/disks/default.img` with size `100GiB`, matching
   the existing live pool. Deploying `starship` should leave the pool unchanged;
   verify it after the manual host deploy.
+
 - **CI runner registration.** `validate:host`, `publish:host`, and
   `upgrade:host` are new runner registrations; `tofu:host` keeps its existing
   UUID. Register the three new runners in Forgejo, add
@@ -183,11 +201,13 @@ accepted policy, not workload exceptions.
   confirm all four runners are online. Exact steps and placeholders are in
   [ci-runners.md](ci-runners.md). Until the tokens exist, `sops-install-secrets`
   fails on `starship`.
+
 - **Pinchflat is digest-only and replaces on change.** Pinchflat uses
   `oci-github:kieraneglin/pinchflat@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202`
   because only the `latest` tag referenced it, and `:latest` is rejected.
   The provider's `image` attribute requires replacement, so changing the
   digest destroys and recreates the instance; declared volumes survive.
+
 - **Live plan check.** Before applying the renamed root or contract changes,
   run `nix run .#workloads -- plan` with live credentials and state. Resource
   addresses and volume names are preserved and the backend state key remains

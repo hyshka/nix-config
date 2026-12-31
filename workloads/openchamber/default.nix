@@ -4,26 +4,13 @@
     remote = "starship";
     profile = null;
     nixos.configuration = ./configuration.nix;
-    ports = [
-      {
-        port = 8888;
-        interfaces = [ "lo" ];
-      }
-    ];
+    routes.openchamber.port = 3000;
   };
 
   resource.incus_instance.openchamber = {
     depends_on = [ "incus_storage_volume.openchamber-persist" ];
     config."security.nesting" = "true";
     device = [
-      {
-        name = "web";
-        type = "proxy";
-        properties = {
-          listen = "tcp:0.0.0.0:8888";
-          connect = "tcp:127.0.0.1:3000";
-        };
-      }
       {
         name = "persist";
         type = "disk";

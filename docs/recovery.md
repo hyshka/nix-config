@@ -41,7 +41,7 @@ restore onto a different host needs a `chown`, or pull through Syncthing.
 `scadrial` covers `/etc/ssh`, `/boot/firmware/ssh`, `/var/lib/caddy`,
 `/var/lib/pocket-id`, and `/var/lib/private/AdGuardHome`. `starship` covers
 `/etc/ssh` and `/var/lib/incus/storage-pools/default/custom/`, which holds the
-`ai` and `openchamber` persist volumes. Ollama models at
+`ai`, `openchamber`, and `caddy-starship` persist volumes. Ollama models at
 `lab-ai_ai-persist/var/lib/private/ollama/models` are excluded because Ollama
 pulls them at boot. Thumbnails, transcodes, and `.snapshots` are excluded.
 

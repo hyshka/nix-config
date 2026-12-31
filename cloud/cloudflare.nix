@@ -35,6 +35,24 @@ in
     proxied = false;
     ttl = 1;
   };
+  resource.cloudflare_dns_record.openchamber_home = {
+    zone_id = cloudflare_zone_id;
+    name = "openchamber.home.${domain}";
+    content = "100.113.60.111";
+    comment = "starship tailscale IP, takes precedence over wildcard";
+    type = "A";
+    proxied = false;
+    ttl = 1;
+  };
+  resource.cloudflare_dns_record.ollama_home = {
+    zone_id = cloudflare_zone_id;
+    name = "ollama.home.${domain}";
+    content = "100.113.60.111";
+    comment = "starship tailscale IP, takes precedence over wildcard";
+    type = "A";
+    proxied = false;
+    ttl = 1;
+  };
   resource.cloudflare_dns_record.protonmail2_domainkey = {
     zone_id = cloudflare_zone_id;
     name = "protonmail2._domainkey.${domain}";
