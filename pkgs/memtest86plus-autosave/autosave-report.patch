@@ -1,0 +1,68 @@
+diff -ruN a/app/main.c b/app/main.c
+--- a/app/main.c	2026-12-31 15:46:20.192385840 -0600
++++ b/app/main.c	2026-12-31 15:46:34.040520092 -0600
+@@ -851,6 +851,11 @@
+             } else {
+                 display_big_status(false);
+             }
++            if (save_results_to_usb()) {
++                if (log_max_passes > 0 && pass_num >= log_max_passes) {
++                    reboot();
++                }
++            }
+         }
+     }
+ }
+diff -ruN a/app/reports.c b/app/reports.c
+--- a/app/reports.c	2026-12-31 15:46:20.192432391 -0600
++++ b/app/reports.c	2026-12-31 15:46:34.040693955 -0600
+@@ -403,9 +403,10 @@
+ // Public Functions
+ //------------------------------------------------------------------------------
+
+-void save_results_to_usb(void)
++bool save_results_to_usb(void)
+ {
+     bool reenumerated = false;
++    bool saved = false;
+
+     // The drive may have been plugged in after boot - scan for it now. This must be
+     // done before the heap mark below is recorded, so that anything allocated for a
+@@ -498,12 +499,14 @@
+
+     printf(POP_R+14, POP_C + (POP_W - 31) / 2, "Saved %s successfully.", display_name);
+     usleep(2000 * MILLISEC);
++    saved = true;
+
+ cleanup:
+     // Re-arm keyboard interrupt TRBs that may have been consumed
+     // by the bulk transfer event handling.
+     usb_rearm_keyboards();
+     heap_rewind(HEAP_TYPE_LM_1, heap_lm_mark);
++    return saved;
+ }
+
+ void serial_log_start(void)
+@@ -598,7 +601,9 @@
+         if (log_max_passes > 0 && pass_num + 1 >= log_max_passes) {
+             slog("done", " passes=%i status=%s", pass_num + 1, error_count == 0 ? "pass" : "fail");
+             usleep(100 * MILLISEC);  // Let the UART drain the last line.
+-            reboot();
++            if (save_results_to_usb()) {
++                reboot();
++            }
+         }
+         break;
+       case SLOG_TEST_START: {
+diff -ruN a/app/reports.h b/app/reports.h
+--- a/app/reports.h	2026-12-31 15:46:20.192466981 -0600
++++ b/app/reports.h	2026-12-31 15:46:34.040793477 -0600
+@@ -18,7 +18,7 @@
+  * formats the current test results, and writes them to a file.
+  * Displays status messages in the popup area during the operation.
+  */
+-void save_results_to_usb(void);
++bool save_results_to_usb(void);
+
+ /**
+  * Emits the serial log start banner. All serial log functions are no-ops

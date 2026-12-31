@@ -31,6 +31,14 @@
   boot.loader.systemd-boot.configurationLimit = 5;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot.memtest86.enable = true;
+  boot.loader.systemd-boot.extraFiles."efi/memtest86/memtest-autosave.efi" =
+    pkgs.memtest86plus-autosave.efi;
+  boot.loader.systemd-boot.extraEntries."memtest86-autosave.conf" = ''
+    title  Memtest86+ autosave
+    efi    /efi/memtest86/memtest-autosave.efi
+    sort-key o_memtest86_autosave
+    options nopause nobigstatus maxpasses=0
+  '';
   boot.tmp.cleanOnBoot = true;
 
   boot.kernelModules = [ "wireguard" ];
