@@ -1,8 +1,19 @@
-{ inputs, pkgs, ... }:
 {
+  inputs,
+  pkgs,
+  config,
+  lib,
+  ...
+}:
+{
+  sops.secrets.grafana_service_account_token = {
+    sopsFile = ../secrets.yaml;
+  };
+
   home.packages = [
     pkgs.wl-clipboard
     pkgs.mcp-nixos
+    pkgs.mcp-grafana
   ];
 
   programs.opencode = {
@@ -41,7 +52,7 @@
         nixos = {
           type = "local";
           command = [
-            "mcp-nixos"
+            "${lib.getExe pkgs.mcp-nixos}"
             "--"
           ];
           enabled = true;
@@ -50,6 +61,17 @@
           type = "remote";
           url = "https://mcp.grep.app";
           enabled = true;
+        };
+        grafana = {
+          type = "local";
+          command = [
+            "${lib.getExe pkgs.mcp-grafana}"
+          ];
+          enabled = true;
+          environment = {
+            GRAFANA_URL = "https://grafana.home.hyshka.com/";
+            GRAFANA_SERVICE_ACCOUNT_TOKEN = "{file:${config.sops.secrets.grafana_service_account_token.path}}";
+          };
         };
       };
     };

@@ -73,6 +73,7 @@ recipients() {
 
 mapfile -t secret_files < <(
 	find hosts/nixos -maxdepth 2 -name 'secrets.yaml' -type f
+	find home -maxdepth 2 -name 'secrets.yaml' -type f
 	find workloads -path '*/secrets/*' -type f
 )
 [ "${#secret_files[@]}" -gt 0 ] || fail "no secret files found"

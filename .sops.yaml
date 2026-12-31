@@ -33,6 +33,12 @@ keys:
       - &pinchflat age1jj89zna6lu7acytg2jhfjsme5fwjw0uc3u4aa2zda666ewap6chsw5l0ng
       - &syncthing age1ex5hvgpjqcyc66ve64aretmnv5vj0flmpml3nx6zxczuvgmrngmqzj8zqu
 creation_rules:
+  - path_regex: home/secrets\.ya?ml$
+    key_groups:
+      - age:
+          - *operator
+        pgp:
+          - *hyshka
   - path_regex: hosts/nixos/starship/secrets.ya?ml$
     key_groups:
       - age:
