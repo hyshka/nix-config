@@ -31,13 +31,13 @@ in
       plugin = {
         prepend_fetchers = [
           {
-            id = "git";
-            name = "*";
+            group = "git";
+            url = "*";
             run = "git";
           }
           {
-            id = "git";
-            name = "*/";
+            group = "git";
+            url = "*/";
             run = "git";
           }
         ];
