@@ -37,7 +37,7 @@
     title  Memtest86+ autosave
     efi    /efi/memtest86/memtest-autosave.efi
     sort-key o_memtest86_autosave
-    options nopause nobigstatus maxpasses=0
+    options nopause nobigstatus maxpasses=2
   '';
   boot.tmp.cleanOnBoot = true;
 
