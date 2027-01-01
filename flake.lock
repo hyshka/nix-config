@@ -561,6 +561,23 @@
         "type": "github"
       }
     },
+    "ponytail": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797049097,
+        "narHash": "sha256-kNRJM+H0I8UQxFu32lFKUZIgwU7jwZzi5vlVH7XzuAg=",
+        "owner": "DietrichGebert",
+        "repo": "ponytail",
+        "rev": "4b36f09c2754e7663f93afe1ee8b79b684e59356",
+        "type": "github"
+      },
+      "original": {
+        "owner": "DietrichGebert",
+        "ref": "v5.4.0",
+        "repo": "ponytail",
+        "type": "github"
+      }
+    },
     "pre-commit": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -598,7 +615,9 @@
         "nixvim": "nixvim",
         "openchamber": "openchamber",
         "plasma-manager": "plasma-manager",
+        "ponytail": "ponytail",
         "sops-nix": "sops-nix",
+        "superpowers": "superpowers",
         "terranix": "terranix",
         "treefmt-nix": "treefmt-nix_2",
         "unocss-language-server": "unocss-language-server",
@@ -643,6 +662,23 @@
       "original": {
         "owner": "mic92",
         "repo": "sops-nix",
+        "type": "github"
+      }
+    },
+    "superpowers": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797033615,
+        "narHash": "sha256-uAzQlxQtuWLyT1XQqm/NOSzkT5TXpQgWLH+tUWMiXSM=",
+        "owner": "obra",
+        "repo": "superpowers",
+        "rev": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "type": "github"
+      },
+      "original": {
+        "owner": "obra",
+        "ref": "v7.1.0",
+        "repo": "superpowers",
         "type": "github"
       }
     },

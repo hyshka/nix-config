@@ -61,6 +61,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    superpowers = {
+      url = "github:obra/superpowers/v7.1.0";
+      flake = false;
+    };
+
+    ponytail = {
+      url = "github:DietrichGebert/ponytail/v5.4.0";
+      flake = false;
+    };
+
     openchamber = {
       url = "github:openchamber/openchamber/v2.12.1";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -270,8 +270,9 @@ reason. Put details in the linked doc.
   its UUID and changes label from `trusted:host` to `tofu:host`. Operator
   tokens and UUIDs are not committed; see `docs/ci-runners.md`.
 - **2026-12:** Release-tagged flake inputs (`niks3`, `lanzaboote`, `disko`,
-  `catppuccin`, `openchamber`, `unocss-language-server`) are pinned in
-  `flake.nix` and bumped one input per PR by the nightly tags check.
+  `catppuccin`, `superpowers`, `ponytail`, `openchamber`,
+  `unocss-language-server`) are pinned in `flake.nix` and bumped one input per
+  PR by the nightly tags check.
   `llm-agents` updates nightly. The weekly workflow updates `nixpkgs` and the
   remaining rolling inputs; `home-manager` and `nixvim` stay weekly because
   they publish release branches, not tags, and `terranix` stays weekly because
