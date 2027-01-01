@@ -45,7 +45,6 @@
     name = "ai-persist";
     pool = "default";
     project = "lab-ai";
-    config."security.shifted" = "true";
     lifecycle.prevent_destroy = true;
   };
 }
